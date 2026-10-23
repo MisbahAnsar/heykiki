@@ -38,6 +38,27 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             t.isEnabled = false
             menu.addItem(t)
         }
+        if prefs.focusTimerEnabled {
+            menu.addItem(.separator())
+            let ft = NSMenuItem(title: "Focus Timer", action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            if let s = app.focusTimer.state {
+                let st = NSMenuItem(title: "\(s.title) · \(FocusTimerState.clock(s.remaining())) left\(s.isRunning ? "" : " (paused)")", action: nil, keyEquivalent: "")
+                st.isEnabled = false
+                sub.addItem(st)
+                sub.addItem(make(s.isRunning ? "Pause" : "Resume", #selector(timerPause)))
+                sub.addItem(make("Stop", #selector(timerStop)))
+                sub.addItem(.separator())
+            }
+            for (label, kind, minutes) in [("Focus 25 min", FocusTimerState.Kind.focus, 25), ("Break 5 min", .rest, 5),
+                                           ("Focus 15 min", .focus, 15), ("Focus 45 min", .focus, 45), ("Focus 60 min", .focus, 60)] {
+                let i = make(label, #selector(timerStart(_:)))
+                i.representedObject = [kind.rawValue, minutes] as [Any]
+                sub.addItem(i)
+            }
+            ft.submenu = sub
+            menu.addItem(ft)
+        }
         menu.addItem(.separator())
         let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
         toggle.keyEquivalentModifierMask = [.control, .option]
@@ -50,6 +71,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             sub.addItem(make(app.isMockMediaOn ? "Stop Preview Media" : "Start Preview Media", #selector(toggleMock)))
             sub.addItem(make("Assistant Demo", #selector(assistantDemo)))
             sub.addItem(make("Show Notice", #selector(notice)))
+            sub.addItem(make("Timer Demo (10 s)", #selector(devTimer)))
+            sub.addItem(make("Battery: Charging", #selector(devCharging)))
+            sub.addItem(make("Battery: Unplugged", #selector(devUnplugged)))
+            sub.addItem(make("Battery: Low", #selector(devLow)))
+            sub.addItem(make("Download Finished", #selector(devDownload)))
+            sub.addItem(make("Upcoming Meeting", #selector(devCalendar)))
             sub.addItem(make("Write Debug State", #selector(debugState)))
             dev.submenu = sub
             menu.addItem(dev)
@@ -73,5 +100,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func assistantDemo() { app.runAssistantDemo() }
     @objc private func notice() { app.showDemoNotice() }
     @objc private func debugState() { app.writeDebugState() }
+    @objc private func timerStart(_ sender: NSMenuItem) {
+        guard let a = sender.representedObject as? [Any], let k = (a.first as? String).flatMap(FocusTimerState.Kind.init(rawValue:)),
+              let m = a.last as? Int else { return }
+        app.focusTimer.start(k, minutes: Double(m))
+    }
+    @objc private func timerPause() { app.focusTimer.togglePause() }
+    @objc private func timerStop() { app.focusTimer.stop() }
+    @objc private func devTimer() { app.devTrigger("timer") }
+    @objc private func devCharging() { app.devTrigger("battery", "charging") }
+    @objc private func devUnplugged() { app.devTrigger("battery", "unplugged") }
+    @objc private func devLow() { app.devTrigger("battery", "low") }
+    @objc private func devDownload() { app.devTrigger("download") }
+    @objc private func devCalendar() { app.devTrigger("calendar") }
     @objc private func quit() { NSApp.terminate(nil) }
 }

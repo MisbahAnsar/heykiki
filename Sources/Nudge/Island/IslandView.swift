@@ -7,6 +7,13 @@ struct IslandActions {
     var openPreferences: () -> Void = {}
     var cancelAssistant: () -> Void = {}
     var quit: () -> Void = {}
+    /// Tapping a notice that carries an action (e.g. reveal a download) or its button ("Join").
+    var noticeAction: (IslandNotice) -> Void = { _ in }
+    var timerAvailable: () -> Bool = { false }
+    var startTimer: (FocusTimerState.Kind, _ minutes: Int) -> Void = { _, _ in }
+    var toggleTimer: () -> Void = {}
+    var stopTimer: () -> Void = {}
+    var customMinutes: () -> Int = { 15 }
 }
 
 /// Root of the transparent panel. Only the Island itself is drawn; everything else is clear.
@@ -58,7 +65,12 @@ private struct IslandSurface: View {
             .onChanged { _ in if !model.isPressed { model.isPressed = true } }
             .onEnded { v in
                 model.isPressed = false
-                if abs(v.translation.width) < 8 && abs(v.translation.height) < 8 { model.click() }
+                guard abs(v.translation.width) < 8 && abs(v.translation.height) < 8 else { return }
+                if case .notice(let n)? = model.activity, n.action != nil, n.buttonTitle == nil {
+                    actions.noticeAction(n)
+                } else {
+                    model.click()
+                }
             })
         .contextMenu {
             Button("Preferences…", action: actions.openPreferences)
@@ -85,7 +97,8 @@ private struct IslandSurface: View {
         switch model.activity {
         case .media(let m)?: return "Nudge. \(m.isPlaying ? "Playing" : "Paused"): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)")"
         case .assistant(let a)?: return "Nudge assistant. \(a.label)"
-        case .notice(let n)?: return "Nudge. \(n.title)"
+        case .notice(let n)?: return "Nudge. \(n.title)\(n.subtitle.isEmpty ? "" : ". \(n.subtitle)")"
+        case .timer(let t)?: return "Nudge \(t.title) timer, \(FocusTimerState.clock(t.remaining())) left\(t.isRunning ? "" : ", paused")"
         case .none: return "Nudge"
         }
     }
@@ -105,9 +118,13 @@ private struct IslandContent: View {
             case (.expanded, .assistant(let a)?):
                 ExpandedAssistantView(phase: a, topInset: attached ? layout.notchInset : 0, cancel: actions.cancelAssistant)
             case (_, .notice(let n)?):
-                NoticeView(notice: n, layout: layout, attached: attached)
+                NoticeView(notice: n, layout: layout, attached: attached, actions: actions)
+            case (.expanded, .timer(let t)?):
+                ExpandedTimerView(timer: t, topInset: attached ? layout.notchInset : 0, actions: actions)
+            case (_, .timer(let t)?):
+                CompactTimerView(timer: t, layout: layout, attached: attached)
             case (.expanded, .none):
-                ExpandedIdleView(topInset: attached ? layout.notchInset : 0)
+                ExpandedIdleView(topInset: attached ? layout.notchInset : 0, actions: actions, choosingTimer: $model.timerPicker)
             case (_, .media(let m)?):
                 if model.contentKind == .mediaBump {
                     MediaBumpView(item: m, layout: layout, attached: attached)
@@ -261,26 +278,50 @@ private struct NoticeView: View {
     let notice: IslandNotice
     let layout: IslandLayout
     let attached: Bool
+    let actions: IslandActions
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: notice.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(tint.opacity(0.16)))
+            icon
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white)
+                    .truncationMode(.middle)
                 if !notice.subtitle.isEmpty {
                     Text(notice.subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.55))
                 }
             }
             .lineLimit(1)
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            if !notice.accessory.isEmpty {
+                Text(notice.accessory)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(tint == .white ? Color.white.opacity(0.85) : tint)
+                    .fixedSize()
+            }
+            if let title = notice.buttonTitle, notice.action != nil {
+                Button(title) { actions.noticeAction(notice) }
+                    .buttonStyle(NoticeButtonStyle())
+                    .fixedSize()
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, attached ? layout.notchInset : 0)
         .frame(height: layout.size.height)
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let path = notice.iconPath {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 26, height: 26)
+        } else {
+            Image(systemName: notice.symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(tint.opacity(0.16)))
+        }
     }
 
     private var tint: Color {
@@ -289,6 +330,120 @@ private struct NoticeView: View {
         case .warning: return .orange
         case .neutral: return .white
         }
+    }
+}
+
+private struct NoticeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 12)
+            .frame(height: 24)
+            .background(Capsule().fill(Color.green.opacity(configuration.isPressed ? 0.55 : 0.8)))
+            .contentShape(Capsule())
+    }
+}
+
+// MARK: - Focus timer
+
+private extension FocusTimerState {
+    var tint: Color { kind == .focus ? Color(red: 1.0, green: 0.62, blue: 0.26) : Color(red: 0.35, green: 0.85, blue: 0.75) }
+}
+
+/// Re-renders once per second only while the timer is running; a paused timer is static.
+private struct TimerTicker<Content: View>: View {
+    let running: Bool
+    @ViewBuilder var content: (Date) -> Content
+    var body: some View {
+        if running {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in content(ctx.date) }
+        } else {
+            content(Date())
+        }
+    }
+}
+
+private struct CompactTimerView: View {
+    let timer: FocusTimerState
+    let layout: IslandLayout
+    let attached: Bool
+
+    var body: some View {
+        TimerTicker(running: timer.isRunning) { now in
+            Wings(layout: layout, attached: attached) {
+                ProgressRing(progress: timer.progress(at: now), tint: timer.tint, size: attached ? 16 : 18)
+            } trailing: {
+                Text(FocusTimerState.clock(timer.remaining(at: now)))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(timer.isRunning ? timer.tint : Color.white.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .overlay {
+                if !attached {
+                    Text(timer.isRunning ? timer.title : "\(timer.title) · Paused")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .lineLimit(1)
+                        .padding(.horizontal, layout.wingWidth + 4)
+                }
+            }
+        }
+    }
+}
+
+private struct ExpandedTimerView: View {
+    let timer: FocusTimerState
+    let topInset: CGFloat
+    let actions: IslandActions
+
+    var body: some View {
+        TimerTicker(running: timer.isRunning) { now in
+            VStack(spacing: 10) {
+                HStack(alignment: .center, spacing: 14) {
+                    ZStack {
+                        ProgressRing(progress: timer.progress(at: now), tint: timer.tint, size: 40)
+                        Image(systemName: timer.kind == .focus ? "brain.head.profile" : "cup.and.saucer.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(timer.tint)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(timer.isRunning ? timer.title : "\(timer.title) · Paused")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.6))
+                        Text(FocusTimerState.clock(timer.remaining(at: now)))
+                            .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.white)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 14) {
+                        Button(action: actions.toggleTimer) {
+                            Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .buttonStyle(IslandButtonStyle(diameter: 38))
+                        .accessibilityLabel(timer.isRunning ? "Pause timer" : "Resume timer")
+                        Button(action: actions.stopTimer) {
+                            Image(systemName: "stop.fill").font(.system(size: 14, weight: .semibold))
+                        }
+                        .buttonStyle(IslandButtonStyle(diameter: 34))
+                        .accessibilityLabel("Stop timer")
+                    }
+                }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.14))
+                        Capsule().fill(timer.tint).frame(width: max(4, g.size.width * timer.progress(at: now)))
+                    }
+                }
+                .frame(height: 4)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, topInset > 0 ? topInset + 8 : 16)
+        .padding(.bottom, 12)
     }
 }
 
@@ -368,8 +523,20 @@ private struct ExpandedMediaView: View {
 
 private struct ExpandedIdleView: View {
     let topInset: CGFloat
+    let actions: IslandActions
+    @Binding var choosingTimer: Bool
+    @LocalState private var custom: Int? = nil
 
     var body: some View {
+        Group {
+            if choosingTimer { presets } else { clock }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, topInset > 0 ? topInset + 4 : 14)
+        .padding(.bottom, 12)
+    }
+
+    private var clock: some View {
         TimelineView(.everyMinute) { ctx in
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -389,11 +556,66 @@ private struct ExpandedIdleView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.45))
                 }
+                if actions.timerAvailable() {
+                    Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
+                        Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
+                    }
+                    .buttonStyle(IslandButtonStyle(diameter: 34))
+                    .padding(.leading, 10)
+                    .accessibilityLabel("Start a focus timer")
+                }
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, topInset > 0 ? topInset + 4 : 14)
-        .padding(.bottom, 12)
+    }
+
+    private var presets: some View {
+        let minutes = custom ?? actions.customMinutes()
+        return HStack(spacing: 8) {
+            Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = false } } label: {
+                Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+            }
+            .buttonStyle(IslandButtonStyle(diameter: 28))
+            .accessibilityLabel("Back")
+            preset("25", "Focus") { actions.startTimer(.focus, 25) }
+            preset("5", "Break") { actions.startTimer(.rest, 5) }
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                stepper("minus", "Fewer minutes") { custom = max(1, minutes - (minutes > 10 ? 5 : 1)) }
+                VStack(spacing: 0) {
+                    Text("\(minutes)").font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
+                    Text("min").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.white.opacity(0.5))
+                }
+                .frame(width: 34)
+                stepper("plus", "More minutes") { custom = min(180, minutes + (minutes >= 10 ? 5 : 1)) }
+            }
+            Button { actions.startTimer(.focus, minutes) } label: {
+                Image(systemName: "play.fill").font(.system(size: 13, weight: .semibold))
+            }
+            .buttonStyle(IslandButtonStyle(diameter: 32))
+            .accessibilityLabel("Start \(minutes) minute timer")
+        }
+        .foregroundStyle(Color.white)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func preset(_ value: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                Text(value).font(.system(size: 16, weight: .semibold, design: .rounded))
+                Text(label).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Color.white.opacity(0.6))
+            }
+            .frame(width: 54, height: 40)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.1)))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label) \(value) minutes")
+    }
+
+    private func stepper(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
+            .buttonStyle(IslandButtonStyle(diameter: 22))
+            .accessibilityLabel(label)
     }
 }
 

@@ -18,7 +18,7 @@ check(!nn.hasNotch && nn.height == 25, "no notch on external display")
 let compact = IslandGeometry.layout(presentation: .compact, content: .idle, notch: n, style: .attached, floatingTopOffset: 0)
 check(compact.bodyWidth == 185 && compact.size.height == 32, "compact idle hugs the notch")
 for p in [IslandPresentation.compact, .hovered, .expanded] {
-    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .notice] {
+    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .timer, .notice] {
         for s in IslandStyle.allCases {
             let l = IslandGeometry.layout(presentation: p, content: c, notch: n, style: s, floatingTopOffset: 39)
             check(l.size.width <= IslandGeometry.windowSize.width && l.size.height + l.topOffset <= IslandGeometry.windowSize.height,
@@ -86,6 +86,47 @@ check(arb2.current(now: w0.addingTimeInterval(2))?.source == .spotifyWeb, "web: 
 arb2.update(NowPlaying(instanceID: "spotify", source: .spotify, title: "D", status: .playing), now: w0.addingTimeInterval(3))
 arb2.update(NowPlaying(instanceID: "spotify-web", source: .spotifyWeb, title: "W", status: .playing), now: w0.addingTimeInterval(4))
 check(arb2.current(now: w0.addingTimeInterval(5))?.source == .spotify, "web: no flip-flop on repeated web updates")
+
+// Focus timer
+let ft0 = Date()
+let ft = FocusTimerState.start(.focus, duration: 25 * 60, now: ft0)
+check(ft.isRunning && abs(ft.remaining(at: ft0.addingTimeInterval(60)) - 24 * 60) < 0.001, "timer: remaining while running")
+let ftp = ft.paused(at: ft0.addingTimeInterval(300))
+check(!ftp.isRunning && ftp.remaining(at: ft0.addingTimeInterval(9999)) == 20 * 60, "timer: pause freezes remaining")
+let ftr = ftp.resumed(at: ft0.addingTimeInterval(1000))
+check(ftr.isRunning && abs(ftr.remaining(at: ft0.addingTimeInterval(1060)) - 19 * 60) < 0.001, "timer: resume continues")
+check(abs(ft.progress(at: ft0.addingTimeInterval(750)) - 0.5) < 0.001 && ft.progress(at: ft0.addingTimeInterval(99999)) == 1, "timer: progress")
+check(FocusTimerState.clock(25 * 60) == "25:00" && FocusTimerState.clock(59.2) == "1:00" && FocusTimerState.clock(3900) == "1:05:00", "timer: clock")
+let mediaNP = NowPlaying(instanceID: "x", source: .mock, title: "S", status: .playing)
+check(IslandActivity.resolve(media: mediaNP, timer: ft, assistant: .idle, notice: nil) == .timer(ft), "timer beats media")
+let transient = IslandNotice(symbol: "arrow.down", title: "D", isTransient: true)
+check(IslandActivity.resolve(media: mediaNP, timer: nil, assistant: .idle, notice: transient, holdTransient: true) == .media(mediaNP), "expanded music holds transient notice")
+check(IslandActivity.resolve(media: nil, timer: ft, assistant: .idle, notice: transient, holdTransient: true) == .timer(ft), "expanded timer holds transient notice")
+check(IslandActivity.resolve(media: mediaNP, timer: nil, assistant: .idle, notice: transient, holdTransient: false) == .notice(transient), "compact: transient notice shows briefly")
+let warn = IslandNotice(symbol: "lock", title: "P")
+check(IslandActivity.resolve(media: mediaNP, timer: nil, assistant: .idle, notice: warn, holdTransient: true) == .notice(warn), "permission notice is never held")
+
+// Battery
+let b80 = BatterySnapshot(percent: 80, onAC: false, isCharging: false)
+check(BatteryLogic.events(previous: nil, current: b80).isEmpty, "battery: first snapshot silent")
+check(BatteryLogic.events(previous: b80, current: BatterySnapshot(percent: 80, onAC: true, isCharging: true)) == [.connected(percent: 80, charging: true)], "battery: charger connected")
+check(BatteryLogic.events(previous: BatterySnapshot(percent: 80, onAC: true, isCharging: true), current: b80) == [.disconnected(percent: 80)], "battery: charger disconnected")
+check(BatteryLogic.events(previous: BatterySnapshot(percent: 21, onAC: false, isCharging: false), current: BatterySnapshot(percent: 20, onAC: false, isCharging: false)) == [.low(percent: 20, threshold: 20)], "battery: low at 20%")
+check(BatteryLogic.events(previous: BatterySnapshot(percent: 20, onAC: false, isCharging: false), current: BatterySnapshot(percent: 19, onAC: false, isCharging: false)).isEmpty, "battery: 20% warns once")
+check(BatteryLogic.events(previous: BatterySnapshot(percent: 11, onAC: false, isCharging: false), current: BatterySnapshot(percent: 10, onAC: false, isCharging: false)) == [.low(percent: 10, threshold: 10)], "battery: low at 10%")
+check(BatteryLogic.events(previous: BatterySnapshot(percent: 11, onAC: true, isCharging: true), current: BatterySnapshot(percent: 10, onAC: true, isCharging: false)).isEmpty, "battery: no low warning on AC")
+
+// Downloads
+check(DownloadFilter.isPartial("movie.mp4.crdownload") && DownloadFilter.isPartial("a.zip.download") && DownloadFilter.isPartial("x.part") && DownloadFilter.isPartial(".DS_Store"), "downloads: partial/hidden ignored")
+check(!DownloadFilter.isPartial("report.pdf") && !DownloadFilter.isPartial("archive.tar.gz"), "downloads: complete files kept")
+check(DownloadFilter.newFiles(known: ["a.pdf", "b.zip.crdownload"], current: ["a.pdf", "b.zip", "c.png.crdownload"]) == ["b.zip"], "downloads: crdownload rename -> new file")
+
+// Calendar
+check(MeetingLinks.find(in: [nil, "Room 4", "Join: https://meet.google.com/abc-defg-hij thanks"])?.absoluteString == "https://meet.google.com/abc-defg-hij", "calendar: Meet link")
+check(MeetingLinks.find(in: ["https://us02web.zoom.us/j/123456789?pwd=abc"])?.host == "us02web.zoom.us", "calendar: Zoom link")
+check(MeetingLinks.find(in: ["<https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=y>"])?.host == "teams.microsoft.com", "calendar: Teams link")
+check(MeetingLinks.find(in: ["https://example.com/meeting", nil]) == nil, "calendar: no false positive")
+check(MeetingLinks.timeUntil(Date().addingTimeInterval(299)) == "in 5 min", "calendar: time until")
 
 print("NudgeSelfTest: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -38,6 +38,13 @@ final class NudgePreferences: ObservableObject {
     /// Optional: reads artwork/progress via Brave's "Allow JavaScript from Apple Events". Off by default.
     @Published var spotifyWebEnhanced: Bool { didSet { defaults.set(spotifyWebEnhanced, forKey: Keys.spotifyWebEnhanced) } }
     @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
+    @Published var focusTimerEnabled: Bool { didSet { defaults.set(focusTimerEnabled, forKey: Keys.focusTimer) } }
+    @Published var focusTimerSound: Bool { didSet { defaults.set(focusTimerSound, forKey: Keys.focusTimerSound) } }
+    @Published var customTimerMinutes: Int { didSet { defaults.set(customTimerMinutes, forKey: Keys.customTimerMinutes) } }
+    @Published var batteryEnabled: Bool { didSet { defaults.set(batteryEnabled, forKey: Keys.battery) } }
+    @Published var downloadsEnabled: Bool { didSet { defaults.set(downloadsEnabled, forKey: Keys.downloads) } }
+    /// Off by default: calendar access is requested only when the user turns this on.
+    @Published var calendarEnabled: Bool { didSet { defaults.set(calendarEnabled, forKey: Keys.calendar) } }
     let developerMode: Bool
 
     enum Keys {
@@ -45,6 +52,8 @@ final class NudgePreferences: ObservableObject {
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
         static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced"
+        static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
+        static let battery = "ActivityBattery", downloads = "ActivityDownloads", calendar = "ActivityCalendar"
         static let developerMode = "NudgeDeveloperMode"
     }
 
@@ -55,6 +64,8 @@ final class NudgePreferences: ObservableObject {
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
             Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: false,
+            Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
+            Keys.battery: true, Keys.downloads: true, Keys.calendar: false,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -67,6 +78,12 @@ final class NudgePreferences: ObservableObject {
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
         spotifyWebEnabled = defaults.bool(forKey: Keys.spotifyWeb)
         spotifyWebEnhanced = defaults.bool(forKey: Keys.spotifyWebEnhanced)
+        focusTimerEnabled = defaults.bool(forKey: Keys.focusTimer)
+        focusTimerSound = defaults.bool(forKey: Keys.focusTimerSound)
+        customTimerMinutes = min(180, max(1, defaults.integer(forKey: Keys.customTimerMinutes)))
+        batteryEnabled = defaults.bool(forKey: Keys.battery)
+        downloadsEnabled = defaults.bool(forKey: Keys.downloads)
+        calendarEnabled = defaults.bool(forKey: Keys.calendar)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }

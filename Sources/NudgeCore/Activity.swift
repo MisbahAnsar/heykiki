@@ -44,7 +44,13 @@ public enum AssistantPhase: Equatable, Sendable {
     }
 }
 
-/// Short-lived banner (e.g. "Browser connected", "Spotify needs permission").
+/// What tapping a notice (or its button) does.
+public enum NoticeAction: Equatable, Sendable {
+    case revealFile(path: String)
+    case openURL(URL)
+}
+
+/// Short-lived banner (e.g. "Spotify needs permission", "Download finished").
 public struct IslandNotice: Equatable, Sendable, Identifiable {
     public enum Tone: String, Sendable { case neutral, positive, warning }
     public var id: String
@@ -53,24 +59,39 @@ public struct IslandNotice: Equatable, Sendable, Identifiable {
     public var subtitle: String
     public var tone: Tone
     public var duration: TimeInterval
+    /// Transient activity notices (battery, downloads, calendar, timer done) never replace music or a
+    /// focus timer the user is looking at (expanded); they wait until the Island collapses.
+    /// Non-transient notices (permission problems) show immediately.
+    public var isTransient: Bool
+    /// Short right-aligned text, e.g. "82%" or "in 5 min".
+    public var accessory: String
+    /// File whose Finder icon replaces the symbol (downloads).
+    public var iconPath: String?
+    public var action: NoticeAction?
+    /// When set, a button with this title performs `action`; otherwise tapping the notice does.
+    public var buttonTitle: String?
 
     public init(id: String = UUID().uuidString, symbol: String, title: String, subtitle: String = "",
-                tone: Tone = .neutral, duration: TimeInterval = 3) {
+                tone: Tone = .neutral, duration: TimeInterval = 3, isTransient: Bool = false, accessory: String = "",
+                iconPath: String? = nil, action: NoticeAction? = nil, buttonTitle: String? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
-        self.tone = tone; self.duration = duration
+        self.tone = tone; self.duration = duration; self.isTransient = isTransient; self.accessory = accessory
+        self.iconPath = iconPath; self.action = action; self.buttonTitle = buttonTitle
     }
 }
 
 /// The single thing the Island is currently about. Everything rendered goes through this enum,
-/// so new activity types (timers, AI tasks, calls...) plug into the same animation system.
+/// so new activity types plug into the same animation system.
 public enum IslandActivity: Equatable, Sendable {
     case media(NowPlaying)
+    case timer(FocusTimerState)
     case assistant(AssistantPhase)
     case notice(IslandNotice)
 
     public var priority: Int {
         switch self {
         case .media: return 10
+        case .timer: return 15
         case .assistant: return 20
         case .notice: return 30
         }
@@ -81,6 +102,7 @@ public enum IslandActivity: Equatable, Sendable {
     public var transitionKey: String {
         switch self {
         case .media: return "media"
+        case .timer: return "timer"
         case .assistant(let p):
             switch p {
             case .working: return "assistant.working"
@@ -90,10 +112,14 @@ public enum IslandActivity: Equatable, Sendable {
         }
     }
 
-    /// Picks the highest-priority activity. Notices interrupt briefly, an active assistant beats media.
-    public static func resolve(media: NowPlaying?, assistant: AssistantPhase, notice: IslandNotice?) -> IslandActivity? {
-        if let notice { return .notice(notice) }
+    /// Picks the highest-priority activity.
+    /// Order: notice > assistant > focus timer > media. A *transient* notice is held back
+    /// (`holdTransient`) while the user is looking at expanded music or a timer.
+    public static func resolve(media: NowPlaying?, timer: FocusTimerState? = nil, assistant: AssistantPhase,
+                               notice: IslandNotice?, holdTransient: Bool = false) -> IslandActivity? {
+        if let notice, !(notice.isTransient && holdTransient && (media != nil || timer != nil)) { return .notice(notice) }
         if assistant.isActive { return .assistant(assistant) }
+        if let timer { return .timer(timer) }
         if let media { return .media(media) }
         return nil
     }

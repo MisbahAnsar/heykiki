@@ -39,6 +39,7 @@ public enum IslandContentKind: Equatable, Sendable {
     case media
     case mediaBump        // brief "now playing" banner after a track change
     case assistant
+    case timer
     case notice
 }
 
@@ -84,6 +85,8 @@ public enum IslandGeometry {
             return make(max(nw + 210, 420), nh + 140, r: 30, ear: bigEar)
         case (.expanded, .assistant):
             return make(max(nw + 210, 420), nh + 116, r: 30, ear: bigEar)
+        case (.expanded, .timer):
+            return make(max(nw + 210, 400), nh + 108, r: 28, ear: bigEar)
         case (.expanded, .idle):
             return make(max(nw + 160, 360), nh + 78, r: 26, ear: bigEar)
         case (.expanded, .notice), (_, .notice):
@@ -109,6 +112,7 @@ public enum IslandGeometry {
         switch (p, c) {
         case (.expanded, .media): return make(400, 150, r: 32)
         case (.expanded, .assistant): return make(420, 132, r: 32)
+        case (.expanded, .timer): return make(380, 124, r: 30)
         case (.expanded, .idle): return make(340, 92, r: 30)
         case (.expanded, .notice), (_, .notice): return make(340, 58)
         case (.expanded, .mediaBump), (_, .mediaBump): return make(320, 52)

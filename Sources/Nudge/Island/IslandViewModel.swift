@@ -14,6 +14,8 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var floatingTopOffset: CGFloat = 30
     @Published private(set) var isHovering = false
     @Published var isPressed = false
+    /// Expanded idle view is showing the focus-timer presets instead of the clock.
+    @Published var timerPicker = false
     @Published private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
     private(set) var isPinned = false
@@ -44,6 +46,7 @@ final class IslandViewModel: ObservableObject {
         case .none: return .idle
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
         case .assistant: return .assistant
+        case .timer: return .timer
         case .notice: return .notice
         }
     }
@@ -172,7 +175,7 @@ final class IslandViewModel: ObservableObject {
         guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }
         let target: IslandPresentation = isHovering ? .hovered : .compact
         let wasExpanded = presentation == .expanded
-        withAnimation(collapseAnimation) { presentation = target }
+        withAnimation(collapseAnimation) { presentation = target; timerPicker = false }
         if wasExpanded { onExpandedChange?(false, false) }
     }
 

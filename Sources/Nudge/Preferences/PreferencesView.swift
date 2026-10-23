@@ -10,10 +10,11 @@ struct PreferencesView: View {
         TabView {
             GeneralTab(prefs: prefs).tabItem { Label("General", systemImage: "capsule") }
             MediaTab(prefs: prefs).tabItem { Label("Media", systemImage: "music.note") }
+            ActivitiesTab(prefs: prefs).tabItem { Label("Activities", systemImage: "square.stack.3d.up") }
             AssistantTab(config: assistantConfig).tabItem { Label("Assistant", systemImage: "sparkles") }
         }
         .padding(20)
-        .frame(width: 520, height: 400)
+        .frame(width: 540, height: 460)
     }
 }
 
@@ -115,6 +116,68 @@ private struct MediaTab: View {
         case .unknown: return "Not checked yet (needs a Spotify tab)"
         case .available: return "Allowed"
         case .blocked: return "Off in Brave — using tab title"
+        }
+    }
+}
+
+private struct ActivitiesTab: View {
+    @ObservedObject var prefs: NudgePreferences
+    let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @LocalState private var tick = 0
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Focus timer", isOn: $prefs.focusTimerEnabled)
+                if prefs.focusTimerEnabled {
+                    Toggle("Play a soft sound when a session ends", isOn: $prefs.focusTimerSound)
+                }
+                Text("Start from the timer button in the expanded Island (25 min focus, 5 min break, or a custom length) or from the menu bar. Music keeps playing; the countdown takes the Island while it runs.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Battery", isOn: $prefs.batteryEnabled)
+                LabeledContent("Status") { Text(batteryStatus).foregroundStyle(.secondary) }
+                Text("A brief notice when the charger is connected or disconnected, and at 20% and 10% while on battery.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Downloads", isOn: $prefs.downloadsEnabled)
+                LabeledContent("Status") { Text(downloadsStatus).foregroundStyle(.secondary) }
+                Text("Shows finished files in ~/Downloads (partial .crdownload/.download files are ignored). Click the notice to reveal the file in Finder. macOS asks once to let Nudge see the Downloads folder.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Calendar", isOn: $prefs.calendarEnabled)
+                LabeledContent("Status") { Text(calendarStatus).foregroundStyle(.secondary) }
+                Text("About 5 minutes before your next meeting, shows its title and a Join button when the event has a Google Meet, Zoom or Teams link. Calendar access is requested only when you turn this on; nothing leaves your Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onReceive(refresh) { _ in tick &+= 1 }
+        .background(Text(verbatim: "\(tick)").hidden())
+    }
+
+    private var batteryStatus: String {
+        guard let b = BatteryMonitor.read() else { return "No battery on this Mac" }
+        return "\(b.percent)% · \(b.isCharging ? "charging" : (b.onAC ? "on power" : "on battery"))"
+    }
+
+    private var downloadsStatus: String {
+        switch DownloadsWatcher.status {
+        case .off: return prefs.downloadsEnabled ? "Starting…" : "Off"
+        case .watching: return "Watching ~/Downloads"
+        case .denied(let why): return "No access — \(why)"
+        }
+    }
+
+    private var calendarStatus: String {
+        switch CalendarWatcher.status {
+        case .off: return "Off"
+        case .waiting: return "Waiting for permission…"
+        case .active: return "On"
+        case .denied: return "No access — allow in System Settings › Privacy & Security › Calendars"
         }
     }
 }

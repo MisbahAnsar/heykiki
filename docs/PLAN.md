@@ -15,6 +15,7 @@ speaking / agent task progress) once a live assistant service is connected.
 | 4b | Spotify Web (Brave): tab-title polling via AppleScript (2 s / 8 s / off), media keys, optional Enhanced JS | Metadata **verified live**; controls need Accessibility (unverified) |
 | 5 | Polish: preferences window, menu-bar item, artwork cache + crossfade, accessibility labels, no debug UI in production, error notices | Done |
 | 6 | AI scaffolding: `AssistantPhase`, `AssistantService` protocol, `NoopAssistantService`, `MockAssistantService`, Island views | Done (no live service, by design) |
+| 8 | Activities: focus timer, battery (IOPS events), downloads (kqueue), calendar (EventKit, opt-in) with Settings toggles and notice holding while expanded | Done; real charger/calendar events not exercised live |
 | 7 | Packaging: `scripts/build-app.sh` → `build/Nudge.app`, ad-hoc signed, `LSUIElement` | Done |
 
 ## Architecture
@@ -22,7 +23,9 @@ speaking / agent task progress) once a live assistant service is connected.
 NudgeCore (pure Swift, unit-tested by NudgeSelfTest)
   MediaModels       NowPlaying, MediaCommand, MediaSourceKind (spotify, mock)
   NowPlayingArbiter picks the item to show (playing > paused, most recent wins, stale demotion)
-  Activity          IslandActivity = media | assistant | notice, resolved by priority
+  Activity          IslandActivity = media | assistant | timer | notice, resolved by priority
+                    (notice > assistant > timer > media; transient notices wait while expanded)
+  Activities        FocusTimerState, BatteryLogic, DownloadFilter, MeetingLinks (pure, self-tested)
   IslandGeometry    NotchInfo detection + layout table for every presentation/content/style
   ScriptParsing     parses AppleScript player output (locale-safe numbers)
   AssistantService  protocol + Noop + Mock
@@ -33,7 +36,9 @@ Nudge (AppKit + SwiftUI app)
   Window/    IslandPanel (NSPanel), IslandController (placement, mouse monitors, key focus)
   Island/    IslandViewModel (state machine), IslandView, IslandShape, components, ActivityCenter
   Media/     MediaSource protocol, MediaCenter, SpotifySource, SpotifyWebSource, MediaKeys, MockMediaSource, AppleScriptRunner
-  Preferences/ PreferencesView (General / Media / Assistant)
+  Activities/ FocusTimerController (one-shot end timer), BatteryMonitor (IOPS run-loop source),
+             DownloadsWatcher (kqueue DispatchSource), CalendarWatcher (EventKit, one timer)
+  Preferences/ PreferencesView (General / Media / Activities / Assistant)
   Support/   NudgePreferences, ArtworkStore, HotKey (Carbon), LocalState, Log
 ```
 

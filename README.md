@@ -69,6 +69,19 @@ Spotify login and no Spotify API:
 
 Other sources can be added by implementing the `MediaSource` protocol (see `docs/PLAN.md`).
 
+## Island activities
+All four are native, need no installs or network, and can be switched off in **Settings › Activities**.
+Music and a running timer always win over short notices. While you have the Island expanded on music
+or a timer, short notices wait and appear once it collapses. They dismiss themselves after a few
+seconds and never change the layout of what's underneath.
+
+| Activity | Default | What it does |
+|---|---|---|
+| **Focus timer** | on | Timer button in the expanded Island (when nothing is playing) → **25** focus / **5** break / custom minutes (−/+, remembered). Also under menu bar › Focus Timer (25, 5, 15, 45, 60, pause/resume, stop). Compact: countdown ring + time. Expanded: big time, progress bar, pause/resume, stop. Ends with a gentle notice and a quiet "Glass" sound (sound can be turned off). The timer outranks music in the Island; music keeps playing. |
+| **Battery** | on | Event-driven (`IOPSNotificationCreateRunLoopSource`, no polling). Brief notice with percentage when the charger connects ("Charging", bolt icon) or disconnects ("On battery"), and once at 20% and once at 10% while on battery. Silent on Macs without a battery. |
+| **Downloads** | on | kqueue `DispatchSource` on `~/Downloads` (no polling). When a new file appears and its size is stable, shows its Finder icon and name; click the notice to reveal it in Finder. `.crdownload`, `.download`, `.part`, `.partial`, `.tmp`, `.opdownload`, `.filepart`, `.aria2`, hidden and `~$` files are ignored. macOS asks once for Downloads folder access; if denied, Settings shows how to allow it and nothing else happens. |
+| **Calendar** | **off** | EventKit. Full calendar access is requested only when you turn it on. About 5 minutes before the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
+
 ### Permissions
 The first time Nudge talks to Spotify, macOS shows an **Automation** prompt: "Nudge wants access to
 control Spotify". Click **OK**.
@@ -86,6 +99,9 @@ For Spotify Web (Brave), you may see:
   Nudge off and on again under Accessibility.
 - Media keys go to whatever macOS considers the current Now Playing app. If another app took over
   Now Playing, the key goes there.
+
+Activities: **Downloads folder** access (asked once when Downloads is on) and **Calendars** (asked
+only when you turn Calendar on). Info.plist carries usage strings for exactly these plus Apple Events.
 
 Screen Recording is never needed by the app itself (only `smoke-test.sh` screenshots use it).
 
@@ -108,13 +124,30 @@ defaults write com.misbah.nudge NudgeDeveloperMode -bool YES && ./scripts/run.sh
 open nudge://dev/mock-media        # fake tracks to exercise animations (…/off to stop)
 open nudge://dev/assistant-demo    # listening → thinking → task progress → speaking
 open nudge://dev/notice            # sample notification
+open nudge://dev/timer/1500        # start a focus timer of N seconds (default 10)
+open nudge://dev/timer-picker      # expanded Island with the timer presets
+open nudge://dev/timer-pause       # pause / resume;  nudge://dev/timer-done ends it now
+open nudge://dev/battery/charging  # …/unplugged, …/low  (sample notices; real events need the charger)
+open nudge://dev/download          # sample "download finished" notice (file in Nudge's support folder)
+open nudge://dev/calendar          # sample meeting with a placeholder Meet link
+./scripts/activities-test.sh       # screenshots of all of the above into build/shots
 open nudge://dev/state             # writes ~/Library/Application Support/Nudge/debug-state.json
 defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back to production
 ```
 
 ## What was tested (MacBook Pro 14", notch, macOS 27.0.1, Command Line Tools Swift 6.4)
-- `swift build -c release` compiles with no errors. `NudgeSelfTest` passes 59 of 59 checks
-  (10 new ones for web title and tab parsing, the clock parser, Enhanced JSON and arbitration).
+- `swift build -c release` compiles with no errors. `NudgeSelfTest` passes 90 of 90 checks
+  (31 new ones for timer math, priority/holding of notices, battery events and thresholds, the
+  downloads filter, meeting-link detection and the timer layout).
+- **Activities (developer triggers + screenshots `a01`–`a13`):** timer presets, compact and expanded
+  timer, paused timer, timer-done notice, sample download / battery charging / unplugged / low /
+  calendar-with-Join notices. A download notice posted while the timer was expanded was held
+  (state stayed `timer`), appeared right after collapse and auto-dismissed after 5 s.
+  A real 4 s timer ran out and showed the completion notice and played the sound.
+- **Downloads, live:** creating `nudge-download-test-….txt.crdownload` in ~/Downloads showed nothing;
+  renaming it to `.txt` showed the notice with the file's Finder icon within about 2 s. The test
+  file was then deleted.
+- CPU with activities on: idle 0.15% avg over 10 s (68 MB RSS); compact running timer 0.2%.
 - **Spotify Web (Brave), live:** with open.spotify.com playing in Brave, the production build showed
   the real track, `Ik Vaari Aa (From "Raabta")` by `Pritam, Arijit Singh`, with the web badge and
   the playing equalizer, within about 2 s of launch. No Automation prompt appeared on this Mac.
@@ -134,6 +167,15 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
   - Short spikes only while the mouse moves over the Island.
 
 ## Not verified / limitations
+- **Activities, not verified live:** real charger plug/unplug and real 20%/10% events (only the
+  sample notices and the event logic in self-tests); a real calendar event and the Calendar
+  permission prompt (Calendar stays off by default and was not turned on); clicking the Join button
+  and clicking a download notice to reveal it in Finder (no synthetic clicks); the menu-bar Focus
+  Timer submenu by hand; the haptic at timer end (only on Force Touch trackpads).
+- Downloads detects files that appear in the folder's top level only (not inside subfolders). Very
+  large downloads written in place without a partial extension are announced once their size stops
+  changing for ~1 s (gives up waiting after ~30 s).
+- In compact mode a short notice briefly covers music or the timer, then the Island returns.
 - **Spotify Web, not verified live:**
   - Play/pause, next and previous via media keys, because Accessibility was not granted during
     testing.
