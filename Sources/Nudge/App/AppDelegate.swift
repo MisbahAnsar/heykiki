@@ -54,6 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySourcePreferences() {
         toggle(prefs.spotifyEnabled, name: "Spotify") { SpotifySource() }
+        let enhanced = prefs.spotifyWebEnhanced
+        toggle(prefs.spotifyWebEnabled, name: "Spotify Web") { SpotifyWebSource(enhanced: enhanced) }
+        (media.source(named: "Spotify Web") as? SpotifyWebSource)?.enhanced = enhanced
     }
 
     private func toggle(_ on: Bool, name: String, make: () -> MediaSource) {
@@ -105,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "notch": ["hasNotch": m.notch.hasNotch, "width": m.notch.width, "height": m.notch.height],
             "islandRect": [r.minX, r.minY, r.width, r.height], "panelFrame": [f.minX, f.minY, f.width, f.height],
             "ignoresMouseEvents": island.ignoresMouseEvents,
-            "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "screens": NSScreen.screens.map { $0.localizedName },
+            "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "screens": NSScreen.screens.map { $0.localizedName },
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,

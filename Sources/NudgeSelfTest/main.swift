@@ -65,5 +65,27 @@ check(cfg.spotifyClientID == nil && !cfg.assistant.isConfigured, "placeholders i
 check(MediaCommand(urlName: "next") == .next && MediaCommand(urlName: "bogus") == nil, "url commands")
 check(TimeFormatting.clock(3723) == "1:02:03" && TimeFormatting.clock(7) == "0:07", "clock format")
 
+// Spotify Web (Brave) title parsing
+let real = SpotifyWebParsing.parseTitle("Soch Na Sake (From \"Airlift) \u{2022} Arijit Singh")
+check(real?.title == "Soch Na Sake (From \"Airlift)" && real?.artist == "Arijit Singh", "web: real Brave title parsed")
+check(SpotifyWebParsing.parseTitle("Spotify \u{2013} Web Player") == nil, "web: page title = not playing")
+check(SpotifyWebParsing.parseTitle("Spotify - Liked Songs") == nil, "web: playlist page title = not playing")
+check(SpotifyWebParsing.parseTitle("Song \u{2022} A, B")?.artist == "A, B", "web: multi-artist")
+let tabsOut = "1234\t1\tGoogle\thttps://google.com\n1234\t3\tSpotify \u{2013} Web Player\thttps://open.spotify.com/\n99\t2\tSong \u{2022} Artist\thttps://open.spotify.com/track/x\n5\t1\tFake\thttps://open.spotify.com.evil.com/\n"
+let tabs = SpotifyWebParsing.parseTabs(tabsOut)
+check(tabs.count == 2, "web: only open.spotify.com tabs")
+check(SpotifyWebParsing.pickTab(tabs)?.windowID == "99" && SpotifyWebParsing.pickTab(tabs)?.tabIndex == 2, "web: prefers playing tab")
+check(SpotifyWebParsing.clock("3:07") == 187 && SpotifyWebParsing.clock("1:02:03") == 3723 && SpotifyWebParsing.clock("-0:10") == nil && SpotifyWebParsing.clock("") == nil, "web: clock parser")
+let enh = SpotifyWebParsing.parseEnhanced(#"{"state":"","title":"T","artist":"A","album":"","art":"https://i.scdn.co/image/x","pos":"0:42","dur":"3:30","label":"Pause"}"#)
+check(enh?.isPlaying == true && enh?.position == 42 && enh?.duration == 210 && enh?.artworkURL != nil, "web: enhanced JSON")
+var arb2 = NowPlayingArbiter()
+let w0 = Date()
+arb2.update(NowPlaying(instanceID: "spotify-web", source: .spotifyWeb, title: "W", status: .playing), now: w0)
+arb2.update(NowPlaying(instanceID: "spotify", source: .spotify, title: "D", status: .paused), now: w0.addingTimeInterval(1))
+check(arb2.current(now: w0.addingTimeInterval(2))?.source == .spotifyWeb, "web: playing web beats paused desktop")
+arb2.update(NowPlaying(instanceID: "spotify", source: .spotify, title: "D", status: .playing), now: w0.addingTimeInterval(3))
+arb2.update(NowPlaying(instanceID: "spotify-web", source: .spotifyWeb, title: "W", status: .playing), now: w0.addingTimeInterval(4))
+check(arb2.current(now: w0.addingTimeInterval(5))?.source == .spotify, "web: no flip-flop on repeated web updates")
+
 print("NudgeSelfTest: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

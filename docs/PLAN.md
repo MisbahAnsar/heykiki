@@ -12,6 +12,7 @@ speaking / agent task progress) once a live assistant service is connected.
 | 2 | Interactions: hover grow → expand after delay, click to pin, outside-click collapse, spring animations, Reduce Motion, ⌃⌥N hotkey, Esc / Space / ← → when open | Done |
 | 3 | Mock media source (developer mode only) for animation testing | Done |
 | 4 | Spotify source: distributed notifications + AppleScript, position polling only while playing | Built, **unverified** (Spotify not installed on the test Mac) |
+| 4b | Spotify Web (Brave): tab-title polling via AppleScript (2 s / 8 s / off), media keys, optional Enhanced JS | Metadata **verified live**; controls need Accessibility (unverified) |
 | 5 | Polish: preferences window, menu-bar item, artwork cache + crossfade, accessibility labels, no debug UI in production, error notices | Done |
 | 6 | AI scaffolding: `AssistantPhase`, `AssistantService` protocol, `NoopAssistantService`, `MockAssistantService`, Island views | Done (no live service, by design) |
 | 7 | Packaging: `scripts/build-app.sh` → `build/Nudge.app`, ad-hoc signed, `LSUIElement` | Done |
@@ -31,7 +32,7 @@ Nudge (AppKit + SwiftUI app)
   App/       NudgeMain (@main, single instance), AppDelegate (wiring, nudge:// URLs), StatusItemController
   Window/    IslandPanel (NSPanel), IslandController (placement, mouse monitors, key focus)
   Island/    IslandViewModel (state machine), IslandView, IslandShape, components, ActivityCenter
-  Media/     MediaSource protocol, MediaCenter, SpotifySource, MockMediaSource, AppleScriptRunner
+  Media/     MediaSource protocol, MediaCenter, SpotifySource, SpotifyWebSource, MediaKeys, MockMediaSource, AppleScriptRunner
   Preferences/ PreferencesView (General / Media / Assistant)
   Support/   NudgePreferences, ArtworkStore, HotKey (Carbon), LocalState, Log
 ```
@@ -47,4 +48,5 @@ in `AppDelegate` when `NudgeConfig.assistant.isConfigured`. The Island already r
 ## Performance rules
 - No timers while idle: hover/click-through use event monitors; housekeeping runs only while media exists.
 - Spotify drift refresh every 20 s only while playing; the equalizer TimelineView pauses when not playing.
-- AppleScript is never sent unless Spotify is already running (Nudge never launches it).
+- AppleScript is never sent unless Spotify / Brave is already running (Nudge never launches either).
+- The Brave tab poll is 2 events per window every 2 s with a Spotify tab, every 8 s without, and nothing when Brave is closed.

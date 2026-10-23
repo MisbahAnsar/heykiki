@@ -58,11 +58,13 @@ private struct GeneralTab: View {
 
 private struct MediaTab: View {
     @ObservedObject var prefs: NudgePreferences
+    let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @LocalState private var tick = 0
 
     var body: some View {
         Form {
-            Section("Sources") {
-                Toggle("Spotify", isOn: $prefs.spotifyEnabled)
+            Section("Spotify app") {
+                Toggle("Spotify (desktop app)", isOn: $prefs.spotifyEnabled)
                 LabeledContent("Status") {
                     Text(SpotifySource.isInstalled ? (SpotifySource.isRunningNow ? "Running" : "Installed, not running") : "Spotify is not installed")
                         .foregroundStyle(.secondary)
@@ -70,8 +72,50 @@ private struct MediaTab: View {
                 Text("Nudge reads Spotify's now-playing info and sends play/pause/skip through Spotify's AppleScript support. macOS asks once for permission (Automation). No account or login is used.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Spotify Web (Brave)") {
+                Toggle("Spotify Web in Brave", isOn: $prefs.spotifyWebEnabled)
+                LabeledContent("Brave") {
+                    Text(braveStatus).foregroundStyle(.secondary)
+                }
+                Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support — no extension, no Spotify login or API. Nudge only checks while Brave is already running and never opens it. macOS asks once to let Nudge control Brave (Automation).")
+                    .font(.caption).foregroundStyle(.secondary)
+                LabeledContent("Media keys") {
+                    HStack {
+                        Text(MediaKeys.hasPermission ? "Allowed" : "Needs Accessibility").foregroundStyle(.secondary)
+                        if !MediaKeys.hasPermission {
+                            Button("Grant…") {
+                                if !MediaKeys.requestPermissionOnce() { MediaKeys.openAccessibilitySettings() }
+                            }
+                        }
+                    }
+                }
+                Text("Play/pause and skip for the web player are sent as system media keys, which needs Nudge enabled in System Settings › Privacy & Security › Accessibility. Media keys go to whatever macOS considers the current player. Rebuilt (ad-hoc signed) copies may need to be re-enabled there.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Enhanced: artwork & progress (optional)", isOn: $prefs.spotifyWebEnhanced)
+                if prefs.spotifyWebEnhanced {
+                    LabeledContent("JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
+                }
+                Text("Enhanced mode needs Brave › View › Developer › Allow JavaScript from Apple Events. It then reads the page's media-session info (artwork, progress) and clicks the player's own buttons. Leave it off if you prefer not to enable that Brave setting; Nudge falls back to the tab title.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+        .onReceive(refresh) { _ in tick &+= 1 }
+        .background(Text(verbatim: "\(tick)").hidden())   // re-reads live status every 2 s while open
+    }
+
+    private var braveStatus: String {
+        if !SpotifyWebSource.isBraveInstalled { return "Brave is not installed" }
+        if SpotifyWebSource.lastAutomationDenied { return "Permission denied — allow in Settings › Privacy & Security › Automation" }
+        return SpotifyWebSource.isBraveRunning ? "Running" : "Not running"
+    }
+
+    private var jsStatus: String {
+        switch SpotifyWebSource.lastJSStatus {
+        case .unknown: return "Not checked yet (needs a Spotify tab)"
+        case .available: return "Allowed"
+        case .blocked: return "Off in Brave — using tab title"
+        }
     }
 }
 

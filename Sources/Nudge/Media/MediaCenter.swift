@@ -28,6 +28,7 @@ final class MediaCenter: ObservableObject {
     }
 
     func has(named name: String) -> Bool { sources[name] != nil }
+    func source(named name: String) -> MediaSource? { sources[name] }
 
     func stopAll() {
         for name in Array(sources.keys) { remove(named: name) }

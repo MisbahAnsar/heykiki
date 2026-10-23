@@ -34,6 +34,9 @@ final class NudgePreferences: ObservableObject {
     @Published var floatingGap: Double { didSet { defaults.set(floatingGap, forKey: Keys.floatingGap) } }
     @Published var horizontalOffset: Double { didSet { defaults.set(horizontalOffset, forKey: Keys.horizontalOffset) } }
     @Published var spotifyEnabled: Bool { didSet { defaults.set(spotifyEnabled, forKey: Keys.spotify) } }
+    @Published var spotifyWebEnabled: Bool { didSet { defaults.set(spotifyWebEnabled, forKey: Keys.spotifyWeb) } }
+    /// Optional: reads artwork/progress via Brave's "Allow JavaScript from Apple Events". Off by default.
+    @Published var spotifyWebEnhanced: Bool { didSet { defaults.set(spotifyWebEnhanced, forKey: Keys.spotifyWebEnhanced) } }
     @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
     let developerMode: Bool
 
@@ -41,6 +44,7 @@ final class NudgePreferences: ObservableObject {
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
+        static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced"
         static let developerMode = "NudgeDeveloperMode"
     }
 
@@ -50,7 +54,7 @@ final class NudgePreferences: ObservableObject {
             Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true,
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
-            Keys.spotify: true, Keys.haptics: true,
+            Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: false,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -61,6 +65,8 @@ final class NudgePreferences: ObservableObject {
         horizontalOffset = defaults.double(forKey: Keys.horizontalOffset)
         spotifyEnabled = defaults.bool(forKey: Keys.spotify)
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
+        spotifyWebEnabled = defaults.bool(forKey: Keys.spotifyWeb)
+        spotifyWebEnhanced = defaults.bool(forKey: Keys.spotifyWebEnhanced)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }
