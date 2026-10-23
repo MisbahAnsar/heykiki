@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Borderless, transparent, non-activating panel that floats above normal windows and the menu bar.
 /// It never takes key status unless the user explicitly opened the Island (click / hotkey).
@@ -28,6 +29,10 @@ final class IslandPanel: NSPanel {
 
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit normally pushes windows below the menu bar; the Island must sit flush with the
+    /// top edge so it can wrap the notch.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Hosting view that accepts the first click even though the app is never active.
@@ -35,4 +40,3 @@ final class FirstMouseHostingView<Content: SwiftUI.View>: NSHostingView<Content>
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-import SwiftUI

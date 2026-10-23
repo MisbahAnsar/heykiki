@@ -32,7 +32,6 @@ struct EqualizerBars: View {
                 }
             }
             .frame(height: height)
-            .animation(.linear(duration: 1.0 / 15.0), value: t)
         }
         .accessibilityHidden(true)
     }
