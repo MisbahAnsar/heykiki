@@ -1,0 +1,200 @@
+import AppKit
+import NudgeCore
+
+/// Shared implementation for scriptable desktop players (currently only Spotify):
+/// event-driven via their distributed notifications, AppleScript for details and control.
+/// AppleScript is only ever sent to a player that is already running, so Nudge never launches it.
+@MainActor
+class ScriptablePlayerSource: MediaSource {
+    struct Descriptor {
+        let name: String
+        let bundleID: String
+        let notification: String
+        let kind: MediaSourceKind
+        let instanceID: String
+        let durationIsMilliseconds: Bool
+        let stateScript: String
+        let hasArtworkURL: Bool
+    }
+
+    let d: Descriptor
+    var name: String { d.name }
+    var onEvent: ((MediaSourceEvent) -> Void)?
+    private var observers: [NSObjectProtocol] = []
+    private var distributedObserver: NSObjectProtocol?
+    private var current: NowPlaying?
+    private var driftTimer: Timer?
+    private var reportedPermissionProblem = false
+    private var started = false
+
+    init(_ d: Descriptor) { self.d = d }
+
+    var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: d.bundleID).isEmpty }
+
+    func start() {
+        guard !started else { return }
+        started = true
+        distributedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(d.notification), object: nil, queue: .main) { [weak self] note in
+                let info = note.userInfo ?? [:]
+                MainActor.assumeIsolated { self?.handleNotification(info) }
+            }
+        let ws = NSWorkspace.shared.notificationCenter
+        observers.append(ws.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let bid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated {
+                guard let self, bid == self.d.bundleID else { return }
+                self.clear()
+            }
+        })
+        if shouldRefreshOnLaunch && isRunning { refresh() }
+    }
+
+    /// Query the player once at launch if it is already running.
+    var shouldRefreshOnLaunch: Bool { true }
+
+    func stop() {
+        started = false
+        if let distributedObserver { DistributedNotificationCenter.default().removeObserver(distributedObserver) }
+        distributedObserver = nil
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.removeAll()
+        driftTimer?.invalidate()
+        driftTimer = nil
+        clear()
+    }
+
+    func owns(_ instanceID: String) -> Bool { instanceID == d.instanceID }
+
+    private func clear() {
+        driftTimer?.invalidate()
+        driftTimer = nil
+        if current != nil {
+            current = nil
+            onEvent?(.remove(instanceID: d.instanceID))
+        }
+    }
+
+    // MARK: Notifications
+
+    private func handleNotification(_ info: [AnyHashable: Any]) {
+        let state = (info["Player State"] as? String ?? "").lowercased()
+        if state == "stopped" || state.isEmpty && info["Name"] == nil {
+            clear()
+            return
+        }
+        let title = info["Name"] as? String ?? current?.title ?? ""
+        let artist = info["Artist"] as? String ?? ""
+        let album = info["Album"] as? String ?? ""
+        let trackID = (info["Track ID"] as? String) ?? (info["PersistentID"] as? NSNumber)?.stringValue
+        var duration: Double?
+        if let n = (info["Duration"] as? NSNumber) ?? (info["Total Time"] as? NSNumber) { duration = n.doubleValue / 1000 }
+        let position = (info["Playback Position"] as? NSNumber)?.doubleValue
+        let sameTrack = current.map { $0.title == title && $0.artist == artist } ?? false
+
+        var item = NowPlaying(instanceID: d.instanceID, source: d.kind, title: title, artist: artist, album: album,
+                              artworkURL: sameTrack ? current?.artworkURL : nil, duration: duration,
+                              elapsed: position ?? (sameTrack ? current?.currentElapsed() : 0),
+                              status: state == "playing" ? .playing : .paused, trackID: trackID)
+        if title.isEmpty, let current { item = current }
+        publish(item)
+        // Fetch artwork / precise position when the track changed .
+        if !sameTrack || position == nil || (d.hasArtworkURL && item.artworkURL == nil) { refresh() }
+    }
+
+    // MARK: AppleScript
+
+    func refresh() {
+        guard isRunning else { clear(); return }
+        AppleScriptRunner.shared.run(d.stateScript) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let out):
+                if let item = ScriptParsing.parsePlayer(out, source: self.d.kind, instanceID: self.d.instanceID,
+                                                        durationIsMilliseconds: self.d.durationIsMilliseconds) {
+                    var merged = item
+                    if merged.artworkURL == nil, let cur = self.current, cur.trackKey == item.trackKey { merged.artworkURL = cur.artworkURL }
+                    self.publish(merged)
+                } else if out.trimmingCharacters(in: .whitespacesAndNewlines) == "stopped" {
+                    self.clear()
+                }
+            case .failure(let f):
+                Log.media.error("\(self.d.name, privacy: .public) script failed: \(f.code) \(f.message, privacy: .public)")
+                if f.isPermissionDenied && !self.reportedPermissionProblem {
+                    self.reportedPermissionProblem = true
+                    self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to control \(self.d.name)",
+                                                        subtitle: "System Settings › Privacy & Security › Automation",
+                                                        tone: .warning, duration: 5)))
+                }
+            }
+        }
+    }
+
+    private func publish(_ item: NowPlaying) {
+        current = item
+        onEvent?(.update(item))
+        // Low-frequency drift correction only while playing (events cover play/pause/track changes).
+        if item.isPlaying {
+            if driftTimer == nil {
+                let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refresh() }
+                }
+                t.tolerance = 5
+                RunLoop.main.add(t, forMode: .common)
+                driftTimer = t
+            }
+        } else {
+            driftTimer?.invalidate()
+            driftTimer = nil
+        }
+    }
+
+    func perform(_ command: MediaCommand, on item: NowPlaying) {
+        guard isRunning else { return }
+        let verb: String
+        switch command {
+        case .togglePlayPause: verb = "playpause"
+        case .play: verb = "play"
+        case .pause: verb = "pause"
+        case .next: verb = "next track"
+        case .previous: verb = "previous track"
+        case .seek(let s): verb = "set player position to \(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), s))"
+        }
+        AppleScriptRunner.shared.run("tell application id \"\(d.bundleID)\" to \(verb)") { [weak self] result in
+            guard let self else { return }
+            if case .failure(let f) = result, f.isPermissionDenied {
+                self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to control \(self.d.name)",
+                                                    subtitle: "System Settings › Privacy & Security › Automation",
+                                                    tone: .warning, duration: 5)))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
+    }
+}
+
+/// Spotify desktop app. Uses Spotify's documented AppleScript dictionary and its
+/// `com.spotify.client.PlaybackStateChanged` distributed notification. No credentials needed.
+@MainActor
+final class SpotifySource: ScriptablePlayerSource {
+    static let bundleID = "com.spotify.client"
+    static var isInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
+    static var isRunningNow: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+
+    init() {
+        super.init(Descriptor(
+            name: "Spotify", bundleID: "com.spotify.client", notification: "com.spotify.client.PlaybackStateChanged",
+            kind: .spotify, instanceID: "spotify", durationIsMilliseconds: true,
+            stateScript: """
+            tell application id "com.spotify.client"
+                set ps to player state as string
+                if ps is "stopped" then return "stopped"
+                set t to current track
+                return ps & linefeed & (name of t) & linefeed & (artist of t) & linefeed & (album of t) & linefeed & ((duration of t) as string) & linefeed & ((player position) as string) & linefeed & (artwork url of t) & linefeed & (id of t)
+            end tell
+            """,
+            hasArtworkURL: true))
+    }
+}
+

@@ -1,0 +1,51 @@
+import Foundation
+
+/// Runtime configuration. Values come from (highest priority first):
+/// 1. Environment variables (see .env.example; `scripts/run.sh` forwards them),
+/// 2. ~/Library/Application Support/Nudge/config.json (see Config/config.example.json),
+/// 3. Built-in defaults.
+/// No secrets are required for the current feature set.
+public struct NudgeConfig: Sendable, Equatable {
+    /// Placeholder for a future Spotify Web API integration (not used yet; AppleScript needs no credentials).
+    public var spotifyClientID: String?
+    public var assistant: AssistantConfiguration
+    public var developerMode: Bool
+
+    public init(spotifyClientID: String? = nil,
+                assistant: AssistantConfiguration = AssistantConfiguration(), developerMode: Bool = false) {
+        self.spotifyClientID = spotifyClientID
+        self.assistant = assistant; self.developerMode = developerMode
+    }
+
+    public static func load(environment: [String: String] = ProcessInfo.processInfo.environment,
+                            fileURL: URL? = NudgeConfig.defaultFileURL) -> NudgeConfig {
+        var c = NudgeConfig()
+        if let fileURL, let data = try? Data(contentsOf: fileURL),
+           let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            c.spotifyClientID = nonPlaceholder(o["spotifyClientID"] as? String)
+            if let a = o["assistant"] as? [String: Any] {
+                c.assistant.provider = nonPlaceholder(a["provider"] as? String) ?? c.assistant.provider
+                c.assistant.model = nonPlaceholder(a["model"] as? String) ?? c.assistant.model
+                if let e = nonPlaceholder(a["endpoint"] as? String) { c.assistant.endpoint = URL(string: e) }
+            }
+            if let d = o["developerMode"] as? Bool { c.developerMode = d }
+        }
+        if let s = nonPlaceholder(environment["NUDGE_SPOTIFY_CLIENT_ID"]) { c.spotifyClientID = s }
+        if let p = nonPlaceholder(environment["NUDGE_AI_PROVIDER"]) { c.assistant.provider = p }
+        if let m = nonPlaceholder(environment["NUDGE_AI_MODEL"]) { c.assistant.model = m }
+        if let d = environment["NUDGE_DEVELOPER_MODE"] { c.developerMode = (d == "1" || d.lowercased() == "true") }
+        return c
+    }
+
+    public static var defaultFileURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Nudge/config.json")
+    }
+
+    /// Treats empty strings and "YOUR_..."/"<...>" style values as unset.
+    static func nonPlaceholder(_ s: String?) -> String? {
+        guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        if t.hasPrefix("YOUR_") || t.hasPrefix("<") || t.lowercased() == "changeme" { return nil }
+        return t
+    }
+}

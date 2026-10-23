@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to ~/Library/Application Support/Nudge/config.json. Environment variables override these. Placeholders are ignored.",
+  "spotifyClientID": "YOUR_SPOTIFY_CLIENT_ID",
+  "assistant": {
+    "provider": "YOUR_PROVIDER",
+    "model": "YOUR_MODEL"
+  },
+  "developerMode": false
+}

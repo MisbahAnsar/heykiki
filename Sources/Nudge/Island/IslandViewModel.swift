@@ -1,0 +1,183 @@
+import SwiftUI
+import Combine
+import NudgeCore
+
+/// State machine for the Island: compact <-> hovered <-> expanded, plus transient banners.
+/// All state changes are wrapped in the appropriate animation here, so views stay declarative.
+@MainActor
+final class IslandViewModel: ObservableObject {
+    @Published private(set) var presentation: IslandPresentation = .compact
+    @Published private(set) var activity: IslandActivity?
+    @Published private(set) var showBump = false
+    @Published private(set) var notch = NotchInfo(hasNotch: false, width: 0, height: 24)
+    @Published private(set) var style: IslandStyle = .floating
+    @Published private(set) var floatingTopOffset: CGFloat = 30
+    @Published private(set) var isHovering = false
+    @Published var isPressed = false
+    @Published private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
+    private(set) var isPinned = false
+    private var suppressHoverExpandUntilExit = false
+    private var hoverTask: Task<Void, Never>?
+    private var bumpTask: Task<Void, Never>?
+    private let prefs: NudgePreferences
+    private var cancellables = Set<AnyCancellable>()
+
+    /// Controller hooks (window focus, haptics).
+    var onExpandedChange: ((_ expanded: Bool, _ wantsKeyFocus: Bool) -> Void)?
+
+    init(prefs: NudgePreferences, activities: ActivityCenter) {
+        self.prefs = prefs
+        activities.$current
+            .sink { [weak self] a in self?.setActivity(a) }
+            .store(in: &cancellables)
+        NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+            .sink { [weak self] _ in self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+            .store(in: &cancellables)
+    }
+
+    // MARK: Derived layout
+
+    var contentKind: IslandContentKind {
+        switch activity {
+        case .none: return .idle
+        case .media: return showBump && presentation != .expanded ? .mediaBump : .media
+        case .assistant: return .assistant
+        case .notice: return .notice
+        }
+    }
+
+    var layout: IslandLayout {
+        IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
+                              floatingTopOffset: floatingTopOffset)
+    }
+
+    var expandAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.44, dampingFraction: 0.76, blendDuration: 0.1)
+    }
+
+    var collapseAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.9, blendDuration: 0.1)
+    }
+
+    var subtleAnimation: Animation { .easeInOut(duration: reduceMotion ? 0.12 : 0.22) }
+
+    // MARK: Geometry
+
+    func updateGeometry(notch: NotchInfo, style: IslandStyle, floatingTopOffset: CGFloat) {
+        guard notch != self.notch || style != self.style || floatingTopOffset != self.floatingTopOffset else { return }
+        withAnimation(collapseAnimation) {
+            self.notch = notch
+            self.style = style
+            self.floatingTopOffset = floatingTopOffset
+        }
+    }
+
+    // MARK: Activity
+
+    private func setActivity(_ next: IslandActivity?) {
+        let previous = activity
+        var startsBump = false
+        if case .media(let n) = next, n.isPlaying, prefs.showTrackBanner, presentation != .expanded {
+            switch previous {
+            case .media(let o): startsBump = o.trackKey != n.trackKey
+            case .none: startsBump = true
+            default: startsBump = false
+            }
+        }
+        let kindChanged = previous?.transitionKey != next?.transitionKey
+        if kindChanged || startsBump {
+            withAnimation(expandAnimation) {
+                activity = next
+                if startsBump { showBump = true }
+            }
+        } else if next != previous {
+            // Same kind (progress tick, play/pause, metadata refresh): never re-run the big transition.
+            withAnimation(subtleAnimation) { activity = next }
+        }
+        if startsBump { scheduleBumpEnd() }
+        if next == nil, showBump { withAnimation(collapseAnimation) { showBump = false } }
+    }
+
+    private func scheduleBumpEnd() {
+        bumpTask?.cancel()
+        bumpTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_800_000_000)
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(self.collapseAnimation) { self.showBump = false }
+        }
+    }
+
+    // MARK: Interaction
+
+    func setHovering(_ inside: Bool) {
+        guard inside != isHovering else { return }
+        isHovering = inside
+        hoverTask?.cancel()
+        if inside {
+            if presentation == .compact { withAnimation(expandAnimation) { presentation = .hovered } }
+            guard prefs.expandOnHover, !suppressHoverExpandUntilExit, presentation != .expanded else { return }
+            let delay = max(0.05, prefs.hoverDelay)
+            hoverTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled, let self, self.isHovering else { return }
+                self.expand(pinned: false, wantsKeyFocus: false)
+            }
+        } else {
+            suppressHoverExpandUntilExit = false
+            isPressed = false
+            guard !isPinned else { return }
+            hoverTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled, let self, !self.isHovering, !self.isPinned else { return }
+                self.collapse()
+            }
+        }
+    }
+
+    func click() {
+        if presentation == .expanded {
+            if isPinned {
+                suppressHoverExpandUntilExit = true
+                collapse()
+            } else {
+                // Expanded by hover; a click "pins" it open.
+                isPinned = true
+                onExpandedChange?(true, true)
+            }
+        } else {
+            expand(pinned: true, wantsKeyFocus: true)
+        }
+    }
+
+    func toggleFromHotKey() {
+        if presentation == .expanded { collapse() } else { expand(pinned: true, wantsKeyFocus: true) }
+    }
+
+    func expand(pinned: Bool, wantsKeyFocus: Bool) {
+        hoverTask?.cancel()
+        isPinned = isPinned || pinned
+        guard presentation != .expanded else { return }
+        withAnimation(expandAnimation) {
+            presentation = .expanded
+            showBump = false
+        }
+        onExpandedChange?(true, wantsKeyFocus)
+    }
+
+    func collapse() {
+        hoverTask?.cancel()
+        isPinned = false
+        guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }
+        let target: IslandPresentation = isHovering ? .hovered : .compact
+        let wasExpanded = presentation == .expanded
+        withAnimation(collapseAnimation) { presentation = target }
+        if wasExpanded { onExpandedChange?(false, false) }
+    }
+
+    /// Called when the user clicks anywhere outside the Island.
+    func outsideClick() {
+        if presentation == .expanded { collapse() }
+    }
+}
