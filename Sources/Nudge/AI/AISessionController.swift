@@ -1,0 +1,589 @@
+import AppKit
+import AVFoundation
+import NudgeCore
+
+/// Runs one voice/AI session: capture -> plan (model proposes a typed action) -> validate ->
+/// run steps with real events -> approval for writes -> result. Owns cancellation (structured
+/// concurrency: cancelling `work` cancels the provider request, folder scan and approval wait).
+@MainActor
+final class AISessionController: ObservableObject {
+    @Published private(set) var snapshot = AISnapshot()
+    var onChange: ((AISnapshot) -> Void)?
+    /// Ask the Island to expand (approval needed / session started by shortcut).
+    var onNeedsAttention: (() -> Void)?
+    /// True while Esc should cancel globally (listening ... needs-approval).
+    var onCancellableChange: ((Bool) -> Void)?
+    var isIslandExpanded: () -> Bool = { false }
+    /// Developer mode only: use this folder instead of showing the folder picker.
+    var devProjectOverride: URL?
+
+    private var machine = TaskMachine()
+    private let prefs: NudgePreferences
+    private let voice = VoiceCapture()
+    private var work: Task<Void, Never>?
+    private var approval: CheckedContinuation<Bool, Never>?
+    private var openPanel: NSOpenPanel?
+    private var plan: [PlannedStep] = []
+    private var data = TaskData(utterance: "")
+    private var front: ContextReader.FrontApp?
+    private var resetTask: Task<Void, Never>?
+    private let synth = AVSpeechSynthesizer()
+    private var lastCancellable = false
+    private(set) var lastPlanSource = ""
+
+    struct PlannedStep {
+        let step: TaskStep
+        let startDetail: String
+        let run: @MainActor (AISessionController) async throws -> String
+    }
+
+    struct StepFailure: Error { let message: String; let recoverable: Bool }
+    struct Aborted: Error {}
+
+    final class TaskData {
+        var utterance: String
+        var pasted: String?
+        var context: ActionContext
+        var action: ValidatedAction?
+        var folder: FolderSummary?
+        var diagnosis: DiagnosisReply?
+        var result: AIResult?
+        var provider: LLMProvider = AppleOnDeviceProvider()
+        init(utterance: String, pasted: String? = nil) {
+            self.utterance = utterance; self.pasted = pasted
+            context = ActionContext(utterance: utterance, pastedText: pasted)
+        }
+    }
+
+    init(prefs: NudgePreferences) {
+        self.prefs = prefs
+        voice.onLevel = { [weak self] l in self?.send(.level(l)) }
+        voice.onPartial = { [weak self] t in self?.send(.partialTranscript(t)) }
+        voice.onFinal = { [weak self] t in self?.voiceFinished(t) }
+        voice.onError = { [weak self] f in
+            guard let self, self.snapshot.stage == .listening || self.snapshot.stage == .transcribing else { return }
+            self.send(.fail(f.description, recoverable: false))
+        }
+    }
+
+    var isActive: Bool { snapshot.stage.isActive }
+
+    // MARK: Events
+
+    private func send(_ e: TaskEvent) {
+        do { try machine.apply(e) } catch {
+            if case .level = e { return }
+            Log.app.debug("AI: ignored \(String(describing: error), privacy: .public)")
+            return
+        }
+        snapshot = machine.snapshot
+        onChange?(snapshot)
+        let cancellable = snapshot.stage.isActive && !snapshot.stage.isTerminal
+        if cancellable != lastCancellable { lastCancellable = cancellable; onCancellableChange?(cancellable) }
+        if snapshot.stage.isTerminal { scheduleAutoReset() }
+        if case .level = e {} else { Log.app.info("AI stage=\(self.snapshot.stage.rawValue, privacy: .public)") }
+    }
+
+    // MARK: Entry points
+
+    /// ⌃⌥Space / mic button: start listening, or finish if already listening.
+    func toggleVoice() {
+        switch snapshot.stage {
+        case .listening where !snapshot.typing, .transcribing: voice.stop()
+        case .idle, .completed, .failed, .cancelled, .listening: startVoice()
+        default: onNeedsAttention?()   // busy: just show it
+        }
+    }
+
+    func startVoice() {
+        resetTask?.cancel()
+        work?.cancel()
+        front = ContextReader.frontApp() ?? front
+        if snapshot.stage == .listening && snapshot.typing { try? machine.apply(.cancel) }
+        send(.startListening(activeApp: front?.name))
+        onNeedsAttention?()
+        Task { await voice.start() }
+    }
+
+    func finishListening() { voice.stop() }
+
+    func startTyping() {
+        resetTask?.cancel()
+        voice.cancel()
+        if snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
+        send(.beginTyping(activeApp: front?.name))
+        onNeedsAttention?()
+    }
+
+    /// Text request (keyboard fallback, or developer tests). `pasted` is extra text such as an error log.
+    func submit(text: String, pasted: String? = nil) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        resetTask?.cancel()
+        voice.cancel()
+        if front == nil { front = ContextReader.frontApp() }
+        send(.submitText(t, activeApp: front?.name))
+        begin(utterance: t, pasted: pasted)
+    }
+
+    private func voiceFinished(_ text: String) {
+        guard snapshot.stage == .listening || snapshot.stage == .transcribing else { return }
+        guard !text.isEmpty else {
+            send(.fail("I didn't catch that. Press the mic button (or your voice shortcut) and try again, or type your request.", recoverable: false))
+            return
+        }
+        send(.finalTranscript(text))
+        begin(utterance: text, pasted: nil)
+    }
+
+    private func begin(utterance: String, pasted: String?) {
+        data = TaskData(utterance: utterance, pasted: pasted)
+        data.context.activeApp = front?.name
+        plan = []
+        work = Task { [weak self] in await self?.planAndRun() }
+    }
+
+    func cancel() {
+        voice.cancel()
+        work?.cancel(); work = nil
+        openPanel?.cancel(nil)
+        resumeApproval(false)
+        synth.stopSpeaking(at: .immediate)
+        if snapshot.stage.isActive && !snapshot.stage.isTerminal { send(.cancel) }
+    }
+
+    func approve() {
+        guard snapshot.stage == .needsApproval else { return }
+        send(.approved)
+        resumeApproval(true)
+    }
+
+    func reject() {
+        guard snapshot.stage == .needsApproval else { return }
+        send(.rejected)
+        resumeApproval(false)
+    }
+
+    func retry() {
+        guard snapshot.stage == .failed, snapshot.retryable else { return }
+        resetTask?.cancel()
+        send(.retry)
+        if plan.isEmpty {
+            work = Task { [weak self] in await self?.planAndRun() }
+        } else {
+            work = Task { [weak self] in await self?.runSteps() }
+        }
+    }
+
+    func dismiss() {
+        cancel()
+        resetTask?.cancel()
+        send(.reset)
+        front = nil
+    }
+
+    func viewResult() {
+        guard let r = snapshot.result else { return }
+        if let path = r.filePath, FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else {
+            ResultPanel.shared.show(title: r.title, body: r.body)
+        }
+    }
+
+    /// The Island collapsed: a finished session goes away so music/timer come back.
+    func islandCollapsed() {
+        if snapshot.stage.isTerminal { scheduleAutoReset(after: 0.5) }
+    }
+
+    private func scheduleAutoReset(after delay: Double = 6) {
+        resetTask?.cancel()
+        resetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.snapshot.stage.isTerminal else { return }
+            if self.isIslandExpanded() && delay > 1 { return }   // user is reading it; reset on collapse
+            self.send(.reset)
+            self.front = nil
+        }
+    }
+
+    // MARK: Provider
+
+    func makeProvider() -> LLMProvider {
+        switch prefs.aiProvider {
+        case .appleOnDevice: return AppleOnDeviceProvider()
+        case .ollama: return OllamaProvider(model: prefs.ollamaModel.isEmpty ? "llama3.2" : prefs.ollamaModel)
+        case .openAICompatible:
+            guard prefs.aiRemoteEnabled, let url = URL(string: prefs.aiBaseURL), !prefs.aiBaseURL.isEmpty else { return AppleOnDeviceProvider() }
+            return OpenAICompatibleProvider(baseURL: url, model: prefs.aiModel)
+        }
+    }
+
+    // MARK: Planning
+
+    private func planAndRun() async {
+        let provider = makeProvider()
+        data.provider = provider
+        let availability = await provider.availability()
+        guard !Task.isCancelled else { return }
+        let routed = IntentRouter.route(data.utterance)
+        var proposal: ActionProposal?
+        // Planning with the model only when it's local: the request never leaves the Mac to pick an action.
+        if availability.isAvailable && provider.kind.isLocal {
+            do {
+                let reply = try await provider.complete(instructions: Prompts.planner, prompt: Redactor.redact(Prompts.plannerPrompt(data.context)))
+                proposal = ActionProposal.parse(reply)
+                Log.app.info("AI planner proposed \(proposal?.action ?? "nothing", privacy: .public)")
+            } catch is CancellationError { return } catch {
+                Log.app.error("AI planner failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
+            }
+        }
+        guard !Task.isCancelled else { return }
+        // The model's proposal is untrusted. Unknown actions fall back to the keyword router, and when
+        // the router has a clear match that disagrees, the router wins (predictable, safer).
+        let modelKind = proposal.flatMap { ActionKind(rawValue: $0.action) }
+        if modelKind == nil || (routed != nil && routed?.action != proposal?.action) {
+            if let routed { proposal = ActionProposal(action: routed.action, summary: proposal?.summary ?? routed.summary, source: "keywords") }
+            else if modelKind == nil { proposal = nil }
+        }
+        lastPlanSource = proposal?.source ?? "none"
+        guard let proposal, let kind = ActionKind(rawValue: proposal.action) else {
+            if !availability.isAvailable, let reason = availability.reason { send(.fail(reason, recoverable: true)); return }
+            send(.fail("I can explain selected text, explain what you copied, summarize a project folder or diagnose an error. Try “summarize this folder”.", recoverable: false))
+            return
+        }
+        guard kind.permission.isAllowed else {
+            let msg: String
+            if case .failure(let e) = ActionValidator.validate(proposal, context: data.context) { msg = e.message } else { msg = "Not allowed." }
+            send(.fail(msg, recoverable: false))
+            return
+        }
+        guard availability.isAvailable else { send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return }
+        plan = steps(for: kind, provider: provider)
+        let summary = proposal.summary.isEmpty || proposal.summary.count > 140 ? kind.title : proposal.summary
+        send(.plan(summary: summary, steps: plan.map(\.step), provider: provider.displayName))
+        try? await Task.sleep(nanoseconds: 450_000_000)   // let the plan be readable before steps start
+        await runSteps()
+    }
+
+    private func runSteps() async {
+        for p in plan {
+            guard !Task.isCancelled else { return }
+            guard let current = machine.snapshot.steps.first(where: { $0.id == p.step.id }), current.status == .pending else { continue }
+            send(.stepStarted(p.step.id, detail: p.startDetail))
+            do {
+                let detail = try await p.run(self)
+                guard !Task.isCancelled else { return }
+                send(.stepCompleted(p.step.id, detail: detail))
+            } catch is CancellationError { return } catch is Aborted { return } catch let f as StepFailure {
+                send(.stepFailed(p.step.id, message: f.message, recoverable: f.recoverable)); return
+            } catch let e as ProviderError {
+                send(.stepFailed(p.step.id, message: e.description, recoverable: e.isRecoverable)); return
+            } catch let e as ActionValidationError {
+                send(.stepFailed(p.step.id, message: e.message, recoverable: e.isRecoverable)); return
+            } catch {
+                if Task.isCancelled { return }
+                send(.stepFailed(p.step.id, message: Redactor.redact(error.localizedDescription), recoverable: true)); return
+            }
+        }
+        guard !Task.isCancelled else { return }
+        let result = data.result ?? AIResult(title: "Done", body: "")
+        send(.complete(result))
+        if prefs.aiSpeakResponses { speak(result.body) }
+    }
+
+    private func speak(_ text: String) {
+        let clean = text.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "#", with: "")
+        let u = AVSpeechUtterance(string: String(clean.prefix(500)))
+        synth.speak(u)
+    }
+
+    // MARK: Steps per action
+
+    private func steps(for kind: ActionKind, provider: LLMProvider) -> [PlannedStep] {
+        let app = front?.name ?? "the front app"
+        var out: [PlannedStep] = []
+        let remote = !provider.kind.isLocal
+        func review(_ prompt: @escaping @MainActor (AISessionController) -> String) -> PlannedStep {
+            PlannedStep(step: TaskStep(id: "review", title: "Review what will be sent"), startDetail: "To \(provider.destination)") { s in
+                try await s.confirmSend(prompt(s), to: provider)
+            }
+        }
+        switch kind {
+        case .explainSelection, .explainClipboard:
+            let fromClipboard = kind == .explainClipboard
+            out.append(PlannedStep(step: TaskStep(id: "read", title: fromClipboard ? "Read copied text" : "Read selected text"),
+                                   startDetail: fromClipboard ? "Clipboard (you asked)" : "From \(app)") { s in try s.readInput(kind) })
+            let prompt: @MainActor (AISessionController) -> String = { s in "Text:\n" + Redactor.redact(s.data.action?.input ?? "") }
+            if remote { out.append(review(prompt)) }
+            out.append(PlannedStep(step: TaskStep(id: "ask", title: "Explain with \(provider.displayName)"), startDetail: "Thinking…") { s in
+                let reply = try await provider.complete(instructions: Prompts.explain, prompt: prompt(s))
+                s.data.result = AIResult(title: fromClipboard ? "Copied text, explained" : "Selection, explained",
+                                         body: reply.trimmingCharacters(in: .whitespacesAndNewlines))
+                return "Done"
+            })
+        case .summarizeFolder:
+            out.append(PlannedStep(step: TaskStep(id: "pick", title: "Choose a folder"), startDetail: "Read-only access") { s in try await s.pickFolder() })
+            out.append(PlannedStep(step: TaskStep(id: "scan", title: "Scan files (read-only)"), startDetail: "Skipping .git, node_modules, secrets") { s in
+                try await s.scanFolder()
+            })
+            let prompt: @MainActor (AISessionController) -> String = { s in s.data.folder?.promptText() ?? "" }
+            if remote { out.append(review(prompt)) }
+            out.append(PlannedStep(step: TaskStep(id: "ask", title: "Summarize with \(provider.displayName)"), startDetail: "Thinking…") { s in
+                let reply = try await provider.complete(instructions: Prompts.summarize, prompt: prompt(s))
+                let f = s.data.folder
+                var footer = ""
+                if let f {
+                    footer = "\n\n— Read \(f.fileCount) files in \(f.directoryCount) folders (read-only)."
+                    if !f.skippedDirectories.isEmpty { footer += " Skipped \(f.skippedDirectories.sorted().joined(separator: ", "))." }
+                    if f.skippedSecrets > 0 { footer += " Ignored \(f.skippedSecrets) secret-looking file\(f.skippedSecrets == 1 ? "" : "s")." }
+                }
+                s.data.result = AIResult(title: "\(f?.rootName ?? "Folder") summary", body: reply.trimmingCharacters(in: .whitespacesAndNewlines) + footer)
+                return "Done"
+            })
+        case .diagnoseError:
+            out.append(PlannedStep(step: TaskStep(id: "read", title: "Read the error"), startDetail: "Text you provided") { s in try s.readInput(kind) })
+            let prompt: @MainActor (AISessionController) -> String = { s in
+                var p = "Error:\n" + Redactor.redact(s.data.action?.input ?? "")
+                if let root = s.projectForDraft, let sum = try? FolderScanner.scan(root, maxDepth: 2) {
+                    p += "\n\nProject outline:\n" + sum.promptText(maxChars: 1_500)
+                }
+                return p
+            }
+            if remote { out.append(review(prompt)) }
+            out.append(PlannedStep(step: TaskStep(id: "ask", title: "Diagnose with \(provider.displayName)"), startDetail: "Thinking…") { s in
+                let reply = try await provider.complete(instructions: Prompts.diagnose, prompt: prompt(s))
+                let d = DiagnosisReply.parse(reply)
+                s.data.diagnosis = d
+                var body = d.diagnosis
+                if !d.fix.isEmpty { body += "\n\nFix:\n" + d.fix }
+                s.data.result = AIResult(title: "Diagnosis", body: body)
+                return "Done"
+            })
+            if projectForDraft != nil {
+                out.append(PlannedStep(step: TaskStep(id: "write", title: "Write a draft fix note (needs approval)"), startDetail: "Preparing diff") { s in
+                    try await s.writeDraft()
+                })
+            }
+        case .writeDraftFile, .deleteFile, .runShell:
+            break
+        }
+        return out
+    }
+
+    /// Project the user already chose (folder picker) — the only place a draft may be written.
+    var projectForDraft: URL? {
+        if let o = devProjectOverride { return o }
+        guard let p = prefs.aiLastProject, !p.isEmpty else { return nil }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: p, isDirectory: &isDir) && isDir.boolValue ? URL(fileURLWithPath: p) : nil
+    }
+
+    // MARK: Step bodies
+
+    private func readInput(_ kind: ActionKind) throws -> String {
+        var ctx = data.context
+        let app = front?.name ?? "the front app"
+        if kind == .explainClipboard || (kind == .diagnoseError && ctx.clipboardConsent) {
+            if ctx.clipboardConsent { ctx.clipboardText = ContextReader.clipboardText() }
+        }
+        if kind == .explainSelection || (kind == .diagnoseError && ctx.pastedText == nil && !ErrorText.looksLikeError(ctx.utterance) && ctx.clipboardText == nil) {
+            if let pid = front?.pid {
+                switch ContextReader.selectedText(pid: pid) {
+                case .text(let t): ctx.selectedText = t
+                case .notTrusted:
+                    if kind == .explainSelection {
+                        ContextReader.promptForAccessibility()
+                        throw StepFailure(message: "Nudge needs Accessibility access to read selected text. Allow Nudge in System Settings › Privacy & Security › Accessibility, then press Retry — or copy the text and say “explain what I copied”.", recoverable: true)
+                    }
+                case .empty, .unsupported:
+                    if kind == .explainSelection {
+                        throw StepFailure(message: "No selected text found in \(app). Select some text and press Retry, or copy it and say “explain what I copied”.", recoverable: true)
+                    }
+                }
+            } else if kind == .explainSelection {
+                throw StepFailure(message: "Couldn't tell which app you were in. Select text in an app, then press Retry.", recoverable: true)
+            }
+        }
+        data.context = ctx
+        let action = try ActionValidator.validate(ActionProposal(action: kind.rawValue), context: ctx).get()
+        data.action = action
+        let n = action.input?.count ?? 0
+        return "\(n) character\(n == 1 ? "" : "s")"
+    }
+
+    private func pickFolder() async throws -> String {
+        let url: URL?
+        if let o = devProjectOverride { url = o } else { url = await chooseFolder() }
+        try Task.checkCancellation()
+        guard let url else { throw StepFailure(message: "No folder chosen. Press Retry to pick one.", recoverable: true) }
+        data.context.projectRoot = url
+        prefs.aiLastProject = url.path
+        data.action = try ActionValidator.validate(ActionProposal(action: ActionKind.summarizeFolder.rawValue), context: data.context).get()
+        return url.lastPathComponent
+    }
+
+    private func chooseFolder() async -> URL? {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.allowsMultipleSelection = false
+        p.prompt = "Summarize"
+        p.message = "Choose a project folder. Nudge reads it read-only and skips .git, node_modules and secret files."
+        if let last = prefs.aiLastProject { p.directoryURL = URL(fileURLWithPath: last) }
+        openPanel = p
+        NSApp.activate(ignoringOtherApps: true)
+        let r = await withCheckedContinuation { (c: CheckedContinuation<NSApplication.ModalResponse, Never>) in
+            p.begin { c.resume(returning: $0) }
+        }
+        openPanel = nil
+        return r == .OK ? p.url : nil
+    }
+
+    private func scanFolder() async throws -> String {
+        guard let root = data.context.projectRoot else { throw ActionValidationError.needsProject }
+        let job = Task.detached(priority: .userInitiated) { try FolderScanner.scan(root) }
+        let summary = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+        data.folder = summary
+        var d = "\(summary.fileCount) files"
+        if !summary.skippedDirectories.isEmpty { d += " · skipped \(summary.skippedDirectories.prefix(3).joined(separator: ", "))" }
+        return d
+    }
+
+    private func confirmSend(_ prompt: String, to provider: LLMProvider) async throws -> String {
+        let preview = String(prompt.prefix(1_800)) + (prompt.count > 1_800 ? "\n…" : "")
+        let req = ApprovalRequest(kind: .sendContext, stepID: "review", title: "Send this to \(provider.destination)?",
+                                  subject: provider.destination,
+                                  explanation: "This provider is not on your Mac. Only the text below (secrets redacted) will be sent.",
+                                  diff: preview.components(separatedBy: "\n").map { DiffLine(.context, $0) }, payload: preview)
+        guard try await awaitApproval(req) else { throw Aborted() }
+        return "Approved"
+    }
+
+    private func writeDraft() async throws -> String {
+        guard let root = projectForDraft else { throw ActionValidationError.needsProject }
+        let d = data.diagnosis ?? DiagnosisReply(diagnosis: data.result?.body ?? "", fix: "", draftPath: nil, draft: nil)
+        // Draft notes are markdown only, at the project root — never source edits applied blindly,
+        // and never an overwrite of one of the user's own notes (only our NUDGE_FIX.md is updated, with a backup).
+        var rel = (d.draftPath.map { ($0 as NSString).lastPathComponent } ?? "").trimmingCharacters(in: .whitespaces)
+        if !rel.lowercased().hasSuffix(".md") || rel.hasPrefix(".") { rel = "NUDGE_FIX.md" }
+        if rel != "NUDGE_FIX.md", FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { rel = "NUDGE_FIX.md" }
+        let content = d.draftNote(errorText: Redactor.redact(data.action?.input ?? ""))
+        var ctx = data.context
+        ctx.projectRoot = root
+        let action = try ActionValidator.validate(ActionProposal(action: ActionKind.writeDraftFile.rawValue, arguments: ["path": rel, "content": content]),
+                                                  context: ctx).get()
+        guard let target = action.target, action.requiresApproval else { throw StepFailure(message: "Invalid draft target.", recoverable: false) }
+        let existing = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
+        let exists = FileManager.default.fileExists(atPath: target.path)
+        let diff = LineDiff.diff(old: existing, new: content)
+        let relDisplay = String(target.path.dropFirst(root.standardizedFileURL.resolvingSymlinksInPath().path.count + 1))
+        let st = LineDiff.stats(diff)
+        let req = ApprovalRequest(kind: .writeFile, stepID: "write", title: exists ? "Update \(relDisplay)?" : "Create \(relDisplay)?",
+                                  subject: relDisplay,
+                                  explanation: (exists ? "Changes an existing file (a backup is kept). " : "New file in \(root.lastPathComponent). ") + "+\(st.added) −\(st.removed) lines.",
+                                  diff: diff, payload: target.path)
+        guard try await awaitApproval(req) else { throw Aborted() }
+        try Task.checkCancellation()
+        let backup = try FileWriter.write(content, to: target)
+        data.result?.filePath = target.path
+        if let b = backup { data.result?.body += "\n\nBackup of the original: \(b.lastPathComponent)" }
+        data.result?.body += "\n\nWrote \(relDisplay)."
+        return backup == nil ? "Created \(relDisplay)" : "Updated (backup kept)"
+    }
+
+    // MARK: Approval
+
+    private func awaitApproval(_ req: ApprovalRequest) async throws -> Bool {
+        send(.requestApproval(req))
+        onNeedsAttention?()
+        let ok = await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { c.resume(returning: false) } else { approval = c }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.resumeApproval(false) }
+        }
+        try Task.checkCancellation()
+        return ok
+    }
+
+    private func resumeApproval(_ ok: Bool) {
+        let c = approval
+        approval = nil
+        c?.resume(returning: ok)
+    }
+
+    /// Developer: show a transcript produced from an audio file (proves on-device recognition).
+    func devShowTranscript(_ text: String) {
+        cancel()
+        var m = TaskMachine()
+        try? m.apply(.startListening(activeApp: "audio file"))
+        try? m.apply(.partialTranscript(text))
+        machine = m
+        snapshot = m.snapshot
+        onChange?(snapshot)
+    }
+
+    // MARK: Developer previews (screenshots) — real events applied to a fresh machine.
+
+    func devPreview(_ name: String) {
+        cancel()
+        resetTask?.cancel()
+        var m = TaskMachine()
+        let steps = [TaskStep(id: "pick", title: "Choose a folder"), TaskStep(id: "scan", title: "Scan files (read-only)"),
+                     TaskStep(id: "ask", title: "Summarize with On-device model")]
+        func go(_ e: TaskEvent) { try? m.apply(e) }
+        go(.startListening(activeApp: "Xcode"))
+        switch name {
+        case "listening": go(.level(0.62))
+        case "typing": go(.beginTyping(activeApp: "Xcode"))
+        case "transcribing": go(.level(0.48)); go(.partialTranscript("Summarize the structure of this project"))
+        default:
+            go(.finalTranscript("Summarize the structure of this project"))
+            if name == "thinking" { break }
+            go(.plan(summary: "Read the folder you pick and summarize how it's organised", steps: steps, provider: "On-device model"))
+            if name == "planning" { break }
+            go(.stepStarted("pick", detail: "Read-only access")); go(.stepCompleted("pick", detail: "nudge-mac"))
+            go(.stepStarted("scan", detail: "Skipping .git, node_modules, secrets"))
+            if name == "running" || name == "background" { break }
+            go(.stepCompleted("scan", detail: "58 files · skipped .build, .git"))
+            go(.stepStarted("ask", detail: "Thinking…"))
+            if name == "error" { go(.stepFailed("ask", message: "Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry.", recoverable: true)); break }
+            if name == "approval" {
+                let old = "# Notes\n\nBuild with scripts/build-app.sh\n"
+                let new = "# Notes\n\nBuild with scripts/build-app.sh\n\n## Fix: Cannot find 'SystemLanguageModel' in scope\nAdd `import FoundationModels` and guard with `if #available(macOS 26, *)`.\n"
+                go(.requestApproval(ApprovalRequest(kind: .writeFile, stepID: "ask", title: "Update NUDGE_FIX.md?", subject: "NUDGE_FIX.md",
+                                                    explanation: "Changes an existing file (a backup is kept). +3 −0 lines.",
+                                                    diff: LineDiff.diff(old: old, new: new), payload: "/tmp/NUDGE_FIX.md")))
+                break
+            }
+            go(.stepCompleted("ask", detail: "Done"))
+            go(.complete(AIResult(title: "nudge-mac summary", body: "• A native macOS Dynamic Island app (Swift 6, SwiftUI + AppKit), built with SwiftPM.\n• Sources/NudgeCore: pure logic — geometry, activities, AI actions and validation.\n• Sources/Nudge: the app — Island window, media sources, activities, AI session.\n• Sources/NudgeSelfTest: dependency-free test runner.\n• scripts/: build, run and smoke-test helpers. Start with README.md.")))
+        }
+        machine = m
+        snapshot = m.snapshot
+        onChange?(snapshot)
+        if name != "background" { onNeedsAttention?() }
+    }
+}
+
+// MARK: - File writes (approval already given)
+
+enum FileWriter {
+    /// Writes atomically; if the file exists, the original is copied to `<name>.nudge-backup-<time>` first.
+    @discardableResult
+    static func write(_ content: String, to url: URL) throws -> URL? {
+        let fm = FileManager.default
+        var backup: URL?
+        if fm.fileExists(atPath: url.path) {
+            let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+            let b = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).nudge-backup-\(f.string(from: Date()))")
+            try fm.copyItem(at: url, to: b)
+            backup = b
+        }
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(content.utf8).write(to: url, options: .atomic)
+        return backup
+    }
+}

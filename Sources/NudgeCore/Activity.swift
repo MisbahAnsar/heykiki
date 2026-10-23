@@ -29,8 +29,18 @@ public enum AssistantPhase: Equatable, Sendable {
     case speaking(text: String)
     case working(AgentTask)
     case error(String)
+    /// A real voice/AI action session (Nudge Actions).
+    case session(AISnapshot)
 
-    public var isActive: Bool { if case .idle = self { return false } else { return true } }
+    public var isActive: Bool {
+        switch self {
+        case .idle: return false
+        case .session(let s): return s.stage.isActive
+        default: return true
+        }
+    }
+
+    public var session: AISnapshot? { if case .session(let s) = self { return s } else { return nil } }
 
     public var label: String {
         switch self {
@@ -40,6 +50,7 @@ public enum AssistantPhase: Equatable, Sendable {
         case .speaking: return "Speaking"
         case .working(let t): return t.title
         case .error: return "Something went wrong"
+        case .session(let s): return s.stage.rawValue
         }
     }
 }
@@ -113,10 +124,12 @@ public enum IslandActivity: Equatable, Sendable {
     }
 
     /// Picks the highest-priority activity.
-    /// Order: notice > assistant > focus timer > media. A *transient* notice is held back
-    /// (`holdTransient`) while the user is looking at expanded music or a timer.
+    /// Order: active AI session > notice > assistant demo > focus timer > media. Notices never interrupt
+    /// AI work (they queue). A *transient* notice is also held back (`holdTransient`) while the user is
+    /// looking at expanded music or a timer.
     public static func resolve(media: NowPlaying?, timer: FocusTimerState? = nil, assistant: AssistantPhase,
                                notice: IslandNotice?, holdTransient: Bool = false) -> IslandActivity? {
+        if let s = assistant.session, s.stage.isActive { return .assistant(assistant) }
         if let notice, !(notice.isTransient && holdTransient && (media != nil || timer != nil)) { return .notice(notice) }
         if assistant.isActive { return .assistant(assistant) }
         if let timer { return .timer(timer) }

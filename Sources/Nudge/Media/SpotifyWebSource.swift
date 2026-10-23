@@ -5,8 +5,12 @@ import NudgeCore
 /// - reads tab titles/URLs through Brave's AppleScript dictionary ("Track • Artist" while playing),
 /// - only talks to Brave while it is already running (never launches it),
 /// - polls gently: 2 s while a Spotify tab exists, 8 s while Brave runs without one, nothing otherwise,
-/// - controls: system media keys (needs Accessibility), or with "Enhanced" mode clicks the player's
-///   own buttons via Brave's optional "Allow JavaScript from Apple Events".
+/// - controls: when Brave's optional "Allow JavaScript from Apple Events" is on, clicks the web player's
+///   own buttons in that tab (precise: never hits another player). Otherwise system media keys (needs
+///   Accessibility). The Island updates optimistically, is confirmed from the tab within ~1 s, and
+///   reverts with a one-line hint when nothing changed.
+/// - artwork: the page's media-session artwork (JavaScript path) or, when only the title is known,
+///   an optional iTunes Search lookup (title + artist only; see ArtworkLookup).
 @MainActor
 final class SpotifyWebSource: MediaSource {
     static let braveBundleID = "com.brave.Browser"
@@ -18,10 +22,17 @@ final class SpotifyWebSource: MediaSource {
     enum JSStatus: String { case unknown, available, blocked }
     static var lastJSStatus: JSStatus = .unknown
     static var lastAutomationDenied = false
+    enum ControlPath: String { case none, javascript, mediaKeys, unavailable }
+    static var lastControlPath: ControlPath = .none
+    /// One line telling the user exactly what to enable; nil while controls work.
+    static var controlHint: String?
+    static let hintEnableSomething = "Enable Brave › View › Developer › Allow JavaScript from Apple Events, or allow Nudge in Settings › Privacy & Security › Accessibility"
+    static let hintKeysIgnored = "Brave ignored the media key. Enable Brave › View › Developer › Allow JavaScript from Apple Events"
 
     let name = "Spotify Web"
     var onEvent: ((MediaSourceEvent) -> Void)?
     var enhanced: Bool { didSet { if enhanced != oldValue { jsBlockedUntil = nil; if enhanced { schedule(after: 0.2) } } } }
+    var artworkLookup: Bool { didSet { if artworkLookup && !oldValue, let c = current { lookupArtwork(for: c) } } }
 
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -32,9 +43,13 @@ final class SpotifyWebSource: MediaSource {
     private var reportedPermission = false
     private var permissionDenied = false
     private var jsBlockedUntil: Date?
-    private var reportedKeyPermission = false
+    private var lastHintAt: Date?
 
-    init(enhanced: Bool) { self.enhanced = enhanced }
+    /// Expected result of a control press, used for the optimistic UI.
+    private struct Pending { var playing: Bool?; var fromTrack: String?; var deadline: Date; var path: ControlPath }
+    private var pending: Pending?
+
+    init(enhanced: Bool, artworkLookup: Bool = true) { self.enhanced = enhanced; self.artworkLookup = artworkLookup }
 
     func start() {
         guard !started else { return }
@@ -105,7 +120,7 @@ final class SpotifyWebSource: MediaSource {
     end tell
     """
 
-    private static let probeJS = "(function(){var m=navigator.mediaSession,md=m&&m.metadata;function q(s){var e=document.querySelector('[data-testid='+s+']');return e?e.textContent:''}var art='';if(md&&md.artwork&&md.artwork.length){art=md.artwork[md.artwork.length-1].src}var pb=document.querySelector('[data-testid=control-button-playpause]');return JSON.stringify({state:m?m.playbackState:'',title:md?md.title:'',artist:md?md.artist:'',album:md?md.album:'',art:art,pos:q('playback-position'),dur:q('playback-duration'),label:pb?pb.getAttribute('aria-label'):''})})()"
+    private static let probeJS = "(function(){var m=navigator.mediaSession,md=m&&m.metadata;function q(s){var e=document.querySelector('[data-testid='+s+']');return e?e.textContent:''}var art='',best=-1;if(md&&md.artwork){for(var i=0;i<md.artwork.length;i++){var a=md.artwork[i],z=0,p=String(a.sizes||'').split(/[x ]/);if(p.length>1){z=(+p[0]||0)*(+p[1]||0)}if(z>=best){best=z;art=a.src}}}var pb=document.querySelector('[data-testid=control-button-playpause]');return JSON.stringify({state:m?m.playbackState:'',title:md?md.title:'',artist:md?md.artist:'',album:md?md.album:'',art:art,pos:q('playback-position'),dur:q('playback-duration'),label:pb?pb.getAttribute('aria-label'):''})})()"
 
     private func jsScript(_ js: String, tab: SpotifyWebParsing.Tab) -> String {
         let escaped = js.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
@@ -130,7 +145,8 @@ final class SpotifyWebSource: MediaSource {
                 Self.lastAutomationDenied = false
                 let tabs = SpotifyWebParsing.parseTabs(out)
                 self.handle(tabs)
-                self.schedule(after: tabs.isEmpty ? 8 : 2)
+                if let p = self.pending, p.deadline.addingTimeInterval(1) < Date() { self.pending = nil }   // never linger
+                self.schedule(after: self.pending != nil ? 0.35 : (tabs.isEmpty ? 8 : 2))
             case .failure(let f):
                 Log.media.error("Brave tabs script failed: \(f.code) \(f.message, privacy: .public)")
                 if f.isPermissionDenied {
@@ -223,26 +239,112 @@ final class SpotifyWebSource: MediaSource {
     }
 
     private func publish(_ item: NowPlaying) {
+        var item = item
+        if let known = current, known.trackID == item.trackID, item.artworkURL == nil { item.artworkURL = known.artworkURL }
+        if let p = pending {
+            let confirmed: Bool
+            if let want = p.playing { confirmed = item.isPlaying == want } else { confirmed = item.trackID != p.fromTrack }
+            if confirmed {
+                pending = nil
+                Self.controlHint = nil
+                Self.lastControlPath = p.path
+            } else if Date() < p.deadline {
+                // Not reflected by the tab yet: keep showing the optimistic state a little longer.
+                if let want = p.playing, item.isPlaying != want {
+                    let now = Date()
+                    item.elapsed = item.currentElapsed(at: now)
+                    item.elapsedTimestamp = now
+                    item.status = want ? .playing : .paused
+                }
+            } else {
+                pending = nil
+                if p.playing != nil { controlFailed(p.path) }   // revert: publish what the tab really shows
+            }
+        }
         current = item
         onEvent?(.update(item))
+        if item.artworkURL == nil { lookupArtwork(for: item) }
+    }
+
+    /// Title-only tracks get cover art from the optional iTunes lookup (once per track, cached).
+    private func lookupArtwork(for item: NowPlaying) {
+        guard artworkLookup, item.artworkURL == nil, !item.isAdvertisement, !item.title.isEmpty else { return }
+        let trackID = item.trackID
+        ArtworkLookup.shared.lookup(title: item.title, artist: item.artist) { [weak self] url in
+            guard let self, let url, var cur = self.current, cur.trackID == trackID, cur.artworkURL == nil else { return }
+            cur.artworkURL = url
+            self.current = cur
+            self.onEvent?(.update(cur))
+        }
+    }
+
+    private func controlFailed(_ path: ControlPath) {
+        let hint: String
+        switch path {
+        case .mediaKeys: hint = Self.hintKeysIgnored
+        default: hint = Self.hintEnableSomething
+        }
+        Self.controlHint = hint
+        Self.lastControlPath = path == .mediaKeys ? .mediaKeys : .unavailable
+        Log.media.error("Spotify Web control not reflected (path \(path.rawValue, privacy: .public))")
+        // One line in the Island, at most every 20 s so repeated presses don't spam.
+        if lastHintAt.map({ Date().timeIntervalSince($0) > 20 }) ?? true {
+            lastHintAt = Date()
+            onEvent?(.problem(IslandNotice(symbol: "hand.raised.fill", title: "Can't control Spotify in Brave",
+                                           subtitle: hint, tone: .warning, duration: 6)))
+        }
+    }
+
+    /// Developer mode only: behave as if the tab title were "title • artist" (exercises artwork lookup and controls).
+    func devInject(title: String, artist: String) {
+        let tab = activeTab ?? SpotifyWebParsing.Tab(windowID: "0", tabIndex: 1, title: "", url: "https://open.spotify.com/")
+        var t = tab; t.title = title + SpotifyWebParsing.separator + artist
+        publishFromTitle(t)
     }
 
     // MARK: Controls
 
+    private var jsUsable: Bool {
+        guard enhanced else { return false }
+        if Self.lastJSStatus != .blocked { return true }
+        return jsBlockedUntil.map { $0 <= Date() } ?? true
+    }
+
     func perform(_ command: MediaCommand, on item: NowPlaying) {
-        if enhanced, Self.lastJSStatus == .available, let tab = activeTab, let id = buttonID(command) {
+        if case .seek = command { return }
+        let base = current ?? item
+        let wantPlaying: Bool?
+        switch command {
+        case .togglePlayPause: wantPlaying = !base.isPlaying
+        case .play: wantPlaying = true
+        case .pause: wantPlaying = false
+        default: wantPlaying = nil
+        }
+        var isToggle = false
+        if case .togglePlayPause = command { isToggle = true }
+        if let want = wantPlaying, want == base.isPlaying, !isToggle { return }   // already there
+        let deadline = Date().addingTimeInterval(wantPlaying != nil ? 1.3 : 2.0)
+        if jsUsable, let tab = activeTab, let id = buttonID(command) {
+            pending = Pending(playing: wantPlaying, fromTrack: base.trackID, deadline: deadline, path: .javascript)
             let js = "(function(){var b=document.querySelector('[data-testid=\(id)]');if(b){b.click();return 'ok'}return 'missing'})()"
             AppleScriptRunner.shared.run(jsScript(js, tab: tab)) { [weak self] result in
                 guard let self else { return }
-                if case .success(let s) = result, s == "ok" {
-                    self.schedule(after: 0.6)
-                } else {
-                    self.sendKey(command)
+                switch result {
+                case .success(let s) where s == "ok":
+                    Self.lastJSStatus = .available
+                    self.schedule(after: 0.35)
+                case .success:
+                    Log.media.error("Spotify Web button missing; falling back to media keys")
+                    self.sendKey(command, wantPlaying: wantPlaying, fromTrack: base.trackID)
+                case .failure(let f):
+                    if f.message.localizedCaseInsensitiveContains("javascript") { Self.lastJSStatus = .blocked }
+                    self.jsBlockedUntil = Date().addingTimeInterval(60)
+                    self.sendKey(command, wantPlaying: wantPlaying, fromTrack: base.trackID)
                 }
             }
             return
         }
-        sendKey(command)
+        sendKey(command, wantPlaying: wantPlaying, fromTrack: base.trackID)
     }
 
     private func buttonID(_ c: MediaCommand) -> String? {
@@ -254,27 +356,23 @@ final class SpotifyWebSource: MediaSource {
         }
     }
 
-    private func sendKey(_ c: MediaCommand) {
+    private func sendKey(_ c: MediaCommand, wantPlaying: Bool?, fromTrack: String?) {
         let key: Int32
         switch c {
-        case .togglePlayPause: key = MediaKeys.play
-        case .play: guard current?.isPlaying != true else { return }; key = MediaKeys.play
-        case .pause: guard current?.isPlaying == true else { return }; key = MediaKeys.play
+        case .togglePlayPause, .play, .pause: key = MediaKeys.play
         case .next: key = MediaKeys.fast
         case .previous: key = MediaKeys.rewind
         case .seek: return
         }
+        let deadline = Date().addingTimeInterval(wantPlaying != nil ? 1.3 : 2.0)
         if MediaKeys.send(key) {
-            schedule(after: 0.7)
+            pending = Pending(playing: wantPlaying, fromTrack: fromTrack, deadline: deadline, path: .mediaKeys)
         } else {
             MediaKeys.requestPermissionOnce()
-            if !reportedKeyPermission {
-                reportedKeyPermission = true
-                onEvent?(.problem(IslandNotice(symbol: "hand.raised.fill", title: "Allow Nudge to send media keys",
-                                               subtitle: "Settings › Privacy & Security › Accessibility",
-                                               tone: .warning, duration: 5)))
-            }
-            schedule(after: 0.7)   // undo the optimistic toggle on the next poll
+            // Neither path can reach the tab: revert right away (next poll) and say what to enable.
+            pending = nil
+            controlFailed(.unavailable)
         }
+        schedule(after: 0.35)
     }
 }

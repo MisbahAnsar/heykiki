@@ -2,7 +2,8 @@
 
 A native macOS Dynamic Island (SwiftUI + AppKit). It wraps the MacBook notch with a black pill that
 grows on hover and expands into a now-playing card with Spotify controls. It can also render AI
-assistant activity (listening, thinking, speaking, agent task progress).
+assistant activity, and runs **Nudge Actions**: a voice-first, on-device AI that can explain selected
+text, summarize a folder you pick, and diagnose an error (see below).
 
 - Notch-aware: placement uses `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea`/`auxiliaryTopRightArea`.
   On Macs or displays without a notch it becomes a floating capsule below the menu bar.
@@ -17,7 +18,7 @@ assistant activity (listening, thinking, speaking, agent task progress).
 ## Build and run
 ```bash
 cd ~/100xdevs/nudge-mac
-./scripts/build-app.sh        # swift build -c release + assemble build/Nudge.app (ad-hoc signed)
+./scripts/build-app.sh        # swift build -c release + assemble build/Nudge.app (signed with a local identity, see Signing)
 ./scripts/run.sh              # (re)launch build/Nudge.app; passes variables from .env if present
 open build/Nudge.app          # or launch directly
 swift build && .build/debug/NudgeSelfTest   # core logic self-tests (geometry, arbiter, parsing, config)
@@ -32,6 +33,9 @@ menu bar for Settings and Quit.
 | Hover the notch | The Island grows; after a short delay it expands (can be turned off in Settings) |
 | Click the Island | Pins it open (click again or click outside to close) |
 | ⌃⌥N | Toggle the Island from anywhere |
+| ⌃⌥Space (⌃⌥M if another app owns ⌃⌥Space) | Nudge Actions: start listening; press again to finish |
+| Mic button (expanded Island) | Same as the voice shortcut; the keyboard button types a request instead |
+| Esc | Cancels a running action anywhere (registered only while an action is on screen) |
 | Esc / Space / ← → (while open) | Close / play-pause / previous / next |
 | Right-click | Context menu (controls, Settings, Quit) |
 
@@ -58,14 +62,27 @@ Spotify login and no Spotify API:
   runs when Brave is closed, because launch and quit are observed through NSWorkspace.
 - The title is the signal. While a track plays, the tab title is `Track • Artist`. Any other
   title means paused: the last-known track stays on the Island, paused. Closing the tab removes it.
-- Controls (play/pause, next, previous) are sent as system media keys, and only when the web
-  player is the source shown. This needs **Accessibility** permission (see below).
-- Artwork is a clean placeholder by default.
-- **Enhanced** is optional and off by default. If you turn it on in Settings › Media and
-  enable Brave › View › Developer › **Allow JavaScript from Apple Events**, Nudge reads the page's
-  `navigator.mediaSession` (artwork, album, play state) and the player's position and duration
-  labels. Controls then click the player's own buttons, which needs no Accessibility. If the
-  Brave setting is off, Nudge silently falls back to the tab title and retries once a minute.
+- **Controls** (play/pause, next, previous), only when the web player is the source shown:
+  1. If Brave › View › Developer › **Allow JavaScript from Apple Events** is on, Nudge clicks the web
+     player's own buttons (`data-testid` `control-button-playpause`, `control-button-skip-forward`,
+     `control-button-skip-back`). This needs no Accessibility permission. It is on by default in
+     Settings › Media ("Use Brave JavaScript when allowed").
+  2. Otherwise Nudge sends system media keys, which needs **Accessibility** for Nudge.
+  3. If neither is allowed, the Island shows one line, "Can't control Spotify in Brave", with the
+     setting to enable (at most every 20 s), and Settings › Media shows the same hint.
+  The Island flips play/pause immediately, then checks the tab for about 1 s (polling every 0.35 s
+  while a press is pending). If the tab didn't change, it reverts and shows the hint. Pausing or
+  playing in Brave itself is picked up on the next 2 s poll.
+- **Artwork**:
+  - With Brave's JavaScript allowed, Nudge uses the largest `navigator.mediaSession` artwork.
+  - Otherwise, if **Look up album artwork** is on (default; Settings › Media), Nudge asks Apple's public
+    iTunes Search API once per song with only the normalized title and first artist
+    (`itunes.apple.com/search`, no cookies, 6 s timeout, your region's store). The best match
+    (exact/prefix title + an overlapping artist) is upscaled to 600×600, cached in memory and on disk
+    (`~/Library/Caches/com.misbah.nudge/`, keyed by `title|artist`; misses are remembered for 24 h),
+    and crossfades in. With no match the placeholder stays. Ads are never looked up.
+- With JavaScript allowed, Nudge also reads album, play state, position and duration from the page.
+  If the Brave setting is off, Nudge silently falls back to the tab title and retries once a minute.
 
 Other sources can be added by implementing the `MediaSource` protocol (see `docs/PLAN.md`).
 
@@ -82,6 +99,41 @@ seconds and never change the layout of what's underneath.
 | **Downloads** | on | kqueue `DispatchSource` on `~/Downloads` (no polling). When a new file appears and its size is stable, shows its Finder icon and name; click the notice to reveal it in Finder. `.crdownload`, `.download`, `.part`, `.partial`, `.tmp`, `.opdownload`, `.filepart`, `.aria2`, hidden and `~$` files are ignored. macOS asks once for Downloads folder access; if denied, Settings shows how to allow it and nothing else happens. |
 | **Calendar** | **off** | EventKit. Full calendar access is requested only when you turn it on. About 5 minutes before the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
 
+## Nudge Actions (on-device AI)
+Press ⌃⌥Space (or the mic button), say what you want, press again. Or click the keyboard button and type.
+Nothing leaves the Mac unless you deliberately add a remote provider.
+
+| Action | What it reads | Writes |
+|---|---|---|
+| **Explain selected text** | The selection in the front app via Accessibility (`AXSelectedText`). Never simulates ⌘C. | nothing |
+| **Explain what you copied** | The clipboard, only when you explicitly say "copied"/"clipboard" | nothing |
+| **Summarize a folder** | A folder you pick (read-only). Skips `.git`, `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, large (>64 KB) and binary files, and secret-looking files (`.env`, keys, certificates, credentials) | nothing |
+| **Diagnose an error** | The error you selected, typed or pasted | Optionally a draft note `NUDGE_FIX.md` (or a new `.md`) in the project root, **only after you approve the diff**; an existing `NUDGE_FIX.md` is backed up first (`NUDGE_FIX.md.nudge-backup-<time>`). It never overwrites your own notes or source files. |
+
+Everything else (running shell commands, deleting files, editing source, website or account
+automation, continuous mic or screen capture) is **not implemented** and is rejected by the validator.
+
+How it works: the model only *proposes* a typed action as JSON (`explain_selection`, `explain_clipboard`,
+`summarize_folder`, `diagnose_error`, `write_draft_file`); `ActionValidator` checks it (allowed kind,
+paths inside the picked project, no secret files, size limits) before anything runs. The Island shows
+the live state: idle → listening → transcribing → thinking → planning → running (timeline of steps) →
+needs approval (diff) → completed / error (Retry re-runs only the failed step). Collapsed while running,
+the Island shows a progress ring. Esc or Cancel stops it and cancellation reaches every step.
+AI sessions outrank music, timers and notices; notices wait until the session closes.
+
+**Providers** (Settings › Assistant):
+- **Speech → text**: Apple on-device speech recognition (`requiresOnDeviceRecognition`). Audio is not
+  recorded or stored. The mic runs only while listening.
+- **On-device model (default)**: Apple Intelligence via FoundationModels (macOS 26+). If Apple
+  Intelligence is off or unsupported, Nudge says so ("turn it on in System Settings › Apple Intelligence
+  & Siri") instead of falling back to anything remote.
+- **Ollama (optional)**: `http://127.0.0.1:11434`, local only.
+- **OpenAI-compatible (optional, off)**: base URL + model + API key stored in the **Keychain**. It also
+  needs "Allow sending task context to this provider" and shows a warning, because the task text and
+  file excerpts then leave the Mac. No key is shipped or committed.
+- **Speak responses aloud** (off by default) uses the system voice.
+- Logs do not include your prompts or results (only the developer-mode audio-file test logs its transcript). Pasted errors are passed through `Redactor` (keys, tokens and passwords masked) before they reach a model or a draft note.
+
 ### Permissions
 The first time Nudge talks to Spotify, macOS shows an **Automation** prompt: "Nudge wants access to
 control Spotify". Click **OK**.
@@ -92,18 +144,39 @@ Security → Automation → Nudge → Spotify.
 For Spotify Web (Brave), you may see:
 - **Automation › Brave Browser**, the first time Nudge reads Brave's tabs. If you deny it, the
   Island shows one notice and Nudge checks only every 30 s after that.
-- **Accessibility** ("Device Control and Data Access (Events)"), the first time you press a web
-  player control. Nudge asks at most once per launch and shows one notice. Settings › Media shows
-  the status and has a **Grant…** button. Without it, controls do nothing; metadata still works.
-  Rebuilt copies are ad-hoc signed with a new signature, so after a rebuild you may need to toggle
-  Nudge off and on again under Accessibility.
+- **Accessibility**, the first time you press a web player control while Brave's JavaScript from
+  Apple Events is off. Nudge asks at most once per launch. Settings › Media shows the status and has a
+  **Grant…** button. Without it (and without Brave's JavaScript setting) controls cannot reach the tab;
+  metadata still works. Accessibility is also what lets "explain selected text" read the selection.
 - Media keys go to whatever macOS considers the current Now Playing app. If another app took over
   Now Playing, the key goes there.
+
+Nudge Actions: **Microphone** and **Speech Recognition**, the first time you use voice (the usage strings
+say audio stays on the Mac). Picking a folder uses the standard Open panel (no extra permission).
+Typing a request needs neither.
 
 Activities: **Downloads folder** access (asked once when Downloads is on) and **Calendars** (asked
 only when you turn Calendar on). Info.plist carries usage strings for exactly these plus Apple Events.
 
 Screen Recording is never needed by the app itself (only `smoke-test.sh` screenshots use it).
+
+### Signing (why permissions now survive rebuilds)
+Ad-hoc signing gives every build a new code hash, so macOS silently invalidated the Accessibility
+grant after each rebuild. That was the root cause of "Spotify Web controls do nothing".
+`scripts/signing-identity.sh` creates a self-signed code-signing identity, "Nudge Local Signing",
+once. It lives in its own keychain under `~/Library/Application Support/Nudge/signing/`, which is not
+in your keychain search list. `build-app.sh` then signs with a fixed designated requirement
+(`identifier "com.misbah.nudge" and certificate leaf = H"…"`), so Accessibility, Automation, Microphone
+and Speech grants persist across rebuilds. If the identity can't be used, the build falls back to ad-hoc
+signing (`NUDGE_ADHOC=1` forces it). After the switch, re-grant each permission once.
+
+### Island stays fixed during Space switches / full screen
+The panel uses `[.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]`, a level above the
+menu bar, `isMovable = false`, and ignores drags. On top of that it is placed in its own window-server
+space at the highest absolute level (`StickySpace`, private SkyLight calls resolved at runtime), so a
+three-finger swipe, ⌃←/⌃→ or a full-screen animation does not slide it with the desktop. The frame
+is re-pinned without animation on Space and screen changes. If a future macOS removes those calls it
+silently falls back. To disable it: `defaults write com.misbah.nudge IslandStickySpace -bool NO`.
 
 ## Configuration (placeholders only)
 Nothing is required to run. For later use:
@@ -113,7 +186,7 @@ Nothing is required to run. For later use:
 | Variable | Purpose |
 |---|---|
 | `NUDGE_SPOTIFY_CLIENT_ID` | Reserved for a future Spotify Web API integration (unused today) |
-| `NUDGE_AI_PROVIDER`, `NUDGE_AI_MODEL`, `NUDGE_AI_API_KEY` | Assistant scaffolding. No live AI service is connected yet |
+| `NUDGE_AI_PROVIDER`, `NUDGE_AI_MODEL`, `NUDGE_AI_API_KEY` | Legacy placeholders. Nudge Actions use Settings › Assistant, and the remote API key lives in the Keychain, never in files |
 | `NUDGE_DEVELOPER_MODE` | `1` enables `nudge://dev/...` URLs and the Developer menu |
 
 Values that look like placeholders (`YOUR_…`, `<…>`, `changeme`) are ignored. Never commit real keys.
@@ -131,6 +204,13 @@ open nudge://dev/battery/charging  # …/unplugged, …/low  (sample notices; re
 open nudge://dev/download          # sample "download finished" notice (file in Nudge's support folder)
 open nudge://dev/calendar          # sample meeting with a placeholder Meet link
 ./scripts/activities-test.sh       # screenshots of all of the above into build/shots
+open "nudge://dev/ai/ask?text=summarize%20this%20folder&project=$PWD"   # real action, no folder picker
+open "nudge://dev/ai/ask?text=diagnose%20this%20error&project=/tmp/p&pastefile=/tmp/err.txt"
+open nudge://dev/ai/approve        # …/reject, …/cancel, …/retry, …/dismiss, …/view
+open "nudge://dev/ai/transcribe?file=/path/q.aiff"   # on-device speech from an audio file (&run=1 to execute)
+open nudge://dev/ai/preview/approval   # listening|typing|transcribing|thinking|planning|running|background|approval|error|completed
+open "nudge://dev/webtrack?title=Song&artist=Artist"  # pretend the Brave tab shows this track (artwork lookup)
+open nudge://dev/fullscreen-test   # own window → full screen → back (Island pinning check)
 open nudge://dev/state             # writes ~/Library/Application Support/Nudge/debug-state.json
 defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back to production
 ```
@@ -166,7 +246,39 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
   - About 6% while the mock track plays (equalizer at 15 fps).
   - Short spikes only while the mouse moves over the Island.
 
+### Nudge Actions and the three bug fixes (2026-10-23, same Mac)
+- `NudgeSelfTest`: 206 of 206 pass (action validation, forbidden shell/delete, clipboard only on
+  request, folder scanner skips and secret detection, redaction, line diff, task state machine incl.
+  cancel and retry-only-failed-step, artwork title matching).
+- **On-device model available** (`appleModel = Available`, macOS 27.0.1).
+- **Summarize nudge-mac, live:** real on-device summary; "Read 79 files in 18 folders (read-only).
+  Skipped .build, .git, build. Ignored 1 secret-looking file."
+- **Diagnose, live:** a pasted Swift error → on-device diagnosis → approval card with the diff →
+  approve created `NUDGE_FIX.md` in a temp project; a second run showed "Update NUDGE_FIX.md?" and kept
+  `NUDGE_FIX.md.nudge-backup-…`; reject → "Cancelled. No changes were made."; the user's own `NOTES.md`
+  in the temp project was untouched. The temp project was deleted afterwards.
+- **Speech, live:** `say -o q.aiff "Summarize this folder"` → on-device recognition → "Summarize this folder".
+- State screenshots `b01`–`b10` (listening, typing, transcribing, thinking, planning, running,
+  collapsed progress ring, approval with diff, error with Retry, completed).
+- **Artwork, live:** for "Soch Na Sake (From "Airlift)" / "Arijit Singh, Tulsi Kumar" the lookup hit
+  the right album cover (600×600) and it crossfaded in; cached to disk.
+- **Web controls, live:** with Accessibility not granted and Brave JavaScript off, a toggle flipped
+  the Island optimistically, reverted about 1 s later and showed "Can't control Spotify in Brave —
+  Enable Brave › View › Developer › Allow JavaScript…".
+- **Pinning, live:** during an own window's full-screen enter and exit, the Island's window
+  bounds stayed `376,0 760×320` in all 30 samples (every 0.25 s) and it stayed visible on top
+  in the screenshots.
+- Idle CPU 0.0% (about 110 MB RSS after AI use).
+
 ## Not verified / limitations
+- **Nudge Actions, not verified live:** live microphone dictation (tested via an audio file);
+  "explain selected text" (needs Accessibility, not granted during testing); Ollama and
+  OpenAI-compatible providers (no server/key configured); TTS. The on-device model's answers can be
+  shallow or wrong: always review a draft before approving.
+- If another app owns ⌃⌥Space, Nudge falls back to ⌃⌥M and Settings › Assistant shows which
+  shortcut is active.
+- **Space switching:** the test Mac has a single desktop Space, so ⌃←/⌃→ swipes were not tested; only
+  the full-screen transition was.
 - **Activities, not verified live:** real charger plug/unplug and real 20%/10% events (only the
   sample notices and the event logic in self-tests); a real calendar event and the Calendar
   permission prompt (Calendar stays off by default and was not turned on); clicking the Join button
@@ -177,14 +289,14 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
   changing for ~1 s (gives up waiting after ~30 s).
 - In compact mode a short notice briefly covers music or the timer, then the Island returns.
 - **Spotify Web, not verified live:**
-  - Play/pause, next and previous via media keys, because Accessibility was not granted during
-    testing.
+  - Play/pause, next and previous actually reaching Brave, via either JavaScript (Brave setting off)
+    or media keys (Accessibility not granted) — the user must enable one of them.
   - The paused tab-title format. It is expected to be a page title without " • ", but was not
     observed, to avoid pausing your music.
-  - Enhanced mode (JavaScript from Apple Events was off in Brave). The `data-testid` selectors
+  - The JavaScript path (JavaScript from Apple Events was off in Brave). The `data-testid` selectors
     it uses (`control-button-playpause`, `control-button-skip-forward`, `control-button-skip-back`,
     `playback-position`, `playback-duration`) may change whenever Spotify updates its web player.
-  - Without Enhanced there is no artwork or progress bar, only the title, artist and play state.
+  - Without JavaScript there is no progress bar; artwork comes from the iTunes lookup.
 - Other web limitations:
   - Only Brave is supported.
   - When several Spotify tabs are open, the one with a `Track • Artist` title wins.
@@ -195,13 +307,10 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
   - Real mouse clicks and the outside-click collapse.
   - The ⌃⌥N hotkey and the keyboard shortcuts.
   - External or multiple displays.
-  - Full-screen Spaces.
   - Reduce Motion.
   - VoiceOver labels.
   - Launch at login.
-- The assistant is scaffolding only. `NoopAssistantService` is used in production and
-  `MockAssistantService` in developer mode.
-- The app is ad-hoc signed, not notarized. That is fine for local use; Gatekeeper will complain if you
+- The app is signed with a local self-signed identity, not notarized. That is fine for local use; Gatekeeper will complain if you
   copy it to another Mac.
 - With the Command Line Tools only, SwiftUI's `@State` macro plugin is unavailable, so the project
   uses a small `LocalState` wrapper instead. Its behavior is identical.
@@ -210,9 +319,9 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
 ```
 Package.swift            NudgeCore (library), Nudge (app), NudgeSelfTest (test runner)
 Sources/NudgeCore/       models, arbiter, geometry, parsing, assistant protocol, config
-Sources/Nudge/           App/ Window/ Island/ Media/ Preferences/ Support/
+Sources/Nudge/           App/ Window/ Island/ Media/ AI/ Activities/ Preferences/ Support/
 Sources/NudgeSelfTest/   dependency-free tests
 Resources/Info.plist     bundle id com.misbah.nudge, LSUIElement, NSAppleEventsUsageDescription, nudge:// scheme
-scripts/                 build-app.sh, run.sh, smoke-test.sh, make-icon.swift
+scripts/                 build-app.sh, signing-identity.sh, run.sh, smoke-test.sh, activities-test.sh, make-icon.swift
 docs/PLAN.md             stages and architecture
 ```

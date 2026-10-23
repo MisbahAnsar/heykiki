@@ -1,0 +1,179 @@
+import Foundation
+import Security
+import NudgeCore
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+// MARK: - Apple on-device model (default)
+
+/// Apple's on-device foundation model via FoundationModels. Nothing leaves the Mac.
+/// `@Generable` needs a compiler plugin that only ships with Xcode, so Nudge asks for JSON as text
+/// and validates it itself (ActionProposal / ActionValidator) — the model never acts directly.
+struct AppleOnDeviceProvider: LLMProvider {
+    var kind: ProviderKind { .appleOnDevice }
+    var displayName: String { "On-device model" }
+    var destination: String { "this Mac" }
+
+    static var statusText: String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available: return "Available"
+            case .unavailable(let reason): return "Unavailable (\(reason))"
+            }
+        }
+        #endif
+        return "Unavailable (needs macOS 26 or later)"
+    }
+
+    func availability() async -> ProviderAvailability {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available: return .available
+            case .unavailable(let reason):
+                switch reason {
+                case .appleIntelligenceNotEnabled:
+                    return .unavailable("Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry — or pick another provider in Nudge Settings › Assistant.")
+                case .deviceNotEligible:
+                    return .unavailable("This Mac can't run Apple's on-device model. Choose Ollama or an OpenAI-compatible provider in Nudge Settings › Assistant.")
+                case .modelNotReady:
+                    return .unavailable("Apple's on-device model is still downloading. Try again in a few minutes.")
+                @unknown default:
+                    return .unavailable("Apple's on-device model is unavailable (\(reason)).")
+                }
+            }
+        }
+        #endif
+        return .unavailable("The on-device model needs macOS 26 or later.")
+    }
+
+    func complete(instructions: String, prompt: String) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            guard case .available = SystemLanguageModel.default.availability else {
+                throw ProviderError.unavailable((await availability()).reason ?? "unavailable")
+            }
+            let session = LanguageModelSession(instructions: instructions)
+            do {
+                let r = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2))
+                return r.content
+            } catch let e as LanguageModelSession.GenerationError {
+                if case .exceededContextWindowSize = e { throw ProviderError.contextTooLong }
+                throw ProviderError.badResponse(Redactor.redact(String(describing: e)))
+            }
+        }
+        #endif
+        throw ProviderError.unavailable("The on-device model needs macOS 26 or later.")
+    }
+}
+
+// MARK: - OpenAI-compatible (off by default)
+
+struct OpenAICompatibleProvider: LLMProvider {
+    let baseURL: URL
+    let model: String
+    var kind: ProviderKind { .openAICompatible }
+    var displayName: String { model.isEmpty ? "OpenAI-compatible" : model }
+    var destination: String { baseURL.host ?? baseURL.absoluteString }
+
+    func availability() async -> ProviderAvailability {
+        guard OpenAIWire.isAllowedEndpoint(baseURL) else { return .unavailable("The base URL must use https://.") }
+        guard !model.isEmpty else { return .unavailable("Set a model name in Nudge Settings › Assistant.") }
+        guard Keychain.read() != nil else { return .unavailable("Add an API key in Nudge Settings › Assistant (stored in your Keychain).") }
+        return .available
+    }
+
+    func complete(instructions: String, prompt: String) async throws -> String {
+        guard OpenAIWire.isAllowedEndpoint(baseURL) else { throw ProviderError.notConfigured("The base URL must use https://.") }
+        guard let key = Keychain.read() else { throw ProviderError.notConfigured("No API key in the Keychain.") }
+        var req = URLRequest(url: OpenAIWire.chatURL(base: baseURL), timeoutInterval: 60)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.httpBody = OpenAIWire.body(model: model, instructions: instructions, prompt: prompt)
+        let (data, resp) = try await URLSession.shared.data(for: req)   // cancels with the task
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw ProviderError.http(code, String(decoding: data.prefix(400), as: UTF8.self)) }
+        return try OpenAIWire.content(from: data)
+    }
+}
+
+// MARK: - Ollama (local, optional)
+
+struct OllamaProvider: LLMProvider {
+    static let base = URL(string: "http://127.0.0.1:11434")!
+    let model: String
+    var kind: ProviderKind { .ollama }
+    var displayName: String { "Ollama · \(model)" }
+    var destination: String { "this Mac (Ollama)" }
+
+    static func installedModels() async -> [String]? {
+        var req = URLRequest(url: base.appendingPathComponent("api/tags"), timeoutInterval: 1.5)
+        req.httpMethod = "GET"
+        guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = o["models"] as? [[String: Any]] else { return nil }
+        return models.compactMap { $0["name"] as? String }
+    }
+
+    func availability() async -> ProviderAvailability {
+        guard let models = await Self.installedModels() else { return .unavailable("Ollama isn't running on this Mac (http://127.0.0.1:11434).") }
+        guard models.contains(where: { $0 == model || $0.hasPrefix(model + ":") }) else {
+            return .unavailable("Ollama has no model named “\(model)”. Installed: \(models.prefix(4).joined(separator: ", ")).")
+        }
+        return .available
+    }
+
+    func complete(instructions: String, prompt: String) async throws -> String {
+        var req = URLRequest(url: Self.base.appendingPathComponent("api/chat"), timeoutInterval: 120)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = ["model": model, "stream": false, "options": ["temperature": 0.2],
+                                   "messages": [["role": "system", "content": instructions], ["role": "user", "content": prompt]]]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw ProviderError.http(code, String(decoding: data.prefix(400), as: UTF8.self)) }
+        return try OpenAIWire.content(from: data)
+    }
+}
+
+// MARK: - Keychain (API key for the optional remote provider)
+
+enum Keychain {
+    private static let service = "com.misbah.nudge.ai"
+    private static let account = "openai-compatible"
+
+    static func read() -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+              let s = String(data: d, encoding: .utf8), !s.isEmpty else { return nil }
+        return s
+    }
+
+    static var hasKey: Bool {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: account, kSecMatchLimit as String: kSecMatchLimitOne]
+        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    @discardableResult
+    static func save(_ key: String) -> Bool {
+        delete()
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: account, kSecValueData as String: Data(trimmed.utf8),
+                                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked]
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete() {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        SecItemDelete(q as CFDictionary)
+    }
+}

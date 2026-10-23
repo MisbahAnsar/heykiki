@@ -63,6 +63,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
         toggle.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(toggle)
+        let ask = make("Ask Nudge (voice)", #selector(askVoice), key: " ")
+        ask.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(ask)
+        menu.addItem(make("Type to Nudge…", #selector(askType)))
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
         if prefs.developerMode {
             menu.addItem(.separator())
@@ -77,6 +81,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             sub.addItem(make("Battery: Low", #selector(devLow)))
             sub.addItem(make("Download Finished", #selector(devDownload)))
             sub.addItem(make("Upcoming Meeting", #selector(devCalendar)))
+            for stage in ["listening", "transcribing", "thinking", "planning", "running", "approval", "completed", "error", "background"] {
+                let i = make("AI Preview: \(stage)", #selector(aiPreview(_:)))
+                i.representedObject = stage
+                sub.addItem(i)
+            }
             sub.addItem(make("Write Debug State", #selector(debugState)))
             dev.submenu = sub
             menu.addItem(dev)
@@ -113,5 +122,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func devLow() { app.devTrigger("battery", "low") }
     @objc private func devDownload() { app.devTrigger("download") }
     @objc private func devCalendar() { app.devTrigger("calendar") }
+    @objc private func askVoice() { app.ai.toggleVoice() }
+    @objc private func askType() { app.ai.startTyping() }
+    @objc private func aiPreview(_ sender: NSMenuItem) {
+        if let s = sender.representedObject as? String, let u = URL(string: "nudge://dev/ai/preview/\(s)") { app.application(NSApp, open: [u]) }
+    }
     @objc private func quit() { NSApp.terminate(nil) }
 }

@@ -37,6 +37,7 @@ final class NudgePreferences: ObservableObject {
     @Published var spotifyWebEnabled: Bool { didSet { defaults.set(spotifyWebEnabled, forKey: Keys.spotifyWeb) } }
     /// Optional: reads artwork/progress via Brave's "Allow JavaScript from Apple Events". Off by default.
     @Published var spotifyWebEnhanced: Bool { didSet { defaults.set(spotifyWebEnhanced, forKey: Keys.spotifyWebEnhanced) } }
+    @Published var artworkLookup: Bool { didSet { defaults.set(artworkLookup, forKey: Keys.artworkLookup) } }
     @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
     @Published var focusTimerEnabled: Bool { didSet { defaults.set(focusTimerEnabled, forKey: Keys.focusTimer) } }
     @Published var focusTimerSound: Bool { didSet { defaults.set(focusTimerSound, forKey: Keys.focusTimerSound) } }
@@ -45,16 +46,34 @@ final class NudgePreferences: ObservableObject {
     @Published var downloadsEnabled: Bool { didSet { defaults.set(downloadsEnabled, forKey: Keys.downloads) } }
     /// Off by default: calendar access is requested only when the user turns this on.
     @Published var calendarEnabled: Bool { didSet { defaults.set(calendarEnabled, forKey: Keys.calendar) } }
+    // Nudge Actions (AI). On-device by default; the remote provider is off until the user enables it.
+    @Published var aiProvider: ProviderKind { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
+    @Published var aiRemoteEnabled: Bool { didSet { defaults.set(aiRemoteEnabled, forKey: Keys.aiRemoteEnabled) } }
+    @Published var aiBaseURL: String { didSet { defaults.set(aiBaseURL, forKey: Keys.aiBaseURL) } }
+    @Published var aiModel: String { didSet { defaults.set(aiModel, forKey: Keys.aiModel) } }
+    @Published var ollamaModel: String { didSet { defaults.set(ollamaModel, forKey: Keys.ollamaModel) } }
+    @Published var aiSpeakResponses: Bool { didSet { defaults.set(aiSpeakResponses, forKey: Keys.aiSpeak) } }
+    @Published var aiVoiceShortcut: Bool { didSet { defaults.set(aiVoiceShortcut, forKey: Keys.aiVoiceShortcut) } }
+    /// Not persisted: the voice shortcut that actually registered (⌃⌥Space, or ⌃⌥M if another app owns it).
+    @Published var voiceShortcutLabel = "⌃⌥Space"
+    @Published var voiceShortcutNote = ""
+    /// Last folder the user picked for "summarize this folder" (also where draft fixes may be written).
+    var aiLastProject: String? {
+        get { defaults.string(forKey: Keys.aiLastProject) }
+        set { defaults.set(newValue, forKey: Keys.aiLastProject) }
+    }
     let developerMode: Bool
 
     enum Keys {
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
-        static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced"
+        static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
         static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
         static let battery = "ActivityBattery", downloads = "ActivityDownloads", calendar = "ActivityCalendar"
         static let developerMode = "NudgeDeveloperMode"
+        static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
+        static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut", aiLastProject = "AILastProject"
     }
 
     init(config: NudgeConfig, defaults: UserDefaults = .standard) {
@@ -63,9 +82,12 @@ final class NudgePreferences: ObservableObject {
             Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true,
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
-            Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: false,
+            Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
             Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
             Keys.battery: true, Keys.downloads: true, Keys.calendar: false,
+            Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
+            Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
+            Keys.aiSpeak: false, Keys.aiVoiceShortcut: true,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -78,12 +100,20 @@ final class NudgePreferences: ObservableObject {
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
         spotifyWebEnabled = defaults.bool(forKey: Keys.spotifyWeb)
         spotifyWebEnhanced = defaults.bool(forKey: Keys.spotifyWebEnhanced)
+        artworkLookup = defaults.bool(forKey: Keys.artworkLookup)
         focusTimerEnabled = defaults.bool(forKey: Keys.focusTimer)
         focusTimerSound = defaults.bool(forKey: Keys.focusTimerSound)
         customTimerMinutes = min(180, max(1, defaults.integer(forKey: Keys.customTimerMinutes)))
         batteryEnabled = defaults.bool(forKey: Keys.battery)
         downloadsEnabled = defaults.bool(forKey: Keys.downloads)
         calendarEnabled = defaults.bool(forKey: Keys.calendar)
+        aiProvider = ProviderKind(rawValue: defaults.string(forKey: Keys.aiProvider) ?? "") ?? .appleOnDevice
+        aiRemoteEnabled = defaults.bool(forKey: Keys.aiRemoteEnabled)
+        aiBaseURL = defaults.string(forKey: Keys.aiBaseURL) ?? ""
+        aiModel = defaults.string(forKey: Keys.aiModel) ?? ""
+        ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? "llama3.2"
+        aiSpeakResponses = defaults.bool(forKey: Keys.aiSpeak)
+        aiVoiceShortcut = defaults.bool(forKey: Keys.aiVoiceShortcut)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }

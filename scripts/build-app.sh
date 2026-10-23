@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Builds Nudge in release mode and assembles build/Nudge.app (ad-hoc signed).
+# Builds Nudge in release mode and assembles build/Nudge.app.
+# Signed with a stable local identity (scripts/signing-identity.sh) so privacy permissions survive
+# rebuilds; falls back to ad-hoc signing if that fails or NUDGE_ADHOC=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${CONFIG:-release}"
@@ -14,5 +16,16 @@ if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || echo "warning: icon generation skipped"
 fi
 [ -f build/AppIcon.icns ] && cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --sign - --timestamp=none "$APP"
+SIGNED=0
+if [ "${NUDGE_ADHOC:-0}" != "1" ] && ID="$(scripts/signing-identity.sh 2>/dev/null)" && [ -n "$ID" ]; then
+  KC="$HOME/Library/Application Support/Nudge/signing/nudge-signing.keychain-db"
+  if codesign --force --sign "$ID" --keychain "$KC" --timestamp=none \
+       -r='designated => identifier "com.misbah.nudge" and certificate leaf = H"'"$ID"'"' "$APP" 2>/dev/null; then
+    SIGNED=1; echo "Signed with Nudge Local Signing ($ID)"
+  fi
+fi
+if [ "$SIGNED" = "0" ]; then
+  echo "warning: using ad-hoc signature (permissions will need re-granting after each rebuild)"
+  codesign --force --sign - --timestamp=none "$APP"
+fi
 echo "Built $APP"

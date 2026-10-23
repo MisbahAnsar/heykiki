@@ -1,0 +1,398 @@
+import SwiftUI
+import NudgeCore
+
+/// Controls the Island's AI views call into (implemented by AISessionController via AppDelegate).
+struct AIControls {
+    var startVoice: () -> Void = {}
+    var finishListening: () -> Void = {}
+    var startTyping: () -> Void = {}
+    var submit: (String) -> Void = { _ in }
+    var cancel: () -> Void = {}
+    var approve: () -> Void = {}
+    var reject: () -> Void = {}
+    var retry: () -> Void = {}
+    var dismiss: () -> Void = {}
+    var viewResult: () -> Void = {}
+}
+
+let aiAccent = Color(red: 0.62, green: 0.55, blue: 1.0)
+
+extension AIStage {
+    var symbol: String {
+        switch self {
+        case .idle, .listening: return "mic.fill"
+        case .transcribing: return "waveform"
+        case .thinking, .planning: return "sparkles"
+        case .running: return "gearshape.2.fill"
+        case .needsApproval: return "hand.raised.fill"
+        case .completed: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.triangle.fill"
+        case .cancelled: return "xmark.circle.fill"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .completed: return .green
+        case .failed: return .orange
+        case .needsApproval: return Color(red: 1, green: 0.78, blue: 0.3)
+        case .cancelled: return Color.white.opacity(0.5)
+        default: return aiAccent
+        }
+    }
+}
+
+/// One stable view for every AI stage (identity never changes between stages, so content morphs
+/// in place with the Island's spring instead of cross-fading).
+struct AISessionView: View {
+    let s: AISnapshot
+    let topInset: CGFloat
+    let ai: AIControls
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            footer
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, topInset > 0 ? topInset + 6 : 14)
+        .padding(.bottom, 12)
+        .animation(.easeInOut(duration: 0.2), value: s.stage)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                Circle().fill(s.stage.tint.opacity(0.18)).frame(width: 26, height: 26)
+                Image(systemName: s.stage.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(s.stage.tint)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
+                Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if s.stage.isBusy || s.stage == .listening || s.stage == .transcribing {
+                Text("esc to cancel").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.white.opacity(0.35))
+            }
+            Button(action: s.stage.isTerminal ? ai.dismiss : ai.cancel) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(IslandButtonStyle(diameter: 24))
+            .accessibilityLabel(s.stage.isTerminal ? "Close" : "Cancel")
+        }
+    }
+
+    private var title: String {
+        switch s.stage {
+        case .idle: return "Nudge"
+        case .listening: return s.typing ? "Ask Nudge" : "Listening"
+        case .transcribing: return "Listening"
+        case .thinking: return "Thinking"
+        case .planning: return "Plan"
+        case .running: return s.currentStep?.title ?? "Working"
+        case .needsApproval: return s.approval?.title ?? "Approval needed"
+        case .completed: return s.result?.title ?? "Done"
+        case .failed: return "Something went wrong"
+        case .cancelled: return "Cancelled"
+        }
+    }
+
+    private var subtitle: String {
+        let provider = s.provider.isEmpty ? "On-device" : s.provider
+        let app = s.activeApp.map { " · \($0)" } ?? ""
+        switch s.stage {
+        case .listening where !s.typing: return "On-device speech\(app)"
+        case .transcribing: return "On-device speech\(app)"
+        case .running:
+            let n = s.steps.count, i = min(n, s.completedSteps + 1)
+            return "Step \(i) of \(n) · \(provider)\(app)"
+        default: return "\(provider)\(app)"
+        }
+    }
+
+    // MARK: Body
+
+    @ViewBuilder private var content: some View {
+        switch s.stage {
+        case .idle: EmptyView()
+        case .listening where s.typing:
+            TypingField(submit: ai.submit)
+        case .listening, .transcribing:
+            VStack(alignment: .leading, spacing: 8) {
+                VoiceWaveform(level: s.level, tint: aiAccent, bars: 34, height: 28).frame(maxWidth: .infinity)
+                Text(s.transcript.isEmpty ? "Try “summarize this folder”, “explain my selection” or “diagnose what I copied”." : s.transcript)
+                    .font(.system(size: s.transcript.isEmpty ? 11.5 : 13, weight: s.transcript.isEmpty ? .regular : .medium))
+                    .foregroundStyle(Color.white.opacity(s.transcript.isEmpty ? 0.45 : 0.92))
+                    .lineLimit(3)
+                    .contentTransition(.opacity)
+            }
+        case .thinking:
+            VStack(alignment: .leading, spacing: 10) {
+                quote
+                HStack(spacing: 8) {
+                    ThinkingIndicator(tint: aiAccent, size: 14)
+                    Text("Choosing an action…").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6))
+                }
+            }
+        case .planning, .running:
+            VStack(alignment: .leading, spacing: 6) {
+                if !s.plan.isEmpty {
+                    Text(s.plan).font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.62)).lineLimit(1)
+                }
+                Timeline(steps: s.steps)
+                Spacer(minLength: 0)
+                ProgressBar(value: s.progress ?? 0)
+            }
+        case .needsApproval:
+            if let a = s.approval { ApprovalBody(a: a) }
+        case .completed:
+            ScrollView {
+                Text(s.result?.body ?? "")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.85))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .scrollIndicators(.automatic)
+        case .failed:
+            VStack(alignment: .leading, spacing: 6) {
+                if let f = s.failedStep {
+                    Label(f.title, systemImage: "xmark.circle.fill")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.orange.opacity(0.9))
+                }
+                Text(s.errorMessage ?? "Unknown error")
+                    .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.82))
+                    .lineLimit(5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .cancelled:
+            Text(s.errorMessage ?? "Cancelled. Nothing was changed.")
+                .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+        }
+    }
+
+    private var quote: some View {
+        Text("“\(s.transcript)”")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Color.white.opacity(0.9))
+            .lineLimit(2)
+    }
+
+    // MARK: Footer
+
+    @ViewBuilder private var footer: some View {
+        HStack(spacing: 8) {
+            switch s.stage {
+            case .listening where s.typing:
+                PillButton(title: "Speak", symbol: "mic.fill", action: ai.startVoice)
+                Spacer()
+            case .listening, .transcribing:
+                PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
+                Spacer()
+                PillButton(title: "Done", symbol: "checkmark", prominent: true, action: ai.finishListening)
+            case .needsApproval:
+                Spacer()
+                PillButton(title: "Cancel", symbol: nil, action: ai.reject)
+                PillButton(title: s.approval?.kind == .sendContext ? "Send" : (s.approval?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"),
+                           symbol: "checkmark", prominent: true, action: ai.approve)
+            case .completed:
+                Spacer()
+                PillButton(title: s.result?.filePath != nil ? "Show in Finder" : "View result", symbol: "arrow.up.forward.square", action: ai.viewResult)
+                PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
+            case .failed:
+                PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
+                Spacer()
+                PillButton(title: "Close", symbol: nil, action: ai.dismiss)
+                if s.retryable { PillButton(title: "Retry", symbol: "arrow.clockwise", prominent: true, action: ai.retry) }
+            case .cancelled:
+                Spacer()
+                PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
+            default:
+                Spacer()
+                PillButton(title: "Cancel", symbol: nil, action: ai.cancel)
+            }
+        }
+        .frame(height: 26)
+    }
+}
+
+private struct TypingField: View {
+    let submit: (String) -> Void
+    @LocalState private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                TextField("e.g. summarize this folder", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(Color.white)
+                    .focused($focused)
+                    .onSubmit { send() }
+                Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)) }
+                    .buttonStyle(IslandButtonStyle(diameter: 24))
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityLabel("Send")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
+            Text("Explain selected text · explain what I copied · summarize a folder · diagnose an error")
+                .font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.4)).lineLimit(2)
+        }
+        .onAppear { DispatchQueue.main.async { focused = true } }
+    }
+
+    private func send() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        submit(t)
+    }
+}
+
+private struct Timeline: View {
+    let steps: [TaskStep]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(steps) { step in
+                HStack(spacing: 8) {
+                    icon(step.status).frame(width: 14, height: 14)
+                    Text(step.title)
+                        .font(.system(size: 12, weight: step.status == .running ? .semibold : .regular))
+                        .foregroundStyle(Color.white.opacity(step.status == .pending ? 0.4 : 0.9))
+                        .lineLimit(1)
+                    if !step.detail.isEmpty && step.status != .pending {
+                        Text(step.detail).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.42)).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func icon(_ st: StepStatus) -> some View {
+        switch st {
+        case .pending: Circle().stroke(Color.white.opacity(0.25), lineWidth: 1.5).frame(width: 10, height: 10)
+        case .running: ThinkingIndicator(tint: aiAccent, size: 12)
+        case .completed: Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.green)
+        case .failed: Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.orange)
+        case .awaitingApproval: Image(systemName: "hand.raised.circle.fill").font(.system(size: 12)).foregroundStyle(AIStage.needsApproval.tint)
+        case .cancelled: Image(systemName: "minus.circle.fill").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.4))
+        }
+    }
+}
+
+private struct ProgressBar: View {
+    let value: Double
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(aiAccent).frame(width: max(4, g.size.width * value))
+            }
+        }
+        .frame(height: 4)
+        .animation(.easeInOut(duration: 0.3), value: value)
+    }
+}
+
+private struct ApprovalBody: View {
+    let a: ApprovalRequest
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: a.kind == .sendContext ? "network" : "doc.text").font(.system(size: 11))
+                Text(a.subject).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            }
+            .foregroundStyle(Color.white.opacity(0.85))
+            Text(a.explanation).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.55)).lineLimit(2)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(a.diff.enumerated()), id: \.offset) { _, line in
+                        Text(prefix(line.kind) + line.text)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(color(line.kind))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 6)
+                            .background(background(line.kind))
+                    }
+                }
+                .padding(.vertical, 4)
+                .textSelection(.enabled)
+            }
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+    private func prefix(_ k: DiffLine.Kind) -> String { k == .added ? "+ " : (k == .removed ? "− " : "  ") }
+    private func color(_ k: DiffLine.Kind) -> Color {
+        switch k {
+        case .added: return Color(red: 0.55, green: 0.95, blue: 0.6)
+        case .removed: return Color(red: 1, green: 0.55, blue: 0.55)
+        case .context: return Color.white.opacity(0.6)
+        }
+    }
+    private func background(_ k: DiffLine.Kind) -> Color {
+        switch k {
+        case .added: return Color.green.opacity(0.12)
+        case .removed: return Color.red.opacity(0.12)
+        case .context: return .clear
+        }
+    }
+}
+
+struct PillButton: View {
+    let title: String
+    let symbol: String?
+    var prominent = false
+    let action: () -> Void
+    @LocalState private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
+                Text(title).font(.system(size: 11.5, weight: .semibold))
+            }
+            .padding(.horizontal, 11).frame(height: 24)
+            .foregroundStyle(prominent ? Color.black : Color.white)
+            .background(Capsule().fill(prominent ? Color.white.opacity(hovering ? 1 : 0.9) : Color.white.opacity(hovering ? 0.2 : 0.12)))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Collapsed AI session: the task keeps running; shows a mic/waveform, spinner, progress ring or result badge.
+struct AICompactLeading: View {
+    let s: AISnapshot
+    var body: some View {
+        Image(systemName: s.stage.symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(s.stage.tint)
+            .symbolRenderingMode(.hierarchical)
+            .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+struct AICompactTrailing: View {
+    let s: AISnapshot
+    var body: some View {
+        switch s.stage {
+        case .listening where s.typing: Image(systemName: "keyboard").font(.system(size: 11)).foregroundStyle(aiAccent)
+        case .listening, .transcribing: VoiceWaveform(level: s.level, tint: aiAccent, bars: 4, height: 14)
+        case .thinking, .planning: ThinkingIndicator(tint: aiAccent, size: 13)
+        case .running: ProgressRing(progress: s.progress, tint: aiAccent, size: 15)
+        case .needsApproval: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(AIStage.needsApproval.tint)
+        case .completed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.green)
+        case .failed: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)
+        case .cancelled, .idle: Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.white.opacity(0.5))
+        }
+    }
+}

@@ -1,4 +1,6 @@
 import AppKit
+import Carbon
+import ApplicationServices
 import SwiftUI
 import Combine
 import ServiceManagement
@@ -16,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var preferencesWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var assistant: AssistantService!
+    private(set) var ai: AISessionController!
+    private var voiceHotKey: HotKey?
+    private var escHotKey: HotKey?
     let focusTimer = FocusTimerController()
     private let battery = BatteryMonitor()
     private let downloads = DownloadsWatcher()
@@ -26,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // AI: no live provider yet. Developer mode uses the scripted mock to exercise the UI states.
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
         activities = ActivityCenter(media: media, assistant: assistant, timer: focusTimer)
+        ai = AISessionController(prefs: prefs)
+        ai.onChange = { [weak self] snap in self?.activities.setSession(snap) }
         media.onNotice = { [weak self] n in self?.activities.post(n) }
         focusTimer.onFinish = { [weak self] t in self?.timerFinished(t) }
         battery.onEvent = { [weak self] e in self?.activities.post(Self.batteryNotice(e)) }
@@ -43,13 +50,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startTimer: { [weak self] kind, minutes in self?.startTimer(kind, minutes: minutes) },
             toggleTimer: { [weak self] in self?.focusTimer.togglePause() },
             stopTimer: { [weak self] in self?.focusTimer.stop() },
-            customMinutes: { [weak self] in self?.prefs.customTimerMinutes ?? 15 })
+            customMinutes: { [weak self] in self?.prefs.customTimerMinutes ?? 15 },
+            ai: AIControls(
+                startVoice: { [weak self] in self?.ai.startVoice() },
+                finishListening: { [weak self] in self?.ai.finishListening() },
+                startTyping: { [weak self] in self?.ai.startTyping() },
+                submit: { [weak self] t in self?.ai.submit(text: t) },
+                cancel: { [weak self] in self?.ai.cancel() },
+                approve: { [weak self] in self?.ai.approve() },
+                reject: { [weak self] in self?.ai.reject() },
+                retry: { [weak self] in self?.ai.retry() },
+                dismiss: { [weak self] in self?.ai.dismiss() },
+                viewResult: { [weak self] in self?.ai.viewResult() }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
+        island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
+        island.onAIEscape = { [weak self] in self?.aiEscape() }
         island.show()
+        ai.isIslandExpanded = { [weak self] in self?.island.model.presentation == .expanded }
+        ai.onNeedsAttention = { [weak self] in
+            guard let self else { return }
+            let typing = self.ai.snapshot.typing
+            if self.island.model.presentation != .expanded || typing {
+                self.island.model.expand(pinned: true, wantsKeyFocus: typing)
+            }
+        }
+        // Esc is grabbed system-wide only while a session can be cancelled (listening … approval).
+        ai.onCancellableChange = { [weak self] on in
+            guard let self else { return }
+            if on, self.escHotKey == nil {
+                self.escHotKey = HotKey(keyCode: UInt32(kVK_Escape), modifiers: 0) { [weak self] in self?.aiEscape() }
+            } else if !on {
+                self.escHotKey?.invalidate(); self.escHotKey = nil
+            }
+        }
         // Transient notices wait while the user is looking at expanded music or a timer.
         model.$presentation.removeDuplicates()
-            .sink { [weak self] p in self?.activities.setHoldTransient(p == .expanded) }
+            .sink { [weak self] p in
+                self?.activities.setHoldTransient(p == .expanded)
+                if p != .expanded { self?.ai.islandCollapsed() }
+            }
             .store(in: &cancellables)
 
         applySourcePreferences()
@@ -59,12 +99,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(app: self, media: media, prefs: prefs)
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
         if hotKey == nil { Log.app.error("Could not register ⌃⌥N hotkey (in use by another app?)") }
+        applyVoiceShortcut()
+        prefs.$aiVoiceShortcut.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.applyVoiceShortcut() } }.store(in: &cancellables)
 
         if CommandLine.arguments.contains("--preview") && prefs.developerMode { setMockMedia(true) }
         Log.app.info("Nudge started (developer mode: \(self.prefs.developerMode))")
     }
 
+    private func applyVoiceShortcut() {
+        voiceHotKey?.invalidate(); voiceHotKey = nil
+        guard prefs.aiVoiceShortcut else { prefs.voiceShortcutLabel = "mic button"; prefs.voiceShortcutNote = ""; return }
+        let mods = UInt32(controlKey | optionKey)
+        voiceHotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: mods) { [weak self] in self?.ai.toggleVoice() }
+        if voiceHotKey != nil { prefs.voiceShortcutLabel = "⌃⌥Space"; prefs.voiceShortcutNote = ""; return }
+        // Another app already owns ⌃⌥Space: fall back to ⌃⌥M so voice still has a shortcut.
+        Log.app.error("Could not register ⌃⌥Space (another app may own it); trying ⌃⌥M")
+        voiceHotKey = HotKey(keyCode: UInt32(kVK_ANSI_M), modifiers: mods) { [weak self] in self?.ai.toggleVoice() }
+        if voiceHotKey != nil {
+            prefs.voiceShortcutLabel = "⌃⌥M"
+            prefs.voiceShortcutNote = "⌃⌥Space is used by another app on this Mac, so Nudge uses ⌃⌥M. Free ⌃⌥Space and relaunch Nudge to use it."
+        } else {
+            Log.app.error("Could not register ⌃⌥M either")
+            prefs.voiceShortcutLabel = "mic button"
+            prefs.voiceShortcutNote = "⌃⌥Space and ⌃⌥M are both used by other apps. Use the mic button in the Island."
+        }
+    }
+
+    /// Esc: cancel a running session immediately; on a finished one, close it.
+    private func aiEscape() {
+        guard ai.isActive else { island.model.collapse(); return }
+        if ai.snapshot.stage.isTerminal { ai.dismiss(); island.model.collapse() } else { ai.cancel() }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        ai?.cancel()
+        voiceHotKey?.invalidate()
+        escHotKey?.invalidate()
         hotKey?.invalidate()
         media.stopAll()
         island?.teardown()
@@ -72,9 +143,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySourcePreferences() {
         toggle(prefs.spotifyEnabled, name: "Spotify") { SpotifySource() }
-        let enhanced = prefs.spotifyWebEnhanced
-        toggle(prefs.spotifyWebEnabled, name: "Spotify Web") { SpotifyWebSource(enhanced: enhanced) }
-        (media.source(named: "Spotify Web") as? SpotifyWebSource)?.enhanced = enhanced
+        let enhanced = prefs.spotifyWebEnhanced, lookup = prefs.artworkLookup
+        toggle(prefs.spotifyWebEnabled, name: "Spotify Web") { SpotifyWebSource(enhanced: enhanced, artworkLookup: lookup) }
+        if let web = media.source(named: "Spotify Web") as? SpotifyWebSource {
+            web.enhanced = enhanced
+            web.artworkLookup = lookup
+        }
         applyActivityPreferences()
     }
 
@@ -200,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, assistantConfig: config.assistant)
+            let view = PreferencesView(prefs: prefs)
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
             w.title = "Nudge Settings"
             w.styleMask = [.titled, .closable, .miniaturizable]
@@ -223,11 +297,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "notch": ["hasNotch": m.notch.hasNotch, "width": m.notch.width, "height": m.notch.height],
             "islandRect": [r.minX, r.minY, r.width, r.height], "panelFrame": [f.minX, f.minY, f.width, f.height],
             "ignoresMouseEvents": island.ignoresMouseEvents,
-            "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission,
+            "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "accessibilityTrustedNow": AXIsProcessTrusted(), "islandStickySpace": island?.isPinnedInOwnSpace ?? false, "islandFrame": island.map { NSStringFromRect($0.panelFrame) } ?? "", "spotifyWebControlPath": SpotifyWebSource.lastControlPath.rawValue, "spotifyWebControlHint": SpotifyWebSource.controlHint ?? "", "artworkLookupEnabled": prefs.artworkLookup, "artworkLookupLast": ArtworkLookup.shared.lastStatus,
             "timer": focusTimer.state.map { ["kind": $0.kind.rawValue, "remaining": $0.remaining(), "running": $0.isRunning] as [String: Any] } ?? NSNull(),
             "battery": BatteryMonitor.read().map { ["percent": $0.percent, "onAC": $0.onAC, "charging": $0.isCharging] as [String: Any] } ?? NSNull(),
             "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)",
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
+            "queuedNotices": activities.queuedNoticeCount,
+            "ai": aiDebug(),
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -236,6 +312,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let data = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: dir.appendingPathComponent("debug-state.json"))
+        }
+    }
+
+    private func aiDebug() -> [String: Any] {
+        let sn = ai.snapshot
+        return ["stage": sn.stage.rawValue, "typing": sn.typing, "transcript": sn.transcript, "plan": sn.plan, "provider": sn.provider,
+                "planSource": ai.lastPlanSource, "app": sn.activeApp ?? "",
+                "steps": sn.steps.map { ["id": $0.id, "title": $0.title, "status": $0.status.rawValue, "detail": $0.detail] },
+                "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count] as [String: Any] } ?? NSNull(),
+                "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? ""] as [String: Any] } ?? NSNull(),
+                "error": sn.errorMessage ?? "", "retryable": sn.retryable,
+                "appleModel": AppleOnDeviceProvider.statusText, "escHotKey": escHotKey != nil, "voiceHotKey": voiceHotKey != nil, "voiceShortcut": prefs.voiceShortcutLabel,
+                "micStatus": VoiceCapture.micStatus.rawValue, "speechStatus": VoiceCapture.speechStatus.rawValue,
+                "accessibilityTrusted": ContextReader.accessibilityTrusted]
+    }
+
+    /// Developer-only AI hooks (nudge://dev/ai/...): previews for screenshots, and real runs without the picker.
+    private func devAI(_ parts: [String], _ url: URL) {
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
+        switch parts.first ?? "" {
+        case "ask":
+            ai.devProjectOverride = arg("project").map { URL(fileURLWithPath: $0) }
+            var pasted: String?
+            if let f = arg("pastefile") { pasted = try? String(contentsOfFile: f, encoding: .utf8) }
+            if arg("expand") != "0" { island.model.expand(pinned: true, wantsKeyFocus: false) }
+            ai.submit(text: arg("text") ?? "", pasted: pasted)
+        case "transcribe":
+            guard let f = arg("file") else { return }
+            ai.devProjectOverride = arg("project").map { URL(fileURLWithPath: $0) }
+            Task { @MainActor in
+                do {
+                    let text = try await VoiceCapture.transcribeFile(URL(fileURLWithPath: f))
+                    Log.app.info("AI dev transcript: \(text, privacy: .public)")
+                    if arg("run") == "1" { self.ai.submit(text: text) } else { self.ai.devShowTranscript(text) }
+                } catch {
+                    Log.app.error("AI dev transcribe failed: \(String(describing: error), privacy: .public)")
+                    self.ai.devShowTranscript("[transcription failed: \(error)]")
+                }
+                self.writeDebugState()
+            }
+        case "approve": ai.approve()
+        case "reject": ai.reject()
+        case "cancel": ai.cancel()
+        case "retry": ai.retry()
+        case "dismiss": ai.dismiss()
+        case "type": ai.startTyping()
+        case "voice": ai.toggleVoice()
+        case "view": ai.viewResult()
+        case "provider": if let p = arg("kind").flatMap(ProviderKind.init(rawValue:)) { prefs.aiProvider = p }
+        case "preview":
+            let name = parts.dropFirst().first ?? "listening"
+            if name == "background" { island.model.collapse() } else { island.model.expand(pinned: true, wantsKeyFocus: false) }
+            ai.devPreview(name)
+        default: break
+        }
+    }
+
+    /// Developer mode only: opens a throwaway window of our own, takes it full screen (a Space
+    /// transition) and back, then closes it. Used to check the Island stays pinned at the notch.
+    private var fullScreenTestWindow: NSWindow?
+    private func runFullScreenTest() {
+        guard fullScreenTestWindow == nil else { return }
+        let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 640, height: 400),
+                         styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        w.title = "Nudge full-screen test"
+        w.isReleasedWhenClosed = false
+        w.collectionBehavior = [.fullScreenPrimary]
+        w.backgroundColor = .systemTeal
+        fullScreenTestWindow = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { w.toggleFullScreen(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { w.toggleFullScreen(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9.5) { [weak self] in
+            w.close(); self?.fullScreenTestWindow = nil
         }
     }
 
@@ -259,7 +411,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch parts.first {
             case "mock-media": setMockMedia(parts.dropFirst().first != "off")
             case "assistant-demo": runAssistantDemo()
+            case "ai": devAI(Array(parts.dropFirst()), url)
             case "notice": showDemoNotice()
+            case "fullscreen-test": runFullScreenTest()
+            case "webtrack":
+                let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                if let t = q.first(where: { $0.name == "title" })?.value, let a = q.first(where: { $0.name == "artist" })?.value {
+                    (media.source(named: "Spotify Web") as? SpotifyWebSource)?.devInject(title: t, artist: a)
+                }
             case "state": writeDebugState()
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
             case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar":

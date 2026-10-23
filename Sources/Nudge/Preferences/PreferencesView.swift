@@ -4,14 +4,13 @@ import NudgeCore
 
 struct PreferencesView: View {
     @ObservedObject var prefs: NudgePreferences
-    let assistantConfig: AssistantConfiguration
 
     var body: some View {
         TabView {
             GeneralTab(prefs: prefs).tabItem { Label("General", systemImage: "capsule") }
             MediaTab(prefs: prefs).tabItem { Label("Media", systemImage: "music.note") }
             ActivitiesTab(prefs: prefs).tabItem { Label("Activities", systemImage: "square.stack.3d.up") }
-            AssistantTab(config: assistantConfig).tabItem { Label("Assistant", systemImage: "sparkles") }
+            AssistantTab(prefs: prefs).tabItem { Label("Assistant", systemImage: "sparkles") }
         }
         .padding(20)
         .frame(width: 540, height: 460)
@@ -80,6 +79,8 @@ private struct MediaTab: View {
                 }
                 Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support — no extension, no Spotify login or API. Nudge only checks while Brave is already running and never opens it. macOS asks once to let Nudge control Brave (Automation).")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Use Brave JavaScript when allowed (recommended)", isOn: $prefs.spotifyWebEnhanced)
+                LabeledContent("Brave JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
                 LabeledContent("Media keys") {
                     HStack {
                         Text(MediaKeys.hasPermission ? "Allowed" : "Needs Accessibility").foregroundStyle(.secondary)
@@ -90,13 +91,15 @@ private struct MediaTab: View {
                         }
                     }
                 }
-                Text("Play/pause and skip for the web player are sent as system media keys, which needs Nudge enabled in System Settings › Privacy & Security › Accessibility. Media keys go to whatever macOS considers the current player. Rebuilt (ad-hoc signed) copies may need to be re-enabled there.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Enhanced: artwork & progress (optional)", isOn: $prefs.spotifyWebEnhanced)
-                if prefs.spotifyWebEnhanced {
-                    LabeledContent("JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
+                LabeledContent("Controls") { Text(controlStatus).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                if let hint = SpotifyWebSource.controlHint ?? setupHint {
+                    Label(hint, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
                 }
-                Text("Enhanced mode needs Brave › View › Developer › Allow JavaScript from Apple Events. It then reads the page's media-session info (artwork, progress) and clicks the player's own buttons. Leave it off if you prefer not to enable that Brave setting; Nudge falls back to the tab title.")
+                Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, Nudge clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs Nudge in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Look up album artwork", isOn: $prefs.artworkLookup)
+                Text("When the tab only shows \u{201C}Track \u{2022} Artist\u{201D}, Nudge looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -112,11 +115,26 @@ private struct MediaTab: View {
     }
 
     private var jsStatus: String {
+        if !prefs.spotifyWebEnhanced { return "Not used" }
         switch SpotifyWebSource.lastJSStatus {
         case .unknown: return "Not checked yet (needs a Spotify tab)"
         case .available: return "Allowed"
-        case .blocked: return "Off in Brave — using tab title"
+        case .blocked: return "Off in Brave"
         }
+    }
+
+    private var controlStatus: String {
+        let jsOK = prefs.spotifyWebEnhanced && SpotifyWebSource.lastJSStatus == .available
+        if jsOK { return "Clicks the player's buttons" }
+        if MediaKeys.hasPermission { return "System media keys" }
+        if prefs.spotifyWebEnhanced && SpotifyWebSource.lastJSStatus == .unknown { return "Checking…" }
+        return "Not available"
+    }
+
+    /// Shown before the first press when we already know nothing can reach the tab.
+    private var setupHint: String? {
+        let jsOff = !prefs.spotifyWebEnhanced || SpotifyWebSource.lastJSStatus == .blocked
+        return jsOff && !MediaKeys.hasPermission ? SpotifyWebSource.hintEnableSomething : nil
     }
 }
 
@@ -183,16 +201,56 @@ private struct ActivitiesTab: View {
 }
 
 private struct AssistantTab: View {
-    let config: AssistantConfiguration
+    @ObservedObject var prefs: NudgePreferences
+    @LocalState private var appleStatus = "Checking…"
+    @LocalState private var keyField = ""
+    @LocalState private var hasKey = Keychain.hasKey
+    @LocalState private var ollamaStatus = "Not checked"
+
     var body: some View {
         Form {
-            Section("Assistant (coming soon)") {
-                LabeledContent("Provider") { Text(config.isConfigured ? config.provider : "Not configured").foregroundStyle(.secondary) }
-                LabeledContent("API key") { Text("Set \(config.apiKeyEnvVar) (not used yet)").foregroundStyle(.secondary) }
-                Text("The Island already renders listening, thinking, speaking and agent-task states. A live AI provider will plug into the AssistantService protocol later.")
+            Section("Nudge Actions") {
+                LabeledContent("Voice shortcut") { Text("\(prefs.voiceShortcutLabel)  (press again to finish · Esc cancels)").foregroundStyle(.secondary) }
+                if !prefs.voiceShortcutNote.isEmpty {
+                    Text(prefs.voiceShortcutNote).font(.caption).foregroundStyle(.orange)
+                }
+                Toggle("Enable voice shortcut (⌃⌥Space)", isOn: $prefs.aiVoiceShortcut)
+                Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
+                Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. Nudge never runs shell commands, never deletes files and never automates websites or accounts.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Model") {
+                Picker("Provider", selection: $prefs.aiProvider) {
+                    ForEach(ProviderKind.allCases) { Text($0.title).tag($0) }
+                }
+                switch prefs.aiProvider {
+                case .appleOnDevice:
+                    LabeledContent("Apple on-device model") { Text(appleStatus).foregroundStyle(.secondary) }
+                    Text("Runs entirely on this Mac. Needs Apple Intelligence turned on in System Settings › Apple Intelligence & Siri.")
+                        .font(.caption).foregroundStyle(.secondary)
+                case .ollama:
+                    TextField("Ollama model", text: $prefs.ollamaModel, prompt: Text("llama3.2"))
+                    LabeledContent("Ollama") { Text(ollamaStatus).foregroundStyle(.secondary) }
+                    Button("Check Ollama") { Task { ollamaStatus = await OllamaProvider(model: prefs.ollamaModel).availability().reason ?? "Ready" } }
+                    Text("Local server at http://127.0.0.1:11434. Nothing leaves your Mac.").font(.caption).foregroundStyle(.secondary)
+                case .openAICompatible:
+                    Toggle("Allow sending task context to this provider", isOn: $prefs.aiRemoteEnabled)
+                    Text("⚠️ When on, the text Nudge needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. Nudge shows you exactly what will be sent and asks before every request.")
+                        .font(.caption).foregroundStyle(.orange)
+                    TextField("Base URL", text: $prefs.aiBaseURL, prompt: Text("https://api.example.com/v1"))
+                    TextField("Model", text: $prefs.aiModel, prompt: Text("model-name"))
+                    HStack {
+                        SecureField("API key", text: $keyField, prompt: Text(hasKey ? "Saved in Keychain" : "Paste key (stored in Keychain)"))
+                        Button("Save") { Keychain.save(keyField); keyField = ""; hasKey = Keychain.hasKey }
+                        if hasKey { Button("Remove") { Keychain.delete(); hasKey = false } }
+                    }
+                    if !prefs.aiRemoteEnabled {
+                        Text("Off — Nudge uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
+        .task { appleStatus = AppleOnDeviceProvider.statusText }
     }
 }

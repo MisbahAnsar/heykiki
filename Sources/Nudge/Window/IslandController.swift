@@ -12,7 +12,11 @@ final class IslandController {
     private let panel: IslandPanel
     private var monitors: [Any] = []
     private var cancellables = Set<AnyCancellable>()
+    private let sticky = StickySpace()
+    var isPinnedInOwnSpace: Bool { sticky.active }
     private var previousApp: NSRunningApplication?
+    var aiSessionActive: () -> Bool = { false }
+    var onAIEscape: (() -> Void)?
     var onKeyCommand: ((MediaCommand) -> Void)?
 
     init(model: IslandViewModel, prefs: NudgePreferences, actions: IslandActions) {
@@ -32,12 +36,18 @@ final class IslandController {
     func show() {
         reposition()
         panel.orderFrontRegardless()
+        sticky.attach(panel)   // stays put during Space swipes / full-screen transitions
         installMonitors()
         let nc = NotificationCenter.default
         nc.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
-            .sink { [weak self] _ in self?.panel.orderFrontRegardless() }.store(in: &cancellables)
+            .sink { [weak self] _ in
+                // Re-pin (no animation) in case the Space change moved or hid the panel.
+                guard let self else { return }
+                self.reposition()
+                self.panel.orderFrontRegardless()
+            }.store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
         prefs.objectWillChange
@@ -49,6 +59,7 @@ final class IslandController {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
         cancellables.removeAll()
+        sticky.detachAll()
         panel.orderOut(nil)
     }
 
@@ -89,7 +100,8 @@ final class IslandController {
         if style == .floating || !notch.hasNotch { centerX += prefs.horizontalOffset }
         let size = IslandGeometry.windowSize
         let origin = NSPoint(x: (centerX - size.width / 2).rounded(), y: frame.maxY - size.height)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        let target = NSRect(origin: origin, size: size)
+        if panel.frame != target { panel.setFrame(target, display: true, animate: false) }
         let topOffset = (notch.hasNotch ? notch.height : menuBar) + CGFloat(prefs.floatingGap)
         model.updateGeometry(notch: notch, style: style, floatingTopOffset: topOffset)
         Log.window.info("Island on \(screen.localizedName, privacy: .public) notch=\(notch.hasNotch) w=\(notch.width) h=\(notch.height)")
@@ -164,6 +176,11 @@ final class IslandController {
 
     private func handleKey(_ e: NSEvent) -> Bool {
         guard panel.isKeyWindow else { return false }
+        // During an AI session keys belong to the session (typing field); Esc cancels / closes it.
+        if aiSessionActive() {
+            if e.keyCode == 53 { onAIEscape?(); return true }
+            return false
+        }
         switch e.keyCode {
         case 53: model.collapse(); return true                 // Esc
         case 49: onKeyCommand?(.togglePlayPause); return true  // Space

@@ -30,6 +30,9 @@ final class IslandPanel: NSPanel {
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
+    /// Never draggable, never moved by AppKit.
+    override func performDrag(with event: NSEvent) {}
+
     /// AppKit normally pushes windows below the menu bar; the Island must sit flush with the
     /// top edge so it can wrap the notch.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -38,5 +41,6 @@ final class IslandPanel: NSPanel {
 /// Hosting view that accepts the first click even though the app is never active.
 final class FirstMouseHostingView<Content: SwiftUI.View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
 }
 

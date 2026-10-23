@@ -14,6 +14,7 @@ struct IslandActions {
     var toggleTimer: () -> Void = {}
     var stopTimer: () -> Void = {}
     var customMinutes: () -> Int = { 15 }
+    var ai = AIControls()
 }
 
 /// Root of the transparent panel. Only the Island itself is drawn; everything else is clear.
@@ -90,7 +91,9 @@ private struct IslandSurface: View {
         case .expanded: p = "x"
         default: p = "c"
         }
-        return "\(p).\(model.contentKind).\(model.activity?.transitionKey ?? "idle")"
+        // AI session and its approval step share one identity so the Island morphs instead of cross-fading.
+        let kind = model.contentKind == .aiApproval ? IslandContentKind.aiSession : model.contentKind
+        return "\(p).\(kind).\(model.activity?.transitionKey ?? "idle")"
     }
 
     private var accessibilityLabel: String {
@@ -115,6 +118,8 @@ private struct IslandContent: View {
             switch (model.presentation, model.activity) {
             case (.expanded, .media(let m)?):
                 ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions)
+            case (.expanded, .assistant(let a)?) where a.session != nil:
+                AISessionView(s: a.session!, topInset: attached ? layout.notchInset : 0, ai: actions.ai)
             case (.expanded, .assistant(let a)?):
                 ExpandedAssistantView(phase: a, topInset: attached ? layout.notchInset : 0, cancel: actions.cancelAssistant)
             case (_, .notice(let n)?):
@@ -131,6 +136,8 @@ private struct IslandContent: View {
                 } else {
                     CompactMediaView(item: m, layout: layout, attached: attached)
                 }
+            case (_, .assistant(let a)?) where a.session != nil:
+                Wings(layout: layout, attached: attached) { AICompactLeading(s: a.session!) } trailing: { AICompactTrailing(s: a.session!) }
             case (_, .assistant(let a)?):
                 CompactAssistantView(phase: a, layout: layout, attached: attached)
             case (_, .none):
@@ -251,7 +258,7 @@ private struct CompactAssistantView: View {
             case .speaking: VoiceWaveform(level: 0.7, tint: .white, bars: 4, height: 12)
             case .working(let t): ProgressRing(progress: t.status == .running ? t.progress : 1, tint: t.status == .failed ? .red : accent, size: 15)
             case .error: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)
-            case .idle: EmptyView()
+            case .idle, .session: EmptyView()
             }
         }
     }
@@ -471,6 +478,12 @@ private struct ExpandedMediaView: View {
                 .truncationMode(.tail)
                 .contentTransition(.opacity)
                 Spacer(minLength: 6)
+                Button(action: actions.ai.startVoice) {
+                    Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(IslandButtonStyle(diameter: 28))
+                .help("Ask Nudge (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .accessibilityLabel("Ask Nudge")
                 VStack(alignment: .trailing, spacing: 8) {
                     Image(systemName: item.source.symbolName)
                         .font(.system(size: 11, weight: .semibold))
@@ -556,6 +569,13 @@ private struct ExpandedIdleView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.45))
                 }
+                Button(action: actions.ai.startVoice) {
+                    Image(systemName: "mic.fill").font(.system(size: 14, weight: .semibold))
+                }
+                .buttonStyle(IslandButtonStyle(diameter: 34))
+                .padding(.leading, 10)
+                .help("Ask Nudge (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .accessibilityLabel("Ask Nudge")
                 if actions.timerAvailable() {
                     Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
                         Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
@@ -667,7 +687,7 @@ private struct ExpandedAssistantView: View {
         case .speaking: return "Speaking"
         case .working(let t): return t.title
         case .error: return "Something went wrong"
-        case .idle: return ""
+        case .idle, .session: return ""
         }
     }
 
@@ -705,7 +725,7 @@ private struct ExpandedAssistantView: View {
             }
         case .error(let message):
             Text(message).font(.system(size: 12)).foregroundStyle(Color.orange.opacity(0.9)).lineLimit(2)
-        case .idle:
+        case .idle, .session:
             EmptyView()
         }
     }

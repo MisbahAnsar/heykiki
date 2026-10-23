@@ -9,8 +9,12 @@ final class ActivityCenter: ObservableObject {
     @Published private(set) var assistantPhase: AssistantPhase = .idle
     private(set) var media: NowPlaying?
     private(set) var timer: FocusTimerState?
-    private var notice: IslandNotice?
-    private var noticePostedAt = Date.distantPast
+    /// Notices queue up; only the first is eligible to show, and never while an AI session is active.
+    private var queue: [(notice: IslandNotice, postedAt: Date)] = []
+    private var notice: IslandNotice? { queue.first?.notice }
+    private var noticePostedAt: Date { queue.first?.postedAt ?? .distantPast }
+    private var mockPhase: AssistantPhase = .idle
+    private var session: AISnapshot?
     private var shownNoticeID: String?
     /// True while the Island is expanded: transient notices wait instead of replacing music/timer.
     private var holdTransient = false
@@ -35,22 +39,35 @@ final class ActivityCenter: ObservableObject {
             }
             .store(in: &cancellables)
         assistant.onPhaseChange = { [weak self] phase in
-            self?.assistantPhase = phase
+            self?.mockPhase = phase
             self?.recompute()
         }
     }
 
+    /// Nudge Actions session snapshot (from AISessionController). Outranks music, timer and notices.
+    func setSession(_ s: AISnapshot) {
+        session = s.stage.isActive ? s : nil
+        recompute()
+    }
+
+    var queuedNoticeCount: Int { queue.count }
+
     func post(_ n: IslandNotice) {
-        notice = n
-        noticePostedAt = Date()
-        shownNoticeID = nil
-        noticeTask?.cancel()
+        // Same id (e.g. "battery") replaces the queued one in place; otherwise wait in line.
+        if let i = queue.firstIndex(where: { $0.notice.id == n.id }) {
+            if i == 0 { shownNoticeID = nil; noticeTask?.cancel() }
+            queue[i] = (n, Date())
+        } else {
+            queue.append((n, Date()))
+        }
+        if queue.count > 8 { queue.removeFirst(queue.count - 8) }
         recompute()
     }
 
     func dismissNotice() {
         noticeTask?.cancel()
-        notice = nil
+        if !queue.isEmpty { queue.removeFirst() }
+        shownNoticeID = nil
         recompute()
     }
 
@@ -67,9 +84,10 @@ final class ActivityCenter: ObservableObject {
 
     private func recompute() {
         // A transient notice that waited behind an expanded Island for over a minute is stale.
-        if let n = notice, n.isTransient, shownNoticeID != n.id, Date().timeIntervalSince(noticePostedAt) > 60 {
-            notice = nil
-        }
+        queue.removeAll { $0.notice.isTransient && $0.notice.id != shownNoticeID && Date().timeIntervalSince($0.postedAt) > 60 }
+        let phase: AssistantPhase = session.map { .session($0) } ?? mockPhase
+        if phase != assistantPhase { assistantPhase = phase }
+        let assistantPhase = phase
         let next = IslandActivity.resolve(media: media, timer: timer, assistant: assistantPhase,
                                           notice: notice, holdTransient: holdTransient)
         if next != current { current = next }
@@ -80,7 +98,8 @@ final class ActivityCenter: ObservableObject {
             noticeTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(n.duration * 1_000_000_000))
                 guard !Task.isCancelled, let self, self.notice?.id == n.id else { return }
-                self.notice = nil
+                self.queue.removeFirst()
+                self.shownNoticeID = nil
                 self.recompute()
             }
         }

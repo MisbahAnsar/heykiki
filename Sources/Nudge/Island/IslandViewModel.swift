@@ -45,7 +45,9 @@ final class IslandViewModel: ObservableObject {
         switch activity {
         case .none: return .idle
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
-        case .assistant: return .assistant
+        case .assistant(let a):
+            guard let session = a.session else { return .assistant }
+            return presentation == .expanded && session.stage == .needsApproval ? .aiApproval : .aiSession
         case .timer: return .timer
         case .notice: return .notice
         }

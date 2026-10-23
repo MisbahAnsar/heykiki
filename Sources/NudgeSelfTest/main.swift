@@ -18,7 +18,7 @@ check(!nn.hasNotch && nn.height == 25, "no notch on external display")
 let compact = IslandGeometry.layout(presentation: .compact, content: .idle, notch: n, style: .attached, floatingTopOffset: 0)
 check(compact.bodyWidth == 185 && compact.size.height == 32, "compact idle hugs the notch")
 for p in [IslandPresentation.compact, .hovered, .expanded] {
-    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .timer, .notice] {
+    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice] {
         for s in IslandStyle.allCases {
             let l = IslandGeometry.layout(presentation: p, content: c, notch: n, style: s, floatingTopOffset: 39)
             check(l.size.width <= IslandGeometry.windowSize.width && l.size.height + l.topOffset <= IslandGeometry.windowSize.height,
@@ -127,6 +127,191 @@ check(MeetingLinks.find(in: ["https://us02web.zoom.us/j/123456789?pwd=abc"])?.ho
 check(MeetingLinks.find(in: ["<https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=y>"])?.host == "teams.microsoft.com", "calendar: Teams link")
 check(MeetingLinks.find(in: ["https://example.com/meeting", nil]) == nil, "calendar: no false positive")
 check(MeetingLinks.timeUntil(Date().addingTimeInterval(299)) == "in 5 min", "calendar: time until")
+
+
+// MARK: Nudge Actions — task state machine
+do {
+    var m = TaskMachine()
+    func ok(_ e: TaskEvent) -> Bool { (try? m.apply(e)) != nil }
+    check(ok(.startListening(activeApp: "Xcode")) && m.snapshot.stage == .listening && m.snapshot.activeApp == "Xcode", "ai: idle -> listening")
+    check(ok(.level(1.7)) && m.snapshot.level == 1, "ai: level clamps")
+    check(ok(.partialTranscript("summarize")) && m.snapshot.stage == .transcribing, "ai: partial -> transcribing")
+    check(ok(.finalTranscript("summarize this folder")) && m.snapshot.stage == .thinking && m.snapshot.transcript == "summarize this folder", "ai: final -> thinking")
+    check(!ok(.stepStarted("a", detail: "")), "ai: no step before plan")
+    let steps = [TaskStep(id: "a", title: "Read"), TaskStep(id: "b", title: "Ask"), TaskStep(id: "c", title: "Write")]
+    check(ok(.plan(summary: "Do it", steps: steps, provider: "On-device")) && m.snapshot.stage == .planning, "ai: thinking -> planning")
+    check(ok(.stepStarted("a", detail: "reading")) && m.snapshot.stage == .running && m.snapshot.steps[0].status == .running, "ai: step running")
+    check(!ok(.complete(AIResult(title: "x", body: ""))), "ai: cannot complete while a step runs")
+    check(ok(.stepCompleted("a", detail: "12 files")) && m.snapshot.progress == 1.0 / 3.0, "ai: step completed + progress")
+    check(!ok(.stepCompleted("b", detail: "")), "ai: cannot complete a pending step")
+    check(ok(.stepStarted("b", detail: "")) && ok(.stepFailed("b", message: "model busy", recoverable: true)), "ai: step fails")
+    check(m.snapshot.stage == .failed && m.snapshot.retryable && m.snapshot.failedStep?.id == "b", "ai: failed state is retryable")
+    check(ok(.retry) && m.snapshot.stage == .running && m.snapshot.steps[0].status == .completed && m.snapshot.steps[1].status == .pending, "ai: retry keeps completed steps, resets failed step")
+    check(ok(.stepStarted("b", detail: "")) && ok(.stepCompleted("b", detail: "")) && ok(.stepStarted("c", detail: "")), "ai: retried step runs")
+    let req = ApprovalRequest(kind: .writeFile, stepID: "c", title: "Write NUDGE_FIX.md", subject: "NUDGE_FIX.md", explanation: "new file", diff: [DiffLine(.added, "x")])
+    check(ok(.requestApproval(req)) && m.snapshot.stage == .needsApproval && m.snapshot.steps[2].status == .awaitingApproval, "ai: running -> needsApproval")
+    check(!ok(.stepCompleted("c", detail: "")), "ai: step can't complete while awaiting approval")
+    check(ok(.approved) && m.snapshot.stage == .running && m.snapshot.approval == nil, "ai: approve resumes")
+    check(ok(.stepCompleted("c", detail: "")) && ok(.complete(AIResult(title: "Done", body: "ok"))) && m.snapshot.stage == .completed, "ai: completed")
+    check(!ok(.cancel), "ai: cancel after completion is a no-op error")
+    check(ok(.reset) && m.snapshot.stage == .idle, "ai: reset")
+    // Rejection + cancellation
+    var r = TaskMachine()
+    try? r.apply(.submitText("write a note", activeApp: nil))
+    check(r.snapshot.stage == .thinking, "ai: text fallback skips listening")
+    try? r.apply(.plan(summary: "", steps: [TaskStep(id: "w", title: "Write")], provider: "x"))
+    try? r.apply(.stepStarted("w", detail: ""))
+    try? r.apply(.requestApproval(ApprovalRequest(kind: .writeFile, stepID: "w", title: "", subject: "f", explanation: "")))
+    try? r.apply(.rejected)
+    check(r.snapshot.stage == .cancelled && r.snapshot.steps[0].status == .cancelled, "ai: reject -> cancelled, nothing written")
+    var c = TaskMachine()
+    try? c.apply(.startListening(activeApp: nil))
+    check((try? c.apply(.cancel)) != nil && c.snapshot.stage == .cancelled && c.snapshot.level == 0, "ai: Esc cancels while listening")
+    var c2 = TaskMachine()
+    try? c2.apply(.submitText("x", activeApp: nil)); try? c2.apply(.plan(summary: "", steps: [TaskStep(id: "1", title: "A"), TaskStep(id: "2", title: "B")], provider: ""))
+    try? c2.apply(.stepStarted("1", detail: ""))
+    try? c2.apply(.cancel)
+    check(c2.snapshot.stage == .cancelled && c2.snapshot.steps.allSatisfy { $0.status == .cancelled }, "ai: cancel marks running+pending steps cancelled")
+    check((try? c2.apply(.retry)) == nil, "ai: cancelled task can't retry")
+    var f = TaskMachine()
+    try? f.apply(.submitText("x", activeApp: nil)); try? f.apply(.fail("Apple Intelligence is off", recoverable: false))
+    check(f.snapshot.stage == .failed && (try? f.apply(.retry)) == nil, "ai: unrecoverable failure blocks retry")
+    check((try? f.apply(.startListening(activeApp: nil))) != nil, "ai: new session after failure")
+}
+
+// MARK: Nudge Actions — validation & permissions
+do {
+    check(ActionKind.runShell.permission == .shell && !PermissionLevel.shell.isAllowed, "perm: shell disabled")
+    check(ActionKind.deleteFile.permission == .destructiveForbidden && !ActionKind.deleteFile.permission.isAllowed, "perm: delete forbidden")
+    check(ActionKind.writeDraftFile.permission.requiresApproval && !ActionKind.summarizeFolder.permission.requiresApproval, "perm: only writes need approval")
+    check(ActionKind.allCases.filter { $0.permission.requiresApproval } == [.writeDraftFile], "perm: exactly one approval action")
+    let ctx = ActionContext(utterance: "explain this", activeApp: "Safari", selectedText: "let x = 1")
+    check((try? ActionValidator.validate(ActionProposal(action: "explain_selection"), context: ctx).get())?.input == "let x = 1", "val: explain selection")
+    if case .failure(let e) = ActionValidator.validate(ActionProposal(action: "explain_selection"), context: ActionContext(utterance: "explain")) {
+        check(e.isRecoverable, "val: missing selection is recoverable")
+    } else { check(false, "val: missing selection fails") }
+    let clipNoConsent = ActionContext(utterance: "explain this", clipboardText: "secret stuff")
+    check(ActionValidator.validate(ActionProposal(action: "explain_clipboard"), context: clipNoConsent) == .failure(.clipboardNotRequested), "val: clipboard needs explicit request")
+    let clipConsent = ActionContext(utterance: "explain what I copied", clipboardText: "SELECT 1")
+    check((try? ActionValidator.validate(ActionProposal(action: "explain_clipboard"), context: clipConsent).get())?.input == "SELECT 1", "val: clipboard with consent")
+    check(ActionValidator.validate(ActionProposal(action: "run_shell"), context: ctx) == .failure(.shellDisabled), "val: shell rejected")
+    check(ActionValidator.validate(ActionProposal(action: "delete_file"), context: ctx) == .failure(.forbidden(.deleteFile)), "val: delete rejected")
+    check(ActionValidator.validate(ActionProposal(action: "format_disk"), context: ctx) == .failure(.unknownAction("format_disk")), "val: unknown rejected")
+    check(ActionValidator.validate(ActionProposal(action: "summarize_folder"), context: ctx) == .failure(.needsProject), "val: folder needs a chosen project")
+    let tooBig = ActionContext(utterance: "explain", selectedText: String(repeating: "a", count: 20_000))
+    check(ActionValidator.validate(ActionProposal(action: "explain_selection"), context: tooBig) == .failure(.tooLarge(20_000)), "val: size cap")
+    // diagnose: model-invented error text is ignored, pasted error is used
+    let noErr = ActionContext(utterance: "diagnose my error")
+    if case .failure = ActionValidator.validate(ActionProposal(action: "diagnose_error", arguments: ["error_text": "made up by model and long enough to pass"]), context: noErr) {
+        check(true, "val: model-invented error text ignored")
+    } else { check(false, "val: model-invented error text ignored") }
+    let pasted = "TypeError: Cannot read properties of undefined (reading 'map')\n    at App (src/App.tsx:12:5)"
+    check((try? ActionValidator.validate(ActionProposal(action: "diagnose_error"), context: ActionContext(utterance: pasted)).get())?.input == pasted, "val: pasted error in request")
+    check(ErrorText.looksLikeError(pasted) && !ErrorText.looksLikeError("diagnose the error I copied"), "val: error text heuristic")
+    // Write paths
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nudge-selftest-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("src"), withIntermediateDirectories: true)
+    let wctx = ActionContext(utterance: "", projectRoot: tmp)
+    let good = try? ActionValidator.validate(ActionProposal(action: "write_draft_file", arguments: ["path": "src/NUDGE_FIX.md", "content": "hi"]), context: wctx).get()
+    check(good?.requiresApproval == true && good?.target?.lastPathComponent == "NUDGE_FIX.md", "val: draft write needs approval")
+    for bad in ["../escape.md", "/etc/hosts", "~/x.md", "src/../../x", ".git/config", "node_modules/a.js", "./a.md"] {
+        if case .failure = PathSafety.resolve(bad, in: tmp) { check(true, "path rejected \(bad)") } else { check(false, "path rejected \(bad)") }
+    }
+    check(PathSafety.resolve(".env", in: tmp) == .failure(.secretFile(".env")), "path: .env rejected")
+    check(PathSafety.resolve("config/server.pem", in: tmp) == .failure(.secretFile("server.pem")), "path: key file rejected")
+    let outside = FileManager.default.temporaryDirectory.appendingPathComponent("nudge-outside-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    try? FileManager.default.createSymbolicLink(at: tmp.appendingPathComponent("link"), withDestinationURL: outside)
+    check(PathSafety.resolve("link/evil.md", in: tmp) == .failure(.unsafePath("link/evil.md")), "path: symlink escape rejected")
+    // Folder scan
+    let fm = FileManager.default
+    try? "# Demo\nA demo app\napi_key = sk-abcdefghijklmnop1234567890\n".write(to: tmp.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+    try? "SECRET=1".write(to: tmp.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+    try? "k".write(to: tmp.appendingPathComponent("server.pem"), atomically: true, encoding: .utf8)
+    try? "print(1)".write(to: tmp.appendingPathComponent("src/main.swift"), atomically: true, encoding: .utf8)
+    try? fm.createDirectory(at: tmp.appendingPathComponent("node_modules/pkg"), withIntermediateDirectories: true)
+    try? "x".write(to: tmp.appendingPathComponent("node_modules/pkg/index.js"), atomically: true, encoding: .utf8)
+    try? fm.createDirectory(at: tmp.appendingPathComponent(".git"), withIntermediateDirectories: true)
+    try? Data(count: 200_000).write(to: tmp.appendingPathComponent("big.txt"))
+    try? Data([0, 1, 2]).write(to: tmp.appendingPathComponent("logo.png"))
+    if let sum = try? FolderScanner.scan(tmp) {
+        check(!sum.paths.contains { $0.contains("node_modules") || $0.contains(".git") || $0.contains(".env") || $0.contains("server.pem") }, "scan: skips git/node_modules/secrets")
+        check(sum.skippedDirectories.contains("node_modules") && sum.skippedDirectories.contains(".git"), "scan: reports skipped folders")
+        check(sum.skippedSecrets == 2 && sum.skippedLarge == 1 && sum.skippedBinary == 1, "scan: .env + .pem skipped, large/binary caps (\(sum.skippedSecrets),\(sum.skippedLarge),\(sum.skippedBinary))")
+        check(sum.keyFiles["README.md"]?.contains("sk-abc") == false && sum.keyFiles["README.md"]?.contains("A demo app") == true, "scan: README read + redacted")
+        check(sum.promptText().contains("src/") || sum.promptText().contains("src"), "scan: prompt has tree")
+    } else { check(false, "scan: ran") }
+    // Cancellation propagates into the scan
+    let cancelled = Task { () -> Bool in
+        withUnsafeCurrentTask { $0?.cancel() }
+        do { _ = try FolderScanner.scan(tmp); return false } catch is CancellationError { return true } catch { return false }
+    }
+    let wasCancelled = await cancelled.value
+    check(wasCancelled, "cancel: folder scan stops on cancellation")
+    try? fm.removeItem(at: tmp); try? fm.removeItem(at: outside)
+}
+
+// MARK: Nudge Actions — parsing, routing, redaction, diff, priority
+do {
+    let pp = ActionProposal.parse("Sure!\n```json\n{\"action\": \"Summarize_Folder\", \"summary\": \"Look {at} it\"}\n```")
+    check(pp?.action == "summarize_folder" && pp?.summary == "Look {at} it", "parse: fenced JSON with braces in strings")
+    check(ActionProposal.parse("no json here") == nil, "parse: garbage -> nil")
+    check(IntentRouter.route("summarize this project folder")?.action == "summarize_folder", "route: folder")
+    check(IntentRouter.route("explain the selected text")?.action == "explain_selection", "route: selection")
+    check(IntentRouter.route("explain what I copied")?.action == "explain_clipboard", "route: clipboard")
+    check(IntentRouter.route("why does my build fail with this error")?.action == "diagnose_error", "route: error")
+    check(IntentRouter.route("delete the readme")?.action == "delete_file", "route: delete is routed then rejected")
+    let d = DiagnosisReply.parse("{\"diagnosis\": \"x is nil\", \"fix\": \"guard it\", \"draft_path\": \"\"}")
+    check(d.diagnosis == "x is nil" && d.fix == "guard it" && d.draftPath == nil && d.draftNote(errorText: "E").contains("guard it"), "parse: diagnosis")
+    // Redaction
+    let secrets = "key sk-proj-ABCDEFGHIJKLMNOPQRSTUV and ghp_abcdefghijklmnopqrstuvwxyz0123 Authorization: Bearer abc.def.ghijklmnop password=hunter22 AKIAABCDEFGHIJKLMNOP https://user:pa55w0rd@host.com x"
+    let red = Redactor.redact(secrets)
+    for leak in ["sk-proj-ABC", "ghp_abc", "abc.def.ghijklmnop", "hunter22", "AKIAABCDEFGHIJKLMNOP", "pa55w0rd"] { check(!red.contains(leak), "redact: \(leak)") }
+    check(red.contains("password=[REDACTED]") && red.hasSuffix(" x"), "redact: keeps structure")
+    check(Redactor.redact("-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----") == "[REDACTED PRIVATE KEY]", "redact: private key block")
+    check(Redactor.redact("normal text 123") == "normal text 123", "redact: leaves normal text")
+    check(FolderRules.isSecretLooking(".env.local") && FolderRules.isSecretLooking("id_ed25519") && !FolderRules.isSecretLooking("Tokenizer.swift") && !FolderRules.isSecretLooking("README.md"), "secret names")
+    // Diff
+    let df = LineDiff.diff(old: "a\nb\nc", new: "a\nB\nc")
+    check(df == [DiffLine(.context, "a"), DiffLine(.removed, "b"), DiffLine(.added, "B"), DiffLine(.context, "c")], "diff: replace line")
+    check(LineDiff.diff(old: "", new: "x\ny").allSatisfy { $0.kind == .added }, "diff: new file all added")
+    check(LineDiff.diff(old: "same", new: "same").isEmpty, "diff: no changes")
+    check(LineDiff.stats(df) == (1, 1), "diff: stats")
+    // Priority: AI session beats timer, media and every notice; notices wait
+    var sm = TaskMachine(); try? sm.apply(.startListening(activeApp: nil))
+    let session = AssistantPhase.session(sm.snapshot)
+    check(IslandActivity.resolve(media: mediaNP, timer: ft, assistant: session, notice: warn) == .assistant(session), "priority: AI beats notice/timer/media")
+    check(IslandActivity.resolve(media: mediaNP, timer: ft, assistant: session, notice: transient) == .assistant(session), "priority: transient notice queued during AI")
+    check(IslandActivity.resolve(media: mediaNP, timer: ft, assistant: .session(AISnapshot()), notice: nil) == .timer(ft), "priority: idle session falls back to timer")
+    check(IslandActivity.resolve(media: mediaNP, timer: nil, assistant: .session(AISnapshot()), notice: nil) == .media(mediaNP), "priority: then music")
+    check(!IslandPriority.noticeMayShow(aiStage: .running) && IslandPriority.noticeMayShow(aiStage: .idle), "priority: notice gate")
+    // Wire format
+    check(OpenAIWire.chatURL(base: URL(string: "https://api.example.com/v1/")!).absoluteString == "https://api.example.com/v1/chat/completions", "wire: chat url")
+    check(OpenAIWire.isAllowedEndpoint(URL(string: "https://x.ai")!) && OpenAIWire.isAllowedEndpoint(URL(string: "http://localhost:11434")!) && !OpenAIWire.isAllowedEndpoint(URL(string: "http://evil.com")!), "wire: https or localhost only")
+    check((try? OpenAIWire.content(from: Data(#"{"choices":[{"message":{"content":"hi"}}]}"#.utf8))) == "hi", "wire: parse openai")
+    check((try? OpenAIWire.content(from: Data(#"{"message":{"content":"yo"}}"#.utf8))) == "yo", "wire: parse ollama")
+    check(ProviderKind.appleOnDevice.isLocal && ProviderKind.ollama.isLocal && !ProviderKind.openAICompatible.isLocal, "providers: locality")
+}
+
+// Artwork lookup matching (iTunes Search API)
+do {
+    typealias AM = ArtworkMatching
+    check(AM.normalize("Soch Na Sake (From \"Airlift)") == "soch na sake", "art: strip (From …)")
+    check(AM.normalize("Blinding Lights - Remastered 2020") == "blinding lights", "art: strip - suffix")
+    check(AM.normalize("Stay With Me") == "stay with me", "art: keeps 'with' in titles")
+    check(AM.normalize("Señorita feat. Someone") == "senorita", "art: diacritics + feat")
+    check(AM.artists("Arijit Singh, Amaal Mallik & Tulsi Kumar") == ["arijit singh", "amaal mallik", "tulsi kumar"], "art: artist split")
+    check(AM.searchTerm(title: "Soch Na Sake (From \"Airlift)", artist: "Arijit Singh, Tulsi Kumar") == "soch na sake arijit singh", "art: search term")
+    let json = Data(#"{"resultCount":3,"results":[{"trackName":"Soch Na Sake (Cover)","artistName":"Random Band","artworkUrl100":"https://is1.mzstatic.com/a/100x100bb.jpg"},{"trackName":"Soch Na Sake","artistName":"Amaal Mallik, Arijit Singh & Tulsi Kumar","artworkUrl100":"https://is1.mzstatic.com/b/100x100bb.jpg"},{"trackName":"Other","artistName":"Arijit Singh"}]}"#.utf8)
+    let cands = AM.parseSearch(json)
+    check(cands.count == 2, "art: parse results (skips no-artwork)")
+    let best = AM.bestMatch(cands, title: "Soch Na Sake (From \"Airlift)", artist: "Arijit Singh, Tulsi Kumar")
+    check(best?.artwork100.contains("/b/") == true, "art: picks artist match, not cover")
+    check(AM.bestMatch(cands, title: "Totally Different", artist: "Arijit Singh") == nil, "art: no wrong cover")
+    check(AM.upscaled("https://is1.mzstatic.com/x/100x100bb.jpg")?.absoluteString == "https://is1.mzstatic.com/x/600x600bb.jpg", "art: upscale 600")
+    check(AM.cacheKey(title: "Song (Remix)", artist: "A") == AM.cacheKey(title: "song", artist: "a"), "art: cache key normalized")
+    check(AM.largest([("s", "64x64"), ("l", "640x640"), ("m", "300x300")]) == "l", "art: largest media-session artwork")
+}
 
 print("NudgeSelfTest: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

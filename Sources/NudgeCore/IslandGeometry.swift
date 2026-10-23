@@ -39,6 +39,10 @@ public enum IslandContentKind: Equatable, Sendable {
     case media
     case mediaBump        // brief "now playing" banner after a track change
     case assistant
+    /// Nudge Actions session (listening, timeline, result).
+    case aiSession
+    /// Nudge Actions approval with a reviewable diff (tallest state).
+    case aiApproval
     case timer
     case notice
 }
@@ -85,6 +89,10 @@ public enum IslandGeometry {
             return make(max(nw + 210, 420), nh + 140, r: 30, ear: bigEar)
         case (.expanded, .assistant):
             return make(max(nw + 210, 420), nh + 116, r: 30, ear: bigEar)
+        case (.expanded, .aiSession):
+            return make(max(nw + 270, 470), nh + 176, r: 30, ear: bigEar)
+        case (.expanded, .aiApproval):
+            return make(max(nw + 290, 490), nh + 258, r: 30, ear: bigEar)
         case (.expanded, .timer):
             return make(max(nw + 210, 400), nh + 108, r: 28, ear: bigEar)
         case (.expanded, .idle):
@@ -112,6 +120,8 @@ public enum IslandGeometry {
         switch (p, c) {
         case (.expanded, .media): return make(400, 150, r: 32)
         case (.expanded, .assistant): return make(420, 132, r: 32)
+        case (.expanded, .aiSession): return make(470, 196, r: 30)
+        case (.expanded, .aiApproval): return make(490, 278, r: 30)
         case (.expanded, .timer): return make(380, 124, r: 30)
         case (.expanded, .idle): return make(340, 92, r: 30)
         case (.expanded, .notice), (_, .notice): return make(340, 58)
