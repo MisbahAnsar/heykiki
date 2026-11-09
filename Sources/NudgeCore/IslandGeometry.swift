@@ -79,36 +79,37 @@ public enum IslandGeometry {
     private static func attached(_ p: IslandPresentation, _ c: IslandContentKind, _ notch: NotchInfo) -> IslandLayout {
         let nw = notch.hasNotch ? notch.width : 184
         let nh = notch.hasNotch ? notch.height : max(notch.height, 30)
-        let compactEar: CGFloat = 6, bigEar: CGFloat = 12
+        // Compact ears stay tight to the hardware cut-out; expanded ears open into a smoother bezel blend.
+        let compactEar: CGFloat = 5, hoverEar: CGFloat = 8, bigEar: CGFloat = 14
         func make(_ w: CGFloat, _ h: CGFloat, r: CGFloat, ear: CGFloat) -> IslandLayout {
             IslandLayout(size: CGSize(width: w + 2 * ear, height: h), bottomRadius: r, earRadius: ear,
                          topOffset: 0, notchInset: nh, wingWidth: wing)
         }
         switch (p, c) {
         case (.expanded, .media):
-            return make(max(nw + 210, 420), nh + 140, r: 30, ear: bigEar)
+            return make(max(nw + 210, 420), nh + 140, r: 32, ear: bigEar)
         case (.expanded, .assistant):
-            return make(max(nw + 210, 420), nh + 116, r: 30, ear: bigEar)
+            return make(max(nw + 210, 420), nh + 116, r: 32, ear: bigEar)
         case (.expanded, .aiSession):
-            return make(max(nw + 270, 470), nh + 176, r: 30, ear: bigEar)
+            return make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar)
         case (.expanded, .aiApproval):
-            return make(max(nw + 290, 490), nh + 258, r: 30, ear: bigEar)
+            return make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
         case (.expanded, .timer):
-            return make(max(nw + 210, 400), nh + 108, r: 28, ear: bigEar)
+            return make(max(nw + 210, 400), nh + 108, r: 30, ear: bigEar)
         case (.expanded, .idle):
-            return make(max(nw + 160, 360), nh + 78, r: 26, ear: bigEar)
+            return make(max(nw + 160, 360), nh + 78, r: 28, ear: bigEar)
         case (.expanded, .notice), (_, .notice):
-            return make(max(nw + 150, 350), nh + 46, r: 22, ear: bigEar)
+            return make(max(nw + 160, 360), nh + 58, r: 24, ear: bigEar)
         case (.expanded, .mediaBump), (_, .mediaBump):
-            return make(max(nw + 2 * wing + 40, 330), nh + 34, r: 20, ear: bigEar)
+            return make(max(nw + 2 * wing + 48, 340), nh + 36, r: 22, ear: bigEar)
         case (.hovered, .idle):
-            return make(nw + 28, nh + 8, r: 14, ear: compactEar)
+            return make(nw + 36, nh + 10, r: 16, ear: hoverEar)
         case (.hovered, _):
-            return make(nw + 2 * wing + 12, nh + 4, r: 14, ear: compactEar)
+            return make(nw + 2 * wing + 16, nh + 6, r: 16, ear: hoverEar)
         case (.compact, .idle):
-            return make(nw, nh, r: 10, ear: compactEar)
+            return make(nw, nh, r: 11, ear: compactEar)
         case (.compact, _):
-            return make(nw + 2 * wing, nh, r: 12, ear: compactEar)
+            return make(nw + 2 * wing, nh, r: 13, ear: compactEar)
         }
     }
 
@@ -118,18 +119,18 @@ public enum IslandGeometry {
                          topOffset: top, notchInset: 0, wingWidth: wing)
         }
         switch (p, c) {
-        case (.expanded, .media): return make(400, 150, r: 32)
-        case (.expanded, .assistant): return make(420, 132, r: 32)
-        case (.expanded, .aiSession): return make(470, 196, r: 30)
-        case (.expanded, .aiApproval): return make(490, 278, r: 30)
-        case (.expanded, .timer): return make(380, 124, r: 30)
-        case (.expanded, .idle): return make(340, 92, r: 30)
-        case (.expanded, .notice), (_, .notice): return make(340, 58)
-        case (.expanded, .mediaBump), (_, .mediaBump): return make(320, 52)
-        case (.hovered, .idle): return make(140, 34)
-        case (.hovered, _): return make(214, 38)
-        case (.compact, .idle): return make(124, 30)
-        case (.compact, _): return make(200, 34)
+        case (.expanded, .media): return make(400, 150, r: 34)
+        case (.expanded, .assistant): return make(420, 132, r: 34)
+        case (.expanded, .aiSession): return make(470, 196, r: 32)
+        case (.expanded, .aiApproval): return make(490, 278, r: 32)
+        case (.expanded, .timer): return make(380, 124, r: 32)
+        case (.expanded, .idle): return make(340, 92, r: 32)
+        case (.expanded, .notice), (_, .notice): return make(350, 66)
+        case (.expanded, .mediaBump), (_, .mediaBump): return make(328, 54)
+        case (.hovered, .idle): return make(148, 36)
+        case (.hovered, _): return make(220, 40)
+        case (.compact, .idle): return make(128, 32)
+        case (.compact, _): return make(204, 36)
         }
     }
 

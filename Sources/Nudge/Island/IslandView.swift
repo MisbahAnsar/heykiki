@@ -13,6 +13,7 @@ struct IslandActions {
     var startTimer: (FocusTimerState.Kind, _ minutes: Int) -> Void = { _, _ in }
     var toggleTimer: () -> Void = {}
     var stopTimer: () -> Void = {}
+    var extendTimer: (_ minutes: Int) -> Void = { _ in }
     var customMinutes: () -> Int = { 15 }
     var ai = AIControls()
 }
@@ -42,12 +43,13 @@ private struct IslandSurface: View {
 
     private var shape: IslandShape { IslandShape(bottomRadius: layout.bottomRadius, earRadius: layout.earRadius) }
     private var expanded: Bool { model.presentation == .expanded }
+    private var floating: Bool { model.style == .floating }
 
     var body: some View {
         ZStack(alignment: .top) {
+            // Pitch black — must match the hardware notch / bezel exactly when attached.
             shape.fill(Color.black)
-            if model.style == .floating {
-                // Restrained top highlight for the free-floating pill.
+            if floating {
                 shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center))
                 shape.stroke(Color.white.opacity(0.08), lineWidth: 0.75)
             }
@@ -57,7 +59,7 @@ private struct IslandSurface: View {
                 .transition(.islandContent(reduceMotion: model.reduceMotion))
         }
         .clipShape(shape)
-        .shadow(color: .black.opacity(expanded ? 0.5 : (model.style == .floating ? 0.25 : 0)),
+        .shadow(color: .black.opacity(expanded ? 0.5 : (floating ? 0.25 : 0)),
                 radius: expanded ? 22 : 8, x: 0, y: expanded ? 10 : 3)
         .scaleEffect(model.isPressed ? 0.975 : 1, anchor: .top)
         .animation(.easeOut(duration: 0.12), value: model.isPressed)
@@ -288,31 +290,45 @@ private struct NoticeView: View {
     let actions: IslandActions
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon
-            VStack(alignment: .leading, spacing: 1) {
-                Text(notice.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white)
-                    .truncationMode(.middle)
-                if !notice.subtitle.isEmpty {
-                    Text(notice.subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.55))
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                icon
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(notice.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white)
+                        .truncationMode(.middle)
+                    if !notice.subtitle.isEmpty {
+                        Text(notice.subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.55))
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                if !notice.accessory.isEmpty {
+                    Text(notice.accessory)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(tint == .white ? Color.white.opacity(0.85) : tint)
+                        .fixedSize()
+                }
+                if let title = notice.buttonTitle, notice.action != nil {
+                    Button(title) { actions.noticeAction(notice) }
+                        .buttonStyle(NoticeButtonStyle())
+                        .fixedSize()
                 }
             }
-            .lineLimit(1)
-            Spacer(minLength: 4)
-            if !notice.accessory.isEmpty {
-                Text(notice.accessory)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(tint == .white ? Color.white.opacity(0.85) : tint)
-                    .fixedSize()
-            }
-            if let title = notice.buttonTitle, notice.action != nil {
-                Button(title) { actions.noticeAction(notice) }
-                    .buttonStyle(NoticeButtonStyle())
-                    .fixedSize()
+            if let progress = notice.progress {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.14))
+                        Capsule().fill(Color.white.opacity(0.9))
+                            .frame(width: max(4, g.size.width * min(1, max(0, progress))))
+                    }
+                }
+                .frame(height: 4)
+                .padding(.leading, 34)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, attached ? layout.notchInset : 0)
+        .padding(.horizontal, 18)
+        .padding(.top, attached ? layout.notchInset + 2 : 0)
+        .padding(.bottom, notice.progress != nil ? 8 : 0)
         .frame(height: layout.size.height)
     }
 
@@ -424,7 +440,12 @@ private struct ExpandedTimerView: View {
                             .foregroundStyle(Color.white)
                     }
                     Spacer(minLength: 8)
-                    HStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        Button { actions.extendTimer(5) } label: {
+                            Text("+5").font(.system(size: 12, weight: .bold, design: .rounded))
+                        }
+                        .buttonStyle(IslandButtonStyle(diameter: 34))
+                        .accessibilityLabel("Add five minutes")
                         Button(action: actions.toggleTimer) {
                             Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 17, weight: .semibold))
@@ -550,7 +571,7 @@ private struct ExpandedIdleView: View {
     }
 
     private var clock: some View {
-        TimelineView(.everyMinute) { ctx in
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(ctx.date, format: .dateTime.weekday(.wide).month(.abbreviated).day())
@@ -560,20 +581,34 @@ private struct ExpandedIdleView: View {
                         .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color.white)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.4))
-                    Text("Nothing playing")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.45))
+                Spacer(minLength: 8)
+                if let battery = BatteryMonitor.read() {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Image(systemName: BatteryLogic.symbol(percent: battery.percent, charging: battery.isCharging))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(battery.percent <= 20 && !battery.onAC ? Color.orange : Color.white.opacity(0.7))
+                        Text("\(battery.percent)%")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.55))
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Battery \(battery.percent) percent\(battery.isCharging ? ", charging" : "")")
+                    .padding(.trailing, 4)
+                } else {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.4))
+                        Text("Nothing playing")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
                 }
                 Button(action: actions.ai.startVoice) {
                     Image(systemName: "mic.fill").font(.system(size: 14, weight: .semibold))
                 }
                 .buttonStyle(IslandButtonStyle(diameter: 34))
-                .padding(.leading, 10)
+                .padding(.leading, 8)
                 .help("Ask Nudge (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
                 .accessibilityLabel("Ask Nudge")
                 if actions.timerAvailable() {
@@ -581,7 +616,7 @@ private struct ExpandedIdleView: View {
                         Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
                     }
                     .buttonStyle(IslandButtonStyle(diameter: 34))
-                    .padding(.leading, 10)
+                    .padding(.leading, 6)
                     .accessibilityLabel("Start a focus timer")
                 }
             }

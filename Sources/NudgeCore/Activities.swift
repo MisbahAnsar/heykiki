@@ -43,6 +43,19 @@ public struct FocusTimerState: Equatable, Sendable {
         var s = self; s.endsAt = now.addingTimeInterval(remaining(at: now)); s.remainingWhenPaused = nil; return s
     }
 
+    /// Add time to a running or paused timer (e.g. +5 min), keeping the same kind.
+    public func extended(by seconds: TimeInterval, at now: Date = Date()) -> FocusTimerState {
+        let add = max(0, seconds)
+        var s = self
+        s.total += add
+        if let endsAt {
+            s.endsAt = endsAt.addingTimeInterval(add)
+        } else {
+            s.remainingWhenPaused = remaining(at: now) + add
+        }
+        return s
+    }
+
     public var title: String { kind == .focus ? "Focus" : "Break" }
 
     /// "24:59" (or "1:05:00").

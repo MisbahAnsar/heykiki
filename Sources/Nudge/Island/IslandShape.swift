@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The Island silhouette.
-/// - `earRadius > 0`: attached to the top edge, with small concave "ears" that blend into the
-///   display bezel/notch like the hardware cut-out, and continuous-curvature bottom corners.
+/// - `earRadius > 0`: attached to the top edge, with circular concave "ears" that blend into the
+///   display bezel/notch like the hardware cut-out, and continuous-curvature (squircle-like) bottom corners.
 /// - `earRadius == 0`: a free-floating continuous rounded rectangle / capsule.
 struct IslandShape: Shape {
     var bottomRadius: CGFloat
@@ -21,20 +21,35 @@ struct IslandShape: Shape {
         }
         let e = min(earRadius, w / 4, h / 2)
         let r = max(0, min(bottomRadius, (w - 2 * e) / 2, h - e))
-        let k: CGFloat = 0.45 // control-point factor approximating a continuous (squircle-like) corner
+        // κ for a quarter-circle cubic; slightly reduced on bottom corners for a softer squircle.
+        let kappa: CGFloat = 0.5522847498
+        let bk = kappa * 0.92
         var p = Path()
+
+        // Top-left concave ear (quarter-circle centered at the left edge, bowing along the top).
         p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + e, y: rect.minY + e), control: CGPoint(x: rect.minX + e, y: rect.minY))
+        p.addCurve(to: CGPoint(x: rect.minX + e, y: rect.minY + e),
+                   control1: CGPoint(x: rect.minX + e * kappa, y: rect.minY),
+                   control2: CGPoint(x: rect.minX + e, y: rect.minY + e * (1 - kappa)))
+
+        // Left side → bottom-left continuous corner.
         p.addLine(to: CGPoint(x: rect.minX + e, y: rect.maxY - r))
         p.addCurve(to: CGPoint(x: rect.minX + e + r, y: rect.maxY),
-                   control1: CGPoint(x: rect.minX + e, y: rect.maxY - r * k),
-                   control2: CGPoint(x: rect.minX + e + r * k, y: rect.maxY))
+                   control1: CGPoint(x: rect.minX + e, y: rect.maxY - r * (1 - bk)),
+                   control2: CGPoint(x: rect.minX + e + r * (1 - bk), y: rect.maxY))
+
+        // Bottom edge → bottom-right continuous corner.
         p.addLine(to: CGPoint(x: rect.maxX - e - r, y: rect.maxY))
         p.addCurve(to: CGPoint(x: rect.maxX - e, y: rect.maxY - r),
-                   control1: CGPoint(x: rect.maxX - e - r * k, y: rect.maxY),
-                   control2: CGPoint(x: rect.maxX - e, y: rect.maxY - r * k))
+                   control1: CGPoint(x: rect.maxX - e - r * (1 - bk), y: rect.maxY),
+                   control2: CGPoint(x: rect.maxX - e, y: rect.maxY - r * (1 - bk)))
+
+        // Right side → top-right concave ear.
         p.addLine(to: CGPoint(x: rect.maxX - e, y: rect.minY + e))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - e, y: rect.minY))
+        p.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
+                   control1: CGPoint(x: rect.maxX - e, y: rect.minY + e * (1 - kappa)),
+                   control2: CGPoint(x: rect.maxX - e * kappa, y: rect.minY))
+
         p.closeSubpath()
         return p
     }

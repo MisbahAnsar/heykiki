@@ -171,6 +171,14 @@ private struct ActivitiesTab: View {
                 Text("About 5 minutes before your next meeting, shows its title and a Join button when the event has a Google Meet, Zoom or Teams link. Calendar access is requested only when you turn this on; nothing leaves your Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Toggle("Clipboard clips", isOn: $prefs.clipboardEnabled)
+                Text("After you copy text, a link, a file or an image, a short clip notice appears in the notch. Obvious secrets (API keys, private keys) are skipped.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Bluetooth", isOn: $prefs.bluetoothEnabled)
+                Text("Live Bluetooth watching is temporarily off for stability on some Macs. Use Developer → Bluetooth Connected (or nudge://dev/bluetooth) to preview the notice UI.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onReceive(refresh) { _ in tick &+= 1 }

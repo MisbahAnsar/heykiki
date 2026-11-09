@@ -59,11 +59,11 @@ final class IslandViewModel: ObservableObject {
     }
 
     var expandAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.44, dampingFraction: 0.76, blendDuration: 0.1)
+        reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.38, dampingFraction: 0.78, blendDuration: 0.08)
     }
 
     var collapseAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.36, dampingFraction: 0.9, blendDuration: 0.1)
+        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.32, dampingFraction: 0.88, blendDuration: 0.08)
     }
 
     var subtleAnimation: Animation { .easeInOut(duration: reduceMotion ? 0.12 : 0.22) }

@@ -76,6 +76,8 @@ public struct IslandNotice: Equatable, Sendable, Identifiable {
     public var isTransient: Bool
     /// Short right-aligned text, e.g. "82%" or "in 5 min".
     public var accessory: String
+    /// Optional 0...1 bar (volume HUD, etc.).
+    public var progress: Double?
     /// File whose Finder icon replaces the symbol (downloads).
     public var iconPath: String?
     public var action: NoticeAction?
@@ -84,10 +86,36 @@ public struct IslandNotice: Equatable, Sendable, Identifiable {
 
     public init(id: String = UUID().uuidString, symbol: String, title: String, subtitle: String = "",
                 tone: Tone = .neutral, duration: TimeInterval = 3, isTransient: Bool = false, accessory: String = "",
-                iconPath: String? = nil, action: NoticeAction? = nil, buttonTitle: String? = nil) {
+                progress: Double? = nil, iconPath: String? = nil, action: NoticeAction? = nil, buttonTitle: String? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
         self.tone = tone; self.duration = duration; self.isTransient = isTransient; self.accessory = accessory
-        self.iconPath = iconPath; self.action = action; self.buttonTitle = buttonTitle
+        self.progress = progress; self.iconPath = iconPath; self.action = action; self.buttonTitle = buttonTitle
+    }
+}
+
+/// Shared formatting for system live activities (volume HUD, clipboard clips).
+public enum SystemHUD {
+    public static func volumeSymbol(level: Double, muted: Bool) -> String {
+        if muted || level <= 0.001 { return "speaker.slash.fill" }
+        switch level {
+        case ..<0.34: return "speaker.wave.1.fill"
+        case ..<0.67: return "speaker.wave.2.fill"
+        default: return "speaker.wave.3.fill"
+        }
+    }
+
+    public static func volumeTitle(level: Double, muted: Bool) -> String {
+        muted || level <= 0.001 ? "Muted" : "Volume"
+    }
+
+    /// One-line clipboard preview for the Island (never dumps secrets wholesale).
+    public static func clipPreview(_ raw: String, limit: Int = 72) -> String {
+        let collapsed = raw
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !collapsed.isEmpty else { return "" }
+        if collapsed.count <= limit { return collapsed }
+        return String(collapsed.prefix(limit - 1)) + "…"
     }
 }
 

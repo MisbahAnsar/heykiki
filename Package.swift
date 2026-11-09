@@ -27,6 +27,7 @@ let package = Package(
                 .linkedFramework("Speech"),
                 .linkedFramework("Security"),
                 .linkedFramework("ApplicationServices"),
+                .linkedFramework("CoreAudio"),
                 // Apple's on-device model (macOS 26+). Weak so Nudge still launches on macOS 14/15.
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
             ]

@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let battery = BatteryMonitor()
     private let downloads = DownloadsWatcher()
     private let calendar = CalendarWatcher()
+    private let volume = VolumeWatcher()
+    private let clipboard = ClipboardWatcher()
+    private let bluetooth = BluetoothWatcher()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -38,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         battery.onEvent = { [weak self] e in self?.activities.post(Self.batteryNotice(e)) }
         downloads.onFile = { [weak self] url in self?.activities.post(Self.downloadNotice(url)) }
         calendar.onMeeting = { [weak self] n in self?.activities.post(n) }
+        clipboard.onClip = { [weak self] n in self?.activities.post(n) }
+        bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }
 
         let model = IslandViewModel(prefs: prefs, activities: activities)
         let actions = IslandActions(
@@ -50,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startTimer: { [weak self] kind, minutes in self?.startTimer(kind, minutes: minutes) },
             toggleTimer: { [weak self] in self?.focusTimer.togglePause() },
             stopTimer: { [weak self] in self?.focusTimer.stop() },
+            extendTimer: { [weak self] minutes in self?.focusTimer.extend(minutes: Double(minutes)) },
             customMinutes: { [weak self] in self?.prefs.customTimerMinutes ?? 15 },
             ai: AIControls(
                 startVoice: { [weak self] in self?.ai.startVoice() },
@@ -157,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if prefs.batteryEnabled { battery.start() } else { battery.stop() }
         if prefs.downloadsEnabled { downloads.start() } else { downloads.stop() }
         if prefs.calendarEnabled { calendar.start() } else { calendar.stop() }
+        volume.stop()   // volume/brightness HUD intentionally not shown in the notch
+        if prefs.clipboardEnabled { clipboard.start() } else { clipboard.stop() }
+        if prefs.bluetoothEnabled { bluetooth.start() } else { bluetooth.stop() }
     }
 
     // MARK: Activities
@@ -197,6 +206,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func downloadNotice(_ url: URL) -> IslandNotice {
         IslandNotice(symbol: "arrow.down.circle.fill", title: url.lastPathComponent, subtitle: "Downloaded · click to show in Finder",
                      tone: .neutral, duration: 5, isTransient: true, iconPath: url.path, action: .revealFile(path: url.path))
+    }
+
+    static func volumeNotice(level: Double, muted: Bool) -> IslandNotice {
+        let pct = Int((level * 100).rounded())
+        return IslandNotice(id: "volume", symbol: SystemHUD.volumeSymbol(level: level, muted: muted),
+                            title: SystemHUD.volumeTitle(level: level, muted: muted),
+                            tone: .neutral, duration: 1.6, isTransient: true,
+                            accessory: muted ? "Mute" : "\(pct)%", progress: muted ? 0 : level)
     }
 
     private func performNoticeAction(_ n: IslandNotice) {
@@ -244,6 +261,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activities.post(CalendarWatcher.notice(title: "Design sync (sample)", start: start,
                                                    time: start.formatted(date: .omitted, time: .shortened),
                                                    link: URL(string: "https://meet.google.com/abc-defg-hij")))
+        case "volume":
+            let pct = arg.flatMap(Double.init).map { min(100, max(0, $0)) } ?? 62
+            activities.post(Self.volumeNotice(level: pct / 100, muted: arg == "mute"))
+        case "clipboard":
+            activities.post(IslandNotice(id: "clipboard", symbol: "doc.on.clipboard.fill",
+                                         title: SystemHUD.clipPreview("Ship the notch polish tonight"),
+                                         subtitle: "Copied", tone: .neutral, duration: 3.2, isTransient: true))
+        case "bluetooth":
+            let disconnect = arg == "off"
+            activities.post(IslandNotice(id: "bluetooth",
+                                         symbol: disconnect ? "antenna.radiowaves.left.and.right.slash" : "headphones",
+                                         title: disconnect ? "AirPods disconnected" : "AirPods connected",
+                                         tone: disconnect ? .neutral : .positive, duration: 3.5, isTransient: true))
         default: break
         }
     }
@@ -421,7 +451,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             case "state": writeDebugState()
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
-            case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar":
+            case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",
+                 "volume", "clipboard", "bluetooth":
                 devTrigger(parts[0], parts.dropFirst().first)
             default: break
             }

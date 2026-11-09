@@ -19,6 +19,13 @@ final class FocusTimerController: ObservableObject {
     func resume() { guard let s = state, !s.isRunning else { return }; state = s.resumed(); scheduleEnd() }
     func togglePause() { if state?.isRunning == true { pause() } else { resume() } }
 
+    /// Add minutes to the active timer (running or paused).
+    func extend(minutes: Double) {
+        guard let s = state else { return }
+        state = s.extended(by: minutes * 60)
+        if state?.isRunning == true { scheduleEnd() }
+    }
+
     func stop() {
         endTimer?.invalidate(); endTimer = nil
         state = nil

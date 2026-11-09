@@ -16,12 +16,44 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.prefs = prefs
         super.init()
         if let b = item.button {
-            b.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Nudge")
-            b.image?.isTemplate = true
+            b.image = Self.menuBarImage()
+            b.imagePosition = .imageOnly
+            b.imageScaling = .scaleProportionallyDown
+            b.toolTip = "Heykiki"
         }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
+    }
+
+    /// Ghost-blob mascot as an 18×18pt template (with @2x/@3x reps). Falls back to SF Symbol.
+    private static func menuBarImage() -> NSImage {
+        let points = NSSize(width: 18, height: 18)
+        let image = NSImage(size: points)
+        image.isTemplate = true
+        var added = false
+        if let base = Bundle.main.resourceURL {
+            let files: [(file: String, scale: CGFloat)] = [
+                ("MenuBarIcon.png", 1),
+                ("MenuBarIcon@2x.png", 2),
+                ("MenuBarIcon@3x.png", 3),
+            ]
+            for f in files {
+                let url = base.appendingPathComponent(f.file)
+                guard let data = try? Data(contentsOf: url),
+                      let rep = NSBitmapImageRep(data: data) else { continue }
+                // Point size = pixels / scale so Retina picks the right bitmap.
+                rep.size = NSSize(width: CGFloat(rep.pixelsWide) / f.scale,
+                                  height: CGFloat(rep.pixelsHigh) / f.scale)
+                image.addRepresentation(rep)
+                added = true
+            }
+        }
+        if added { return image }
+        let fallback = NSImage(systemSymbolName: "face.dashed", accessibilityDescription: "Heykiki")
+        fallback?.isTemplate = true
+        fallback?.size = points
+        return fallback ?? image
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -81,6 +113,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             sub.addItem(make("Battery: Low", #selector(devLow)))
             sub.addItem(make("Download Finished", #selector(devDownload)))
             sub.addItem(make("Upcoming Meeting", #selector(devCalendar)))
+            sub.addItem(make("Clipboard Clip", #selector(devClipboard)))
+            sub.addItem(make("Bluetooth Connected", #selector(devBluetooth)))
             for stage in ["listening", "transcribing", "thinking", "planning", "running", "approval", "completed", "error", "background"] {
                 let i = make("AI Preview: \(stage)", #selector(aiPreview(_:)))
                 i.representedObject = stage
@@ -122,6 +156,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func devLow() { app.devTrigger("battery", "low") }
     @objc private func devDownload() { app.devTrigger("download") }
     @objc private func devCalendar() { app.devTrigger("calendar") }
+    @objc private func devClipboard() { app.devTrigger("clipboard") }
+    @objc private func devBluetooth() { app.devTrigger("bluetooth") }
     @objc private func askVoice() { app.ai.toggleVoice() }
     @objc private func askType() { app.ai.startTyping() }
     @objc private func aiPreview(_ sender: NSMenuItem) {
