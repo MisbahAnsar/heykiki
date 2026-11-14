@@ -1,0 +1,139 @@
+import AppKit
+import AVFoundation
+import Speech
+import EventKit
+import Carbon
+import ApplicationServices
+import Combine
+import NudgeCore
+
+/// Live status + "Grant" for every permission HeyKiki uses. Reads never prompt; only `grant` does.
+/// Polls (cheaply, off the main thread for Apple Events) only while a coach screen is visible.
+@MainActor
+final class PermissionCenter: ObservableObject {
+    @Published private(set) var states: [PermissionKind: PermissionState] = [:]
+    /// Called after each refresh so watchers (Bluetooth, Calendar) can pick up a new answer.
+    var onRefresh: (() -> Void)?
+    private var timer: Timer?
+    private var automationInFlight = false
+
+    static let spotifyID = "com.spotify.client"
+    static let braveID = "com.brave.Browser"
+
+    func startPolling() {
+        refresh()
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+        t.tolerance = 0.5
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func stopPolling() { timer?.invalidate(); timer = nil }
+
+    func refresh() {
+        var s = states
+        s[.accessibility] = AXIsProcessTrusted() ? .granted : .notDetermined
+        s[.microphone] = Self.map(AVCaptureDevice.authorizationStatus(for: .audio))
+        s[.speech] = Self.map(SFSpeechRecognizer.authorizationStatus())
+        s[.calendar] = Self.map(EKEventStore.authorizationStatus(for: .event))
+        s[.bluetooth] = BluetoothWatcher.authorization
+        if s != states { states = s }
+        refreshAutomation()
+        onRefresh?()
+    }
+
+    private func refreshAutomation() {
+        guard !automationInFlight else { return }
+        automationInFlight = true
+        let targets: [(PermissionKind, String)] = [(.automationSpotify, Self.spotifyID), (.automationBrave, Self.braveID)]
+        let installed = targets.map { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.1) != nil }
+        let running = targets.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0.1).isEmpty }
+        DispatchQueue.global(qos: .utility).async {
+            var out: [PermissionKind: PermissionState] = [:]
+            for (i, t) in targets.enumerated() {
+                if !installed[i] { out[t.0] = .unavailable; continue }
+                if !running[i] {
+                    // macOS can only answer for a running app; keep a previous "Allowed" if we saw one.
+                    out[t.0] = .needsAppRunning
+                    continue
+                }
+                out[t.0] = AutomationStatus.state(osStatus: Self.determineAutomation(bundleID: t.1, ask: false))
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.automationInFlight = false
+                    var s = self.states
+                    for (k, v) in out {
+                        if v == .needsAppRunning, s[k] == .granted { continue }
+                        s[k] = v
+                    }
+                    if s != self.states { self.states = s }
+                }
+            }
+        }
+    }
+
+    nonisolated static func determineAutomation(bundleID: String, ask: Bool) -> Int32 {
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+        guard let desc = target.aeDesc else { return -1 }
+        return Int32(AEDeterminePermissionToAutomateTarget(desc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask))
+    }
+
+    /// The row's button: shows the system prompt when macOS can still ask, otherwise opens the right Settings pane.
+    func grant(_ kind: PermissionKind) {
+        let state = states[kind] ?? .notDetermined
+        if state.action == .openSettings { NSWorkspace.shared.open(kind.settingsURL); return }
+        switch kind {
+        case .automationSpotify, .automationBrave:
+            let id = kind == .automationSpotify ? Self.spotifyID : Self.braveID
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = Self.determineAutomation(bundleID: id, ask: true)   // shows "HeyKiki wants to control …"
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            }
+        case .accessibility:
+            ContextReader.promptForAccessibility()
+            // The prompt only offers "Open System Settings"; take the user straight there too.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSWorkspace.shared.open(kind.settingsURL) }
+        case .microphone:
+            AVCaptureDevice.requestAccess(for: .audio) { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            }
+        case .speech:
+            SFSpeechRecognizer.requestAuthorization { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            }
+        case .calendar:
+            EKEventStore().requestFullAccessToEvents { _, _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            }
+        case .bluetooth:
+            BluetoothWatcher.requestPermission()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private static func map(_ s: AVAuthorizationStatus) -> PermissionState {
+        switch s {
+        case .authorized: return .granted
+        case .notDetermined: return .notDetermined
+        default: return .denied
+        }
+    }
+
+    private static func map(_ s: SFSpeechRecognizerAuthorizationStatus) -> PermissionState {
+        switch s {
+        case .authorized: return .granted
+        case .notDetermined: return .notDetermined
+        default: return .denied
+        }
+    }
+
+    private static func map(_ s: EKAuthorizationStatus) -> PermissionState {
+        switch s {
+        case .fullAccess: return .granted
+        case .notDetermined: return .notDetermined
+        default: return .denied
+        }
+    }
+}

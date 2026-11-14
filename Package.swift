@@ -28,6 +28,10 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("CoreAudio"),
+                // Activities: calendar, Bluetooth connect/disconnect (permission-gated, see BluetoothWatcher).
+                .linkedFramework("EventKit"),
+                .linkedFramework("IOBluetooth"),
+                .linkedFramework("CoreBluetooth"),
                 // Apple's on-device model (macOS 26+). Weak so Nudge still launches on macOS 14/15.
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
             ]

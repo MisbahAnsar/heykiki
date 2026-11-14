@@ -4,6 +4,7 @@ import ApplicationServices
 import SwiftUI
 import Combine
 import ServiceManagement
+import EventKit
 import NudgeCore
 
 @MainActor
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let volume = VolumeWatcher()
     private let clipboard = ClipboardWatcher()
     private let bluetooth = BluetoothWatcher()
+    private var onboarding: OnboardingWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -43,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.onMeeting = { [weak self] n in self?.activities.post(n) }
         clipboard.onClip = { [weak self] n in self?.activities.post(n) }
         bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }
+        volume.onChange = { [weak self] level, muted in self?.volumeChanged(level: level, muted: muted) }
+        onboarding = OnboardingWindowController(prefs: prefs)
+        onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
 
         let model = IslandViewModel(prefs: prefs, activities: activities)
         let actions = IslandActions(
@@ -110,6 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.applyVoiceShortcut() } }.store(in: &cancellables)
 
         if CommandLine.arguments.contains("--preview") && prefs.developerMode { setMockMedia(true) }
+        // First launch: a short welcome tour (also reachable from the menu bar and Settings).
+        if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion,
+                                     developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.openOnboarding() }
+        }
         Log.app.info("Nudge started (developer mode: \(self.prefs.developerMode))")
     }
 
@@ -163,10 +173,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if prefs.batteryEnabled { battery.start() } else { battery.stop() }
         if prefs.downloadsEnabled { downloads.start() } else { downloads.stop() }
         if prefs.calendarEnabled { calendar.start() } else { calendar.stop() }
-        volume.stop()   // volume/brightness HUD intentionally not shown in the notch
+        // Volume HUD: opt-in. CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
+        if prefs.volumeHUDEnabled { volume.start() } else { volume.stop() }
         if prefs.clipboardEnabled { clipboard.start() } else { clipboard.stop() }
-        if prefs.bluetoothEnabled { bluetooth.start() } else { bluetooth.stop() }
+        if prefs.bluetoothEnabled { bluetooth.start(); bluetooth.recheck() } else { bluetooth.stop() }
     }
+
+    private func volumeChanged(level: Double, muted: Bool) {
+        guard VolumeHUDPolicy.shouldShow(enabled: prefs.volumeHUDEnabled,
+                                         islandExpanded: island.model.presentation == .expanded,
+                                         aiActive: ai.isActive) else { return }
+        activities.post(Self.volumeNotice(level: level, muted: muted))
+    }
+
+    /// After the user answers a permission prompt (e.g. in the welcome tour), start what was waiting on it.
+    private func recheckPermissionGatedActivities() {
+        if prefs.bluetoothEnabled { bluetooth.recheck() }
+        if prefs.calendarEnabled, CalendarWatcher.status == .denied || CalendarWatcher.status == .waiting,
+           EKEventStore.authorizationStatus(for: .event) == .fullAccess {
+            calendar.stop(); calendar.start()
+        }
+    }
+
+    func openOnboarding(page: OnboardingView.Page = .welcome) { onboarding.show(page: page) }
 
     // MARK: Activities
 
@@ -271,8 +300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "bluetooth":
             let disconnect = arg == "off"
             activities.post(IslandNotice(id: "bluetooth",
-                                         symbol: disconnect ? "antenna.radiowaves.left.and.right.slash" : "headphones",
-                                         title: disconnect ? "AirPods disconnected" : "AirPods connected",
+                                         symbol: BluetoothLogic.symbol(name: "AirPods Pro", major: BluetoothLogic.majorAudio, minor: 0x06),
+                                         title: BluetoothLogic.title(name: "AirPods Pro", connected: !disconnect),
                                          tone: disconnect ? .neutral : .positive, duration: 3.5, isTransient: true))
         default: break
         }
@@ -304,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs)
+            let view = PreferencesView(prefs: prefs, showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
             w.title = "Nudge Settings"
             w.styleMask = [.titled, .closable, .miniaturizable]
@@ -330,7 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "accessibilityTrustedNow": AXIsProcessTrusted(), "islandStickySpace": island?.isPinnedInOwnSpace ?? false, "islandFrame": island.map { NSStringFromRect($0.panelFrame) } ?? "", "spotifyWebControlPath": SpotifyWebSource.lastControlPath.rawValue, "spotifyWebControlHint": SpotifyWebSource.controlHint ?? "", "artworkLookupEnabled": prefs.artworkLookup, "artworkLookupLast": ArtworkLookup.shared.lastStatus,
             "timer": focusTimer.state.map { ["kind": $0.kind.rawValue, "remaining": $0.remaining(), "running": $0.isRunning] as [String: Any] } ?? NSNull(),
             "battery": BatteryMonitor.read().map { ["percent": $0.percent, "onAC": $0.onAC, "charging": $0.isCharging] as [String: Any] } ?? NSNull(),
-            "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)",
+            "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)", "bluetooth": "\(BluetoothWatcher.status)",
+            "volumeHUD": prefs.volumeHUDEnabled, "onboardingVersion": prefs.onboardingCompletedVersion, "onboardingVisible": onboarding.isVisible,
+            "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
             "ai": aiDebug(),
@@ -434,7 +465,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "toggle": toggleIsland()
         case "expand": island.model.expand(pinned: true, wantsKeyFocus: false)
         case "collapse": island.model.collapse()
-        case "preferences", "settings": openPreferences()
+        case "preferences", "settings":
+            if let t = parts.first.flatMap(SettingsRouter.Tab.init(rawValue:)) { SettingsRouter.shared.tab = t }
+            SettingsRouter.shared.scrollTarget = parts.dropFirst().first
+            openPreferences()
+        case "welcome", "onboarding": openOnboarding()
         case "control": if let c = parts.first.flatMap(MediaCommand.init(urlName:)) { media.perform(c) }
         case "dev":
             guard prefs.developerMode else { return }
@@ -450,6 +485,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     (media.source(named: "Spotify Web") as? SpotifyWebSource)?.devInject(title: t, artist: a)
                 }
             case "state": writeDebugState()
+            case "onboarding":
+                let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
+                if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
             case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",
                  "volume", "clipboard", "bluetooth":

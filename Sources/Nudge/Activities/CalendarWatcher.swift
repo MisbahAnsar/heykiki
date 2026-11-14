@@ -85,8 +85,11 @@ final class CalendarWatcher {
     }
 
     static func notice(title: String, start: Date, time: String, link: URL?) -> IslandNotice {
-        IslandNotice(symbol: "calendar", title: title, subtitle: "\(MeetingLinks.timeUntil(start)) · \(time)",
-                     tone: .neutral, duration: 10, isTransient: true,
-                     action: link.map { .openURL($0) }, buttonTitle: link == nil ? nil : "Join")
+        let service = MeetingLinks.service(for: link)
+        let subtitle = service.map { "\($0) · \(time)" } ?? "Starts at \(time)"
+        return IslandNotice(id: "calendar.\(Int(start.timeIntervalSince1970))", symbol: service == nil ? "calendar" : "video.fill", title: title, subtitle: subtitle,
+                            tone: .neutral, duration: 12, isTransient: true,
+                            action: link.map { .openURL($0) }, buttonTitle: link == nil ? nil : "Join",
+                            countdownTo: start)
     }
 }

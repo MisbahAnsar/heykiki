@@ -158,3 +158,30 @@ public enum MeetingLinks {
         return m <= 0 ? "now" : "in \(m) min"
     }
 }
+
+// MARK: - Calendar formatting (countdown + service)
+
+public extension MeetingLinks {
+    /// "Meet", "Zoom", "Teams" for a recognised meeting link.
+    static func service(for url: URL?) -> String? {
+        guard let host = url?.host?.lowercased() else { return nil }
+        if host == "meet.google.com" { return "Meet" }
+        if host.hasSuffix("zoom.us") { return "Zoom" }
+        if host.hasPrefix("teams.") { return "Teams" }
+        return nil
+    }
+
+    /// Live countdown text for the notice accessory: "4:32", "12 min", "now", or "started 2 min ago".
+    static func countdown(to start: Date, now: Date = Date()) -> String {
+        let s = start.timeIntervalSince(now)
+        if s <= 0 {
+            let ago = Int((-s / 60).rounded(.down))
+            return ago < 1 ? "now" : "\(ago) min ago"
+        }
+        if s < 10 * 60 {
+            let secs = Int(s.rounded(.up))
+            return String(format: "%d:%02d", secs / 60, secs % 60)
+        }
+        return "\(Int((s / 60).rounded())) min"
+    }
+}

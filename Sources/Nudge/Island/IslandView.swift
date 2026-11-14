@@ -302,7 +302,16 @@ private struct NoticeView: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 4)
-                if !notice.accessory.isEmpty {
+                if let start = notice.countdownTo {
+                    // Live countdown (meetings). Ticks once a second only while this notice is on screen.
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(MeetingLinks.countdown(to: start, now: ctx.date))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(start.timeIntervalSince(ctx.date) <= 60 ? Color.orange : Color.white.opacity(0.85))
+                            .contentTransition(.numericText(countsDown: true))
+                    }
+                    .fixedSize()
+                } else if !notice.accessory.isEmpty {
                     Text(notice.accessory)
                         .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(tint == .white ? Color.white.opacity(0.85) : tint)

@@ -83,13 +83,17 @@ public struct IslandNotice: Equatable, Sendable, Identifiable {
     public var action: NoticeAction?
     /// When set, a button with this title performs `action`; otherwise tapping the notice does.
     public var buttonTitle: String?
+    /// When set, the accessory shows a live countdown to this date (meetings) instead of `accessory`.
+    public var countdownTo: Date?
 
     public init(id: String = UUID().uuidString, symbol: String, title: String, subtitle: String = "",
                 tone: Tone = .neutral, duration: TimeInterval = 3, isTransient: Bool = false, accessory: String = "",
-                progress: Double? = nil, iconPath: String? = nil, action: NoticeAction? = nil, buttonTitle: String? = nil) {
+                progress: Double? = nil, iconPath: String? = nil, action: NoticeAction? = nil, buttonTitle: String? = nil,
+                countdownTo: Date? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
         self.tone = tone; self.duration = duration; self.isTransient = isTransient; self.accessory = accessory
         self.progress = progress; self.iconPath = iconPath; self.action = action; self.buttonTitle = buttonTitle
+        self.countdownTo = countdownTo
     }
 }
 

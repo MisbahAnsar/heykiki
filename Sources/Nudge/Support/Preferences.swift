@@ -52,6 +52,11 @@ final class NudgePreferences: ObservableObject {
     @Published var clipboardEnabled: Bool { didSet { defaults.set(clipboardEnabled, forKey: Keys.clipboard) } }
     /// Bluetooth connect / disconnect live activity.
     @Published var bluetoothEnabled: Bool { didSet { defaults.set(bluetoothEnabled, forKey: Keys.bluetooth) } }
+    /// Highest welcome-tour revision the user has finished or closed (0 = never seen).
+    var onboardingCompletedVersion: Int {
+        get { defaults.integer(forKey: Keys.onboardingVersion) }
+        set { defaults.set(newValue, forKey: Keys.onboardingVersion) }
+    }
     // Nudge Actions (AI). On-device by default; the remote provider is off until the user enables it.
     @Published var aiProvider: ProviderKind { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
     @Published var aiRemoteEnabled: Bool { didSet { defaults.set(aiRemoteEnabled, forKey: Keys.aiRemoteEnabled) } }
@@ -78,7 +83,7 @@ final class NudgePreferences: ObservableObject {
         static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
         static let battery = "ActivityBattery", downloads = "ActivityDownloads", calendar = "ActivityCalendar"
         static let volumeHUD = "ActivityVolumeHUD", clipboard = "ActivityClipboard", bluetooth = "ActivityBluetooth"
-        static let developerMode = "NudgeDeveloperMode"
+        static let developerMode = "NudgeDeveloperMode", onboardingVersion = "OnboardingCompletedVersion"
         static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
         static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut", aiLastProject = "AILastProject"
     }

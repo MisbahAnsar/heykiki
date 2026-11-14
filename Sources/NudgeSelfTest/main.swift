@@ -318,5 +318,57 @@ do {
     check(AM.largest([("s", "64x64"), ("l", "640x640"), ("m", "300x300")]) == "l", "art: largest media-session artwork")
 }
 
+
+// Step 1: onboarding, permissions, Bluetooth, clipboard policy, volume HUD, calendar countdown
+do {
+    check(OnboardingPlan.shouldShow(completedVersion: 0) && !OnboardingPlan.shouldShow(completedVersion: OnboardingPlan.version), "onboarding: first launch only")
+    check(!OnboardingPlan.shouldShow(completedVersion: 0, developerSkip: true), "onboarding: developer skip")
+    let all = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: true, bluetooth: true))
+    check(all == PermissionKind.allCases, "onboarding: everything on lists every permission in order")
+    let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false))
+    check(minimal.isEmpty, "onboarding: nothing chosen, nothing asked")
+    let noBrave = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: false, bluetooth: false,
+                                                                     voice: false, spotifyInstalled: false, braveInstalled: false))
+    check(noBrave == [.accessibility], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
+    check(!OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: false, calendar: false, bluetooth: false)).contains(.calendar), "onboarding: calendar only when chosen")
+    check(OnboardingPlan.requiredGranted([.calendar: .granted, .microphone: .notDetermined], for: [.calendar, .microphone]), "onboarding: optional perms don't block")
+    check(!OnboardingPlan.requiredGranted([.calendar: .denied], for: [.calendar]), "onboarding: denied required perm blocks")
+    check(AutomationStatus.state(osStatus: 0) == .granted && AutomationStatus.state(osStatus: -1743) == .denied
+          && AutomationStatus.state(osStatus: -1744) == .notDetermined && AutomationStatus.state(osStatus: -600) == .needsAppRunning, "permissions: Apple Events codes")
+    check(PermissionState.notDetermined.action == .prompt && PermissionState.denied.action == .openSettings
+          && PermissionState.granted.action == .none && PermissionState.needsAppRunning.action == .openSettings, "permissions: button actions")
+    check(PermissionKind.allCases.allSatisfy { $0.settingsURL.scheme == "x-apple.systempreferences" && !$0.reason.isEmpty }, "permissions: settings panes + reasons")
+    check(PermissionKind.calendar.settingsURL.absoluteString.hasSuffix("Privacy_Calendars"), "permissions: calendar pane")
+
+    check(BluetoothLogic.symbol(name: "Misbah's AirPods Pro", major: BluetoothLogic.majorAudio, minor: 6) == "airpodspro", "bt: airpods pro symbol")
+    check(BluetoothLogic.symbol(name: "WH-1000XM5", major: BluetoothLogic.majorAudio, minor: 6) == "headphones", "bt: headphones by class")
+    check(BluetoothLogic.symbol(name: "JBL Flip", major: BluetoothLogic.majorAudio, minor: 0x05) == "hifispeaker", "bt: speaker by class")
+    check(BluetoothLogic.symbol(name: "MX Keys", major: BluetoothLogic.majorPeripheral, minor: 0x10) == "keyboard", "bt: keyboard by class")
+    check(BluetoothLogic.symbol(name: "MX Master", major: BluetoothLogic.majorPeripheral, minor: 0x20) == "computermouse", "bt: mouse by class")
+    check(BluetoothLogic.title(name: "AirPods", connected: true) == "AirPods connected" && BluetoothLogic.title(name: " ", connected: false) == "Bluetooth device disconnected", "bt: titles")
+
+    check(ClipboardPolicy.shouldSkip(types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"]), "clip: skips concealed (password managers)")
+    check(!ClipboardPolicy.shouldSkip(types: ["public.utf8-plain-text"]), "clip: normal text allowed")
+    check(ClipboardPolicy.looksSecret("sk-proj-abcDEF1234567890") && ClipboardPolicy.looksSecret("ghp_16C7e42F292c6912E7710c838347Ae178B4a"), "clip: api key prefixes")
+    check(ClipboardPolicy.looksSecret("-----BEGIN OPENSSH PRIVATE KEY-----\nabc"), "clip: private key")
+    check(ClipboardPolicy.looksSecret("Zx9Qm2LpT7vR4kW8nB3cJ6hY1sD5fG0aE"), "clip: long random token")
+    check(!ClipboardPolicy.looksSecret("Ship the notch polish tonight") && !ClipboardPolicy.looksSecret("https://github.com/misbah/nudge-mac/pull/12"), "clip: normal text and URLs not secret")
+    check(!ClipboardPolicy.looksSecret("sk-ip the intro please"), "clip: prefix in a sentence isn't a key")
+    check(!ClipboardPolicy.looksSecret("SupercalifragilisticexpialidociousWord"), "clip: long word without digits isn't a token")
+
+    check(VolumeHUDPolicy.shouldShow(enabled: true, islandExpanded: false, aiActive: false), "volume: shows when on")
+    check(!VolumeHUDPolicy.shouldShow(enabled: false, islandExpanded: false, aiActive: false), "volume: off by default pref")
+    check(!VolumeHUDPolicy.shouldShow(enabled: true, islandExpanded: true, aiActive: false) && !VolumeHUDPolicy.shouldShow(enabled: true, islandExpanded: false, aiActive: true), "volume: never interrupts")
+
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    check(MeetingLinks.countdown(to: now.addingTimeInterval(272), now: now) == "4:32", "calendar: mm:ss countdown")
+    check(MeetingLinks.countdown(to: now.addingTimeInterval(25 * 60), now: now) == "25 min", "calendar: minutes when far")
+    check(MeetingLinks.countdown(to: now.addingTimeInterval(-10), now: now) == "now" && MeetingLinks.countdown(to: now.addingTimeInterval(-150), now: now) == "2 min ago", "calendar: started")
+    check(MeetingLinks.service(for: URL(string: "https://meet.google.com/abc")) == "Meet" && MeetingLinks.service(for: URL(string: "https://us02web.zoom.us/j/1")) == "Zoom"
+          && MeetingLinks.service(for: URL(string: "https://teams.microsoft.com/l/meetup-join/x")) == "Teams" && MeetingLinks.service(for: nil) == nil, "calendar: service names")
+    let cn = IslandNotice(symbol: "calendar", title: "Sync", countdownTo: now)
+    check(cn.countdownTo == now && IslandNotice(symbol: "x", title: "y").countdownTo == nil, "notice: countdown field defaults nil")
+}
+
 print("NudgeSelfTest: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

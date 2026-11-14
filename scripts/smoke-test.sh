@@ -31,6 +31,12 @@ shot 10-assistant-later 3.0
 sleep 4
 open "nudge://dev/notice"; shot 11-notice 0.8
 sleep 4
+open "nudge://dev/volume/62"; shot 11b-volume-hud 0.5
+sleep 2.2
+open "nudge://dev/calendar"; shot 11c-calendar-countdown 1.2
+sleep 12
+open "nudge://dev/bluetooth"; shot 11d-bluetooth 0.8
+sleep 4
 open "nudge://dev/mock-media/off"; sleep 1
 open "nudge://expand"; shot 12-expanded-idle 1.0
 screencapture -x "$OUT/13-fullscreen-expanded.png"; echo "captured 13-fullscreen-expanded"

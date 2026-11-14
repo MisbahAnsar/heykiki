@@ -4,21 +4,34 @@ import NudgeCore
 
 struct PreferencesView: View {
     @ObservedObject var prefs: NudgePreferences
+    var showTour: () -> Void = {}
+    @ObservedObject var router: SettingsRouter = .shared
 
     var body: some View {
-        TabView {
-            GeneralTab(prefs: prefs).tabItem { Label("General", systemImage: "capsule") }
-            MediaTab(prefs: prefs).tabItem { Label("Media", systemImage: "music.note") }
-            ActivitiesTab(prefs: prefs).tabItem { Label("Activities", systemImage: "square.stack.3d.up") }
-            AssistantTab(prefs: prefs).tabItem { Label("Assistant", systemImage: "sparkles") }
+        TabView(selection: $router.tab) {
+            GeneralTab(prefs: prefs, showTour: showTour).tabItem { Label("General", systemImage: "capsule") }.tag(SettingsRouter.Tab.general)
+            MediaTab(prefs: prefs).tabItem { Label("Media", systemImage: "music.note") }.tag(SettingsRouter.Tab.media)
+            ActivitiesTab(prefs: prefs).tabItem { Label("Activities", systemImage: "square.stack.3d.up") }.tag(SettingsRouter.Tab.activities)
+            AssistantTab(prefs: prefs).tabItem { Label("Assistant", systemImage: "sparkles") }.tag(SettingsRouter.Tab.assistant)
         }
         .padding(20)
         .frame(width: 540, height: 460)
     }
 }
 
+/// Which Settings tab is showing (lets nudge://settings/<tab> open a specific tab).
+@MainActor
+final class SettingsRouter: ObservableObject {
+    enum Tab: String { case general, media, activities, assistant }
+    static let shared = SettingsRouter()
+    @Published var tab: Tab = .general
+    /// Section id to scroll to when a tab opens (e.g. "volume", "bluetooth").
+    @Published var scrollTarget: String?
+}
+
 private struct GeneralTab: View {
     @ObservedObject var prefs: NudgePreferences
+    var showTour: () -> Void = {}
     @LocalState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @LocalState private var loginError: String? = nil
 
@@ -51,6 +64,9 @@ private struct GeneralTab: View {
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
             Text("Toggle the Island anywhere with ⌃⌥N. When open: Space play/pause, ← → skip, Esc close.")
                 .font(.caption).foregroundStyle(.secondary)
+            LabeledContent("Welcome tour") {
+                Button("Show welcome tour & permissions…", action: showTour)
+            }
         }
         .formStyle(.grouped)
     }
@@ -143,7 +159,10 @@ private struct ActivitiesTab: View {
     let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
     @LocalState private var tick = 0
 
+    @ObservedObject var router: SettingsRouter = .shared
+
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
                 Toggle("Focus timer", isOn: $prefs.focusTimerEnabled)
@@ -175,14 +194,33 @@ private struct ActivitiesTab: View {
                 Toggle("Clipboard clips", isOn: $prefs.clipboardEnabled)
                 Text("After you copy text, a link, a file or an image, a short clip notice appears in the notch. Obvious secrets (API keys, private keys) are skipped.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Volume", isOn: $prefs.volumeHUDEnabled).id("volume")
+                Text("Shows the volume level and mute in the notch when it changes (not while the Island is open). macOS still shows its own volume indicator too; this one just keeps it where you're already looking.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
                 Toggle("Bluetooth", isOn: $prefs.bluetoothEnabled)
-                Text("Live Bluetooth watching is temporarily off for stability on some Macs. Use Developer → Bluetooth Connected (or nudge://dev/bluetooth) to preview the notice UI.")
+                LabeledContent("Status") { Text(bluetoothStatus).foregroundStyle(.secondary) }.id("bluetooth")
+                Text("A short notice when AirPods, a keyboard, a mouse or another Bluetooth device connects or disconnects. macOS asks for Bluetooth access the first time you turn this on.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .onAppear { scroll(proxy) }
+        .onChange(of: router.scrollTarget) { _, _ in scroll(proxy) }
+        }
         .onReceive(refresh) { _ in tick &+= 1 }
         .background(Text(verbatim: "\(tick)").hidden())
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let id = router.scrollTarget else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation { proxy.scrollTo(id, anchor: .center) }
+            router.scrollTarget = nil
+        }
     }
 
     private var batteryStatus: String {
@@ -195,6 +233,16 @@ private struct ActivitiesTab: View {
         case .off: return prefs.downloadsEnabled ? "Starting…" : "Off"
         case .watching: return "Watching ~/Downloads"
         case .denied(let why): return "No access — \(why)"
+        }
+    }
+
+    private var bluetoothStatus: String {
+        switch BluetoothWatcher.status {
+        case .off: return "Off"
+        case .needsPermission: return "Waiting for permission…"
+        case .denied: return "No access — allow in System Settings › Privacy & Security › Bluetooth"
+        case .watching: return "On"
+        case .unavailable: return "Not available on this Mac"
         }
     }
 

@@ -14,6 +14,8 @@ cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/Nudge"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Menu bar mascot (headphones blob) — template PNGs for light/dark menu bar.
 cp Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png Resources/MenuBarIcon@3x.png "$APP/Contents/Resources/" 2>/dev/null || true
+# Large ghost artwork for the welcome tour.
+cp Resources/MenuBarIcon-master.png "$APP/Contents/Resources/KikiGhost.png" 2>/dev/null || true
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || echo "warning: icon generation skipped"
 fi

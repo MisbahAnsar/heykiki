@@ -100,6 +100,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(ask)
         menu.addItem(make("Type to Nudge…", #selector(askType)))
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(make("Welcome Tour…", #selector(openTour)))
         if prefs.developerMode {
             menu.addItem(.separator())
             let dev = NSMenuItem(title: "Developer", action: nil, keyEquivalent: "")
@@ -115,6 +116,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             sub.addItem(make("Upcoming Meeting", #selector(devCalendar)))
             sub.addItem(make("Clipboard Clip", #selector(devClipboard)))
             sub.addItem(make("Bluetooth Connected", #selector(devBluetooth)))
+            sub.addItem(make("Volume HUD", #selector(devVolume)))
             for stage in ["listening", "transcribing", "thinking", "planning", "running", "approval", "completed", "error", "background"] {
                 let i = make("AI Preview: \(stage)", #selector(aiPreview(_:)))
                 i.representedObject = stage
@@ -139,6 +141,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func previous() { app.perform(.previous) }
     @objc private func toggleIsland() { app.toggleIsland() }
     @objc private func openSettings() { app.openPreferences() }
+    @objc private func openTour() { app.openOnboarding() }
     @objc private func toggleMock() { app.setMockMedia(!app.isMockMediaOn) }
     @objc private func assistantDemo() { app.runAssistantDemo() }
     @objc private func notice() { app.showDemoNotice() }
@@ -158,6 +161,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func devCalendar() { app.devTrigger("calendar") }
     @objc private func devClipboard() { app.devTrigger("clipboard") }
     @objc private func devBluetooth() { app.devTrigger("bluetooth") }
+    @objc private func devVolume() { app.devTrigger("volume") }
     @objc private func askVoice() { app.ai.toggleVoice() }
     @objc private func askType() { app.ai.startTyping() }
     @objc private func aiPreview(_ sender: NSMenuItem) {
