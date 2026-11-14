@@ -6,7 +6,17 @@ import NudgeCore
 /// Every toggle is bound straight to the real preferences, so choices apply immediately.
 /// Nothing is ever requested automatically: each permission waits for the user's "Allow" tap.
 struct OnboardingView: View {
-    enum Page: Int, CaseIterable { case welcome, activities, permissions, done }
+    enum Page: Int, CaseIterable {
+        case welcome, activities, permissions, done
+        var label: String {
+            switch self {
+            case .welcome: return "Welcome"
+            case .activities: return "Activities"
+            case .permissions: return "Permissions"
+            case .done: return "Done"
+            }
+        }
+    }
 
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
@@ -17,7 +27,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            KikiSkyBackground(haze: page == .welcome || page == .done ? 0 : 0.06)
+            Kiki.canvas
             VStack(spacing: 0) {
                 ZStack {
                     switch page {
@@ -28,9 +38,9 @@ struct OnboardingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 40)
-                .padding(.top, 40)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 44)
+                .padding(.top, 44)
+                .padding(.bottom, 16)
                 footer
             }
         }
@@ -48,31 +58,36 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
-        HStack {
-            if page != .welcome && page != .done {
-                Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
-            } else {
-                Color.clear.frame(width: 80, height: 1)
-            }
-            Spacer()
-            HStack(spacing: 7) {
-                ForEach(Page.allCases, id: \.self) { p in
-                    Capsule().fill(p == page ? Kiki.ink : Kiki.ink.opacity(0.18))
-                        .frame(width: p == page ? 22 : 7, height: 7)
+        ZStack {
+            HStack {
+                if page != .welcome && page != .done {
+                    Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
                 }
+                Spacer()
+                Button(primaryTitle) { page == .done ? finish() : go(1) }
+                    .buttonStyle(KikiPrimaryButton())
+                    .keyboardShortcut(.defaultAction)
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: page)
-            .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count)")
-            Spacer()
-            Button(primaryTitle) { page == .done ? finish() : go(1) }
-                .buttonStyle(KikiPrimaryButton())
-                .keyboardShortcut(.defaultAction)
+            // Simple step indicator: four segments + "2 of 4 · Activities", always centred in the footer.
+            VStack(spacing: 7) {
+                HStack(spacing: 5) {
+                    ForEach(Page.allCases, id: \.self) { p in
+                        Capsule().fill(p.rawValue <= page.rawValue ? Kiki.ink : Kiki.line)
+                            .frame(width: 30, height: 4)
+                    }
+                }
+                Text("\(page.rawValue + 1) of \(Page.allCases.count) · \(page.label)")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Kiki.ink3)
+                    .contentTransition(.numericText())
+            }
+            .animation(.easeOut(duration: 0.2), value: page)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count), \(page.label)")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .kikiGlass(radius: 24, opacity: 0.55)
-        .padding(.horizontal, 22)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 16)
+        .background(Color.white)
+        .overlay(alignment: .top) { Rectangle().fill(Kiki.line).frame(height: 1) }
     }
 
     private var primaryTitle: String {
@@ -96,12 +111,11 @@ private struct WelcomePage: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 0)
-            KikiGhost(size: 76, style: .floating)
+            KikiGhost(size: 56, style: .tile)
             VStack(spacing: 8) {
-                (Text("Meet Hey").foregroundStyle(Kiki.ink) + Text("Kiki").foregroundStyle(Kiki.sunrise))
-                    .font(Kiki.title(44)).tracking(-0.8)
+                Text("Meet HeyKiki").font(.system(size: 40, weight: .semibold)).tracking(-1.2).foregroundStyle(Kiki.ink)
                 Text("A tiny ghost in your notch that runs your Mac's day.")
-                    .font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(Kiki.ink2)
+                    .font(.system(size: 16)).foregroundStyle(Kiki.ink2)
             }
             IslandIllustration().padding(.top, 8)
             HStack(spacing: 10) {
@@ -112,7 +126,7 @@ private struct WelcomePage: View {
             }
             .padding(.top, 6)
             Text("Hover the notch to open the Island. Everything runs on this Mac.")
-                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2).padding(.top, 2)
+                .font(.system(size: 12.5)).foregroundStyle(Kiki.ink3).padding(.top, 4)
             Spacer(minLength: 0)
         }
     }
@@ -122,12 +136,12 @@ private struct WelcomePage: View {
         var body: some View {
             VStack(spacing: 7) {
                 KikiIconTile(symbol: symbol, tint: tint, size: 36)
-                Text(title).font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
-                Text(text).font(.system(size: 11)).foregroundStyle(Kiki.ink2).multilineTextAlignment(.center)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Kiki.ink)
+                Text(text).font(.system(size: 11)).foregroundStyle(Kiki.ink3).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 132, height: 108)
-            .kikiGlass(radius: 16, opacity: 0.55)
+            .kikiGlass(radius: 16, opacity: 1)
         }
     }
 }
@@ -137,8 +151,8 @@ private struct ActivitiesPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            PageHeader(eyebrow: "Step 1 of 2", title: "Pick what shows up",
-                       subtitle: "Turn on only what you want in the notch. You can change this anytime in Settings.")
+            PageHeader(title: "Pick what shows up",
+                       subtitle: "Turn on what you want in the notch. You can change it anytime in Settings.")
             let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
             ScrollView {
                 LazyVGrid(columns: cols, spacing: 12) {
@@ -165,14 +179,14 @@ private struct ActivitiesPage: View {
             HStack(spacing: 12) {
                 KikiIconTile(symbol: symbol, tint: tint, size: 36, dimmed: !on)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Kiki.heading(13.5)).foregroundStyle(Kiki.ink)
-                    Text(text).font(.system(size: 11.5)).foregroundStyle(Kiki.ink2).lineLimit(1)
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Kiki.ink)
+                    Text(text).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Kiki.sun)
             }
             .padding(12)
-            .kikiGlass(radius: 16, opacity: on ? 0.72 : 0.45, shadow: on)
+            .kikiGlass(radius: 16, opacity: on ? 0.74 : 0.55, shadow: on)
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { on.toggle() } }
             .animation(.easeOut(duration: 0.15), value: on)
@@ -195,11 +209,11 @@ private struct PermissionsPage: View {
         let ks = kinds
         let granted = ks.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(eyebrow: "Step 2 of 2", title: "Kiki asks first",
-                       subtitle: "Nothing is switched on behind your back. Tap Allow and macOS shows its own prompt — grant only what your activities need.")
+            PageHeader(title: "Kiki asks first",
+                       subtitle: "Nothing turns on by itself. Tap Allow and macOS shows its own prompt. Grant only what you need.")
             KikiPermissionProgress(granted: granted, total: ks.count)
                 .padding(.horizontal, 14).padding(.vertical, 11)
-                .kikiGlass(radius: 14, opacity: 0.5, shadow: false)
+                .kikiGlass(radius: 14, opacity: 1, shadow: false)
             ScrollView {
                 VStack(spacing: 9) {
                     ForEach(ks) { k in
@@ -212,7 +226,7 @@ private struct PermissionsPage: View {
                         Label("Microphone, Speech and Accessibility are optional — only for talking to Kiki and media keys.", systemImage: "info.circle")
                         Label("Change any of these later in Settings › Permissions.", systemImage: "gearshape")
                     }
-                    .font(.system(size: 11.5)).foregroundStyle(Kiki.ink2)
+                    .font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4).padding(.horizontal, 4)
                 }
@@ -228,10 +242,10 @@ private struct DonePage: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer(minLength: 0)
-            KikiGhost(size: 70, style: .floating)
+            KikiGhost(size: 56, style: .tile)
             VStack(spacing: 8) {
-                Text("You're all set").font(Kiki.title(38)).tracking(-0.6).foregroundStyle(Kiki.ink)
-                Text("Kiki is now living in your notch.").font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(Kiki.ink2)
+                Text("You're all set").font(.system(size: 36, weight: .semibold)).tracking(-1.0).foregroundStyle(Kiki.ink)
+                Text("Kiki now lives in your notch.").font(.system(size: 16)).foregroundStyle(Kiki.ink2)
             }
             VStack(spacing: 12) {
                 Tip(keys: "Hover", symbol: "cursorarrow.motionlines", text: "Move the pointer to the notch to open the Island")
@@ -253,9 +267,8 @@ private struct DonePage: View {
             HStack(spacing: 14) {
                 Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Kiki.ink)
                     .padding(.horizontal, 9).frame(width: 96, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Kiki.ink.opacity(0.10)))
-                    .shadow(color: Kiki.ink.opacity(0.08), radius: 0, y: 1.5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Kiki.canvas))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Kiki.line))
                 Text(text).font(.system(size: 13)).foregroundStyle(Kiki.ink)
                 Spacer()
                 Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Kiki.ink3)
@@ -267,14 +280,13 @@ private struct DonePage: View {
 // MARK: - Shared pieces
 
 private struct PageHeader: View {
-    let eyebrow: String, title: String, subtitle: String
+    let title: String, subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(eyebrow.uppercased()).font(.system(size: 10.5, weight: .bold, design: .rounded)).tracking(1.2)
-                .foregroundStyle(Kiki.sun)
-            Text(title).font(Kiki.title(30)).tracking(-0.5).foregroundStyle(Kiki.ink)
+            Text(title).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Kiki.ink)
             Text(subtitle).font(.system(size: 13.5)).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.bottom, 4)
     }
 }
 
@@ -285,8 +297,8 @@ private struct IslandIllustration: View {
     var body: some View {
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(LinearGradient(colors: [Color.white.opacity(0.75), Color.white.opacity(0.35)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
+                .fill(Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
                 .overlay(alignment: .top) {
                     // A faint menu bar.
                     HStack(spacing: 10) {
@@ -301,7 +313,7 @@ private struct IslandIllustration: View {
                     .padding(.horizontal, 14).frame(height: 22)
                 }
                 .frame(width: 460, height: 128)
-                .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.12), radius: 18, y: 8)
+                .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
             UnevenRoundedRectangle(bottomLeadingRadius: expanded ? 26 : 10, bottomTrailingRadius: expanded ? 26 : 10, style: .continuous)
                 .fill(Color.black)
                 .frame(width: expanded ? 340 : 140, height: expanded ? 96 : 22)

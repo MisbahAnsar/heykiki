@@ -1,9 +1,35 @@
+# Swift / Xcode build output
 .build/
 build/
 *.app
-.DS_Store
-.env
 .swiftpm/
-*.xcodeproj/xcuserdata/
 DerivedData/
+xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# env & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.p12
+*.key
+*.cer
+*.mobileprovision
+secrets/
+
+# website / node
+node_modules/
+.next/
+out/
+.vercel/
+coverage/
+
+# local screenshots & tooling
 screenshots/
+.shots/
+
+# os / logs
+.DS_Store
+*.log

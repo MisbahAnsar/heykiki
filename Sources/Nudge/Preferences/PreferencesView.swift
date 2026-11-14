@@ -16,7 +16,7 @@ struct PreferencesView: View {
                 .frame(width: 222)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(router.tab.title).font(Kiki.title(28)).tracking(-0.5).foregroundStyle(Kiki.ink)
+                    Text(router.tab.title).font(.system(size: 26, weight: .semibold)).tracking(-0.7).foregroundStyle(Kiki.ink)
                     Text(router.tab.subtitle).font(.system(size: 13)).foregroundStyle(Kiki.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -34,7 +34,7 @@ struct PreferencesView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(KikiSkyBackground(haze: 0.10))
+        .background(Kiki.canvas)
         .environment(\.colorScheme, .light)
         .tint(Kiki.sun)
         .onChange(of: router.tab) { _, t in
@@ -127,8 +127,7 @@ private struct SettingsSidebar: View {
                     }
                     .padding(.horizontal, 8).frame(height: 36)
                     .background {
-                        if selected { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.85))
-                            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.10), radius: 6, y: 2) }
+                        if selected { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kiki.canvas) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -152,8 +151,8 @@ private struct SettingsSidebar: View {
         }
         .padding(.horizontal, 12).padding(.bottom, 16)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.white.opacity(0.32))
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.7)).frame(width: 1) }
+        .background(Color.white)
+        .overlay(alignment: .trailing) { Rectangle().fill(Kiki.line).frame(width: 1) }
     }
 
     static let version: String = {
@@ -163,15 +162,14 @@ private struct SettingsSidebar: View {
 }
 
 private extension View {
-    /// Native grouped Form controls floating on glass over the sky.
+    /// Native grouped Form controls on a plain white card (website style: hairline border, soft shadow).
     func kikiForm() -> some View {
         self.formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.58)))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom)))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.10), radius: 16, y: 7)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
             .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 24)
     }
 }
@@ -228,7 +226,7 @@ private struct PermissionsTab: View {
                     Spacer()
                 }
                 .padding(14)
-                .kikiGlass(radius: 16, opacity: 0.45, shadow: false)
+                .kikiGlass(radius: 16, opacity: 0.55, shadow: false)
             }
             .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
         }
@@ -294,7 +292,7 @@ private struct MediaTab: View {
                     Text(SpotifySource.isInstalled ? (SpotifySource.isRunningNow ? "Running" : "Installed, not running") : "Spotify is not installed")
                         .foregroundStyle(.secondary)
                 }
-                Text("Nudge reads Spotify's now-playing info and sends play/pause/skip through Spotify's AppleScript support. macOS asks once for permission (Automation). No account or login is used.")
+                Text("HeyKiki reads Spotify's now-playing info and sends play/pause/skip through Spotify's AppleScript support. macOS asks once for permission (Automation). No account or login is used.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Spotify Web (Brave)") {
@@ -302,7 +300,7 @@ private struct MediaTab: View {
                 LabeledContent("Brave") {
                     Text(braveStatus).foregroundStyle(.secondary)
                 }
-                Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support — no extension, no Spotify login or API. Nudge only checks while Brave is already running and never opens it. macOS asks once to let Nudge control Brave (Automation).")
+                Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support — no extension, no Spotify login or API. HeyKiki only checks while Brave is already running and never opens it. macOS asks once to let HeyKiki control Brave (Automation).")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Use Brave JavaScript when allowed (recommended)", isOn: $prefs.spotifyWebEnhanced)
                 LabeledContent("Brave JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
@@ -321,10 +319,10 @@ private struct MediaTab: View {
                     Label(hint, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
                 }
-                Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, Nudge clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs Nudge in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
+                Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, HeyKiki clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs HeyKiki in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Look up album artwork", isOn: $prefs.artworkLookup)
-                Text("When the tab only shows \u{201C}Track \u{2022} Artist\u{201D}, Nudge looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
+                Text("When the tab only shows \u{201C}Track \u{2022} Artist\u{201D}, HeyKiki looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -450,7 +448,7 @@ private struct ActivitiesTab: View {
                 Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().tint(Kiki.sun)
             }
             .padding(15)
-            .kikiGlass(radius: 16, opacity: on ? 0.70 : 0.45, shadow: on)
+            .kikiGlass(radius: 16, opacity: on ? 0.72 : 0.55, shadow: on)
             .animation(.easeOut(duration: 0.15), value: on)
         }
     }
@@ -505,14 +503,14 @@ private struct AssistantTab: View {
 
     var body: some View {
         Form {
-            Section("Nudge Actions") {
+            Section("Kiki actions") {
                 LabeledContent("Voice shortcut") { Text("\(prefs.voiceShortcutLabel)  (press again to finish · Esc cancels)").foregroundStyle(.secondary) }
                 if !prefs.voiceShortcutNote.isEmpty {
                     Text(prefs.voiceShortcutNote).font(.caption).foregroundStyle(.orange)
                 }
                 Toggle("Enable voice shortcut (⌃⌥Space)", isOn: $prefs.aiVoiceShortcut)
                 Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
-                Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. Nudge never runs shell commands, never deletes files and never automates websites or accounts.")
+                Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. HeyKiki never runs shell commands, never deletes files and never automates websites or accounts.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Model") {
@@ -531,7 +529,7 @@ private struct AssistantTab: View {
                     Text("Local server at http://127.0.0.1:11434. Nothing leaves your Mac.").font(.caption).foregroundStyle(.secondary)
                 case .openAICompatible:
                     Toggle("Allow sending task context to this provider", isOn: $prefs.aiRemoteEnabled)
-                    Text("⚠️ When on, the text Nudge needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. Nudge shows you exactly what will be sent and asks before every request.")
+                    Text("⚠️ When on, the text HeyKiki needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. HeyKiki shows you exactly what will be sent and asks before every request.")
                         .font(.caption).foregroundStyle(.orange)
                     TextField("Base URL", text: $prefs.aiBaseURL, prompt: Text("https://api.example.com/v1"))
                     TextField("Model", text: $prefs.aiModel, prompt: Text("model-name"))
@@ -541,7 +539,7 @@ private struct AssistantTab: View {
                         if hasKey { Button("Remove") { Keychain.delete(); hasKey = false } }
                     }
                     if !prefs.aiRemoteEnabled {
-                        Text("Off — Nudge uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
+                        Text("Off — HeyKiki uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

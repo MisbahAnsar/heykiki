@@ -17,7 +17,6 @@ cp Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png Resources/MenuBarIcon@
 # Large ghost artwork for the welcome tour.
 cp Resources/MenuBarIcon-master.png "$APP/Contents/Resources/KikiGhost.png" 2>/dev/null || true
 # Soft-focus sky & meadow background for the welcome tour and Settings (see CREDITS.md).
-cp Resources/KikiSky.jpg "$APP/Contents/Resources/KikiSky.jpg" 2>/dev/null || true
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || echo "warning: icon generation skipped"
 fi

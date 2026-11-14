@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 import NudgeCore
 
-// MARK: - HeyKiki "sky" design system
-// Bright, warm and airy: a soft-focus sky & meadow photo with a sunlit bloom, frosted-glass cards,
-// SF Rounded headings and clear black pill buttons. Used by the welcome tour and Settings.
+// MARK: - HeyKiki design system
+// Clean and calm, matching heykiki.lol: a plain off-white surface, white cards with hairline borders and soft
+// shadows, clear type and black pill buttons. Used by the welcome tour and Settings.
 // (The Island itself stays black so it blends with the hardware notch.)
 
 enum Kiki {
@@ -26,53 +26,24 @@ enum Kiki {
                                         startPoint: .leading, endPoint: .trailing)
 }
 
-/// Soft-focus sky + meadow with warm bloom light. Falls back to a painted gradient if the photo is missing.
-struct KikiSkyBackground: View {
-    /// Extra white wash for denser screens (Settings).
-    var haze: Double = 0
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.40, green: 0.64, blue: 0.98), Color(red: 0.80, green: 0.89, blue: 0.99),
-                                        Color(red: 0.60, green: 0.79, blue: 0.44)], startPoint: .top, endPoint: .bottom)
-                if let img = Self.image {
-                    Image(nsImage: img).resizable().interpolation(.medium).aspectRatio(contentMode: .fill)
-                        .frame(width: w, height: h).clipped()
-                }
-                // Sunlight pouring in from the upper left (a glow, never a sun disc).
-                RadialGradient(colors: [Color(red: 1.0, green: 0.88, blue: 0.62).opacity(0.85),
-                                        Color(red: 1.0, green: 0.80, blue: 0.55).opacity(0.28), .clear],
-                               center: UnitPoint(x: 0.10, y: -0.08), startRadius: 0, endRadius: max(w, h) * 0.78)
-                    .blendMode(.screen)
-                // A peachy warmth rising from the lower right.
-                RadialGradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.50).opacity(0.45), .clear],
-                               center: UnitPoint(x: 1.0, y: 1.05), startRadius: 0, endRadius: w * 0.62)
-                    .blendMode(.softLight)
-                LinearGradient(colors: [.white.opacity(0.08 + haze), .white.opacity(0.02 + haze * 0.6), .white.opacity(0.30 + haze)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .frame(width: w, height: h)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    static let image: NSImage? = Bundle.main.url(forResource: "KikiSky", withExtension: "jpg").flatMap(NSImage.init(contentsOf:))
+extension Kiki {
+    /// Website tokens: page wash #f6f6f3, hairline #e9e9e5, muted card #fbfbf9.
+    static let canvas = Color(red: 0.965, green: 0.965, blue: 0.953)
+    static let line = Color(red: 0.914, green: 0.914, blue: 0.898)
+    static let cardMuted = Color(red: 0.984, green: 0.984, blue: 0.976)
 }
 
-/// Frosted-glass card: translucent white over the blurred sky, a bright hairline edge and a soft sky-tinted shadow.
+/// Card like the website: white (a muted off-white when `opacity` is low, e.g. granted or switched-off rows),
+/// a hairline border and a soft shadow. (`opacity` is kept so call sites read the same as before.)
 struct KikiGlass: ViewModifier {
     var radius: CGFloat = 18
     var opacity: Double = 0.62
     var shadow = true
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(opacity)))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.40)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(shadow ? 0.10 : 0), radius: 16, y: 7)
+            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(opacity < 0.6 ? Kiki.cardMuted : Color.white))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
+            .shadow(color: Color.black.opacity(shadow ? 0.04 : 0), radius: 3, y: 1)
     }
 }
 
@@ -154,9 +125,9 @@ struct KikiSecondaryButton: ButtonStyle {
             .foregroundStyle(Kiki.ink)
             .padding(.horizontal, compact ? 13 : 18)
             .frame(height: compact ? 28 : 38)
-            .background(Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.55 : 0.82)))
-            .overlay(Capsule().strokeBorder(Kiki.ink.opacity(0.10)))
-            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.10), radius: 4, y: 2)
+            .background(Capsule().fill(configuration.isPressed ? Kiki.canvas : Color.white))
+            .overlay(Capsule().strokeBorder(Kiki.line))
+            .shadow(color: Color.black.opacity(0.04), radius: 2, y: 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
@@ -335,7 +306,7 @@ struct KikiPermissionCard: View {
             }
         }
         .padding(.horizontal, 15).padding(.vertical, 13)
-        .kikiGlass(radius: 16, opacity: state == .granted || state == .unavailable ? 0.48 : 0.72)
+        .kikiGlass(radius: 16, opacity: state == .granted || state == .unavailable ? 0.56 : 0.74)
         .animation(.easeOut(duration: 0.2), value: state)
     }
 
