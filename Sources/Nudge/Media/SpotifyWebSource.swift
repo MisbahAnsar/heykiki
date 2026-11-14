@@ -41,6 +41,7 @@ final class SpotifyWebSource: MediaSource {
     private var inFlight = false
     private var started = false
     private var reportedPermission = false
+    private var reportedConsent = false
     private var permissionDenied = false
     private var jsBlockedUntil: Date?
     private var lastHintAt: Date?
@@ -136,7 +137,7 @@ final class SpotifyWebSource: MediaSource {
         guard Self.isBraveRunning else { clear(); return }   // relaunch is observed; no polling meanwhile
         guard !inFlight else { schedule(after: 2); return }
         inFlight = true
-        AppleScriptRunner.shared.run(Self.listScript) { [weak self] result in
+        AppleScriptRunner.shared.run(Self.listScript, target: Self.braveBundleID) { [weak self] result in
             guard let self else { return }
             self.inFlight = false
             switch result {
@@ -147,6 +148,15 @@ final class SpotifyWebSource: MediaSource {
                 self.handle(tabs)
                 if let p = self.pending, p.deadline.addingTimeInterval(1) < Date() { self.pending = nil }   // never linger
                 self.schedule(after: self.pending != nil ? 0.35 : (tabs.isEmpty ? 8 : 2))
+            case .failure(let f) where f.needsConsent:
+                // Not asked yet: wait quietly for the user's Allow tap (Settings › Permissions).
+                if !self.reportedConsent {
+                    self.reportedConsent = true
+                    self.onEvent?(.problem(IslandNotice(symbol: "hand.raised.fill", title: "Let Kiki see Spotify in Brave",
+                                                        subtitle: "Settings › Permissions › Allow", tone: .warning, duration: 5)))
+                }
+                self.clear()
+                self.schedule(after: 5)
             case .failure(let f):
                 Log.media.error("Brave tabs script failed: \(f.code) \(f.message, privacy: .public)")
                 if f.isPermissionDenied {
@@ -207,7 +217,7 @@ final class SpotifyWebSource: MediaSource {
     /// Optional "Enhanced" path: navigator.mediaSession + player DOM via Brave's
     /// "Allow JavaScript from Apple Events". Falls back silently (and retries only once a minute).
     private func runEnhancedProbe(_ tab: SpotifyWebParsing.Tab, fallback: @escaping @MainActor @Sendable () -> Void) {
-        AppleScriptRunner.shared.run(jsScript(Self.probeJS, tab: tab)) { [weak self] result in
+        AppleScriptRunner.shared.run(jsScript(Self.probeJS, tab: tab), target: Self.braveBundleID) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let json):
@@ -327,7 +337,7 @@ final class SpotifyWebSource: MediaSource {
         if jsUsable, let tab = activeTab, let id = buttonID(command) {
             pending = Pending(playing: wantPlaying, fromTrack: base.trackID, deadline: deadline, path: .javascript)
             let js = "(function(){var b=document.querySelector('[data-testid=\(id)]');if(b){b.click();return 'ok'}return 'missing'})()"
-            AppleScriptRunner.shared.run(jsScript(js, tab: tab)) { [weak self] result in
+            AppleScriptRunner.shared.run(jsScript(js, tab: tab), target: Self.braveBundleID, allowPrompt: true) { [weak self] result in
                 guard let self else { return }
                 switch result {
                 case .success(let s) where s == "ok":

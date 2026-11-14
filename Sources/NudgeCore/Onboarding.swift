@@ -73,7 +73,7 @@ public enum PermissionState: String, Sendable, Equatable {
         switch self {
         case .granted: return "Allowed"
         case .notDetermined: return "Not yet"
-        case .denied: return "Turned off"
+        case .denied: return "Denied"
         case .needsAppRunning: return "Open the app first"
         case .unavailable: return "Not installed"
         }

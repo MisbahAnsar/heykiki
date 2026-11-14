@@ -15,12 +15,15 @@ final class PermissionCenter: ObservableObject {
     /// Called after each refresh so watchers (Bluetooth, Calendar) can pick up a new answer.
     var onRefresh: (() -> Void)?
     private var timer: Timer?
+    private var pollers: Set<String> = []
     private var automationInFlight = false
 
     static let spotifyID = "com.spotify.client"
     static let braveID = "com.brave.Browser"
 
-    func startPolling() {
+    /// Live status while a permissions screen is visible. `owner` lets the tour and Settings poll independently.
+    func startPolling(owner: String = "tour") {
+        pollers.insert(owner)
         refresh()
         guard timer == nil else { return }
         let t = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
@@ -29,7 +32,19 @@ final class PermissionCenter: ObservableObject {
         timer = t
     }
 
-    func stopPolling() { timer?.invalidate(); timer = nil }
+    func stopPolling(owner: String = "tour") {
+        pollers.remove(owner)
+        guard pollers.isEmpty else { return }
+        timer?.invalidate(); timer = nil
+    }
+
+    /// Permissions still waiting on the user (for the Settings sidebar badge).
+    func pendingCount(_ kinds: [PermissionKind] = PermissionKind.allCases) -> Int {
+        kinds.filter { k in
+            let s = states[k] ?? .notDetermined
+            return s == .notDetermined || s == .denied
+        }.count
+    }
 
     func refresh() {
         var s = states
@@ -83,6 +98,16 @@ final class PermissionCenter: ObservableObject {
     /// The row's button: shows the system prompt when macOS can still ask, otherwise opens the right Settings pane.
     func grant(_ kind: PermissionKind) {
         let state = states[kind] ?? .notDetermined
+        if state == .needsAppRunning, let id = Self.bundleID(for: kind),
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            // macOS can only ask while the target app runs; the user tapped "Open Spotify/Brave".
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = false
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { self.refresh() } }
+            }
+            return
+        }
         if state.action == .openSettings { NSWorkspace.shared.open(kind.settingsURL); return }
         switch kind {
         case .automationSpotify, .automationBrave:
@@ -111,6 +136,14 @@ final class PermissionCenter: ObservableObject {
             BluetoothWatcher.requestPermission()
         }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func bundleID(for kind: PermissionKind) -> String? {
+        switch kind {
+        case .automationSpotify: return spotifyID
+        case .automationBrave: return braveID
+        default: return nil
+        }
     }
 
     private static func map(_ s: AVAuthorizationStatus) -> PermissionState {

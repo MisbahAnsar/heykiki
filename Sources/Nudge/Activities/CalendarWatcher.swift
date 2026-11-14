@@ -17,12 +17,14 @@ final class CalendarWatcher {
     private var announced: Set<String> = []
     static let lead: TimeInterval = 5 * 60
 
-    func start() {
+    /// `requestIfNeeded` is true only when the user just switched Calendar on; at launch HeyKiki never prompts.
+    func start(requestIfNeeded: Bool = true) {
         guard observers.isEmpty else { return }
         Self.status = .waiting
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess: begin()
         case .notDetermined:
+            guard requestIfNeeded else { return }   // waits for Allow in Settings › Permissions
             store.requestFullAccessToEvents { [weak self] granted, _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated {
                     guard let self, Self.status != .off else { return }

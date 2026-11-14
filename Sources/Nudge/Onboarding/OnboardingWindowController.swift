@@ -16,12 +16,13 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     func show(page: OnboardingView.Page = .welcome) {
         window?.close()
         let view = OnboardingView(prefs: prefs, permissions: permissions, page: page) { [weak self] in self?.window?.close() }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 600),
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
                          styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.contentViewController = NSHostingController(rootView: view)
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isMovableByWindowBackground = true
+        w.appearance = NSAppearance(named: .aqua)   // the sky design is light-only
         w.title = "Welcome to HeyKiki"
         w.isReleasedWhenClosed = false
         w.delegate = self
@@ -34,7 +35,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     func close() { window?.close() }
 
     func windowWillClose(_ notification: Notification) {
-        permissions.stopPolling()
+        permissions.stopPolling(owner: "tour")
         prefs.onboardingCompletedVersion = max(prefs.onboardingCompletedVersion, OnboardingPlan.version)
         let closing = notification.object as? NSWindow
         DispatchQueue.main.async { [weak self] in if let self, self.window === closing { self.window = nil } }

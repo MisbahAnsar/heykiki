@@ -39,10 +39,11 @@ final class BluetoothWatcher: NSObject {
         }
     }
 
-    func start() {
+    /// `requestIfNeeded` is true only when the user just switched Bluetooth on; at launch HeyKiki never prompts.
+    func start(requestIfNeeded: Bool = true) {
         guard !enabled else { return }
         enabled = true
-        evaluate(requestIfNeeded: true)
+        evaluate(requestIfNeeded: requestIfNeeded)
     }
 
     /// Re-reads the permission (e.g. after the user answered the prompt or changed it in Settings).

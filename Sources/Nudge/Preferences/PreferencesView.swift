@@ -4,29 +4,238 @@ import NudgeCore
 
 struct PreferencesView: View {
     @ObservedObject var prefs: NudgePreferences
+    @ObservedObject var permissions: PermissionCenter
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
 
+    static let size = CGSize(width: 880, height: 620)
+
     var body: some View {
-        TabView(selection: $router.tab) {
-            GeneralTab(prefs: prefs, showTour: showTour).tabItem { Label("General", systemImage: "capsule") }.tag(SettingsRouter.Tab.general)
-            MediaTab(prefs: prefs).tabItem { Label("Media", systemImage: "music.note") }.tag(SettingsRouter.Tab.media)
-            ActivitiesTab(prefs: prefs).tabItem { Label("Activities", systemImage: "square.stack.3d.up") }.tag(SettingsRouter.Tab.activities)
-            AssistantTab(prefs: prefs).tabItem { Label("Assistant", systemImage: "sparkles") }.tag(SettingsRouter.Tab.assistant)
+        HStack(spacing: 0) {
+            SettingsSidebar(router: router, permissions: permissions, showTour: showTour)
+                .frame(width: 222)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(router.tab.title).font(Kiki.title(28)).tracking(-0.5).foregroundStyle(Kiki.ink)
+                    Text(router.tab.subtitle).font(.system(size: 13)).foregroundStyle(Kiki.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 28).padding(.top, 36).padding(.bottom, 10)
+                Group {
+                    switch router.tab {
+                    case .general: GeneralTab(prefs: prefs, showTour: showTour).kikiForm()
+                    case .permissions: PermissionsTab(prefs: prefs, permissions: permissions)
+                    case .activities: ActivitiesTab(prefs: prefs)
+                    case .media: MediaTab(prefs: prefs).kikiForm()
+                    case .assistant: AssistantTab(prefs: prefs).kikiForm()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
         }
-        .padding(20)
-        .frame(width: 540, height: 460)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(KikiSkyBackground(haze: 0.10))
+        .environment(\.colorScheme, .light)
+        .tint(Kiki.sun)
+        .onChange(of: router.tab) { _, t in
+            if t == .permissions { permissions.startPolling(owner: "settings") } else { permissions.stopPolling(owner: "settings") }
+        }
+        .onAppear { permissions.refresh() }
     }
 }
 
 /// Which Settings tab is showing (lets nudge://settings/<tab> open a specific tab).
 @MainActor
 final class SettingsRouter: ObservableObject {
-    enum Tab: String { case general, media, activities, assistant }
+    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant
+        var title: String {
+            switch self {
+            case .general: return "General"
+            case .permissions: return "Permissions"
+            case .activities: return "Activities"
+            case .media: return "Music"
+            case .assistant: return "Kiki voice"
+            }
+        }
+        var subtitle: String {
+            switch self {
+            case .general: return "How the Island looks, where it sits and how it opens."
+            case .permissions: return "What HeyKiki may use on this Mac. Kiki always asks first — nothing turns on by itself."
+            case .activities: return "Choose what shows up in your notch."
+            case .media: return "Spotify in the desktop app or in Brave — no logins, no extensions."
+            case .assistant: return "Talk to Kiki with a shortcut. On-device by default."
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .general: return "capsule.fill"
+            case .permissions: return "hand.raised.fill"
+            case .activities: return "square.stack.3d.up.fill"
+            case .media: return "music.note"
+            case .assistant: return "waveform"
+            }
+        }
+        var tint: KikiTint {
+            switch self {
+            case .general: return .ink
+            case .permissions: return .orange
+            case .activities: return .blue
+            case .media: return .green
+            case .assistant: return .purple
+            }
+        }
+    }
     static let shared = SettingsRouter()
     @Published var tab: Tab = .general
     /// Section id to scroll to when a tab opens (e.g. "volume", "bluetooth").
     @Published var scrollTarget: String?
+}
+
+private struct SettingsSidebar: View {
+    @ObservedObject var router: SettingsRouter
+    @ObservedObject var permissions: PermissionCenter
+    var showTour: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                KikiGhost(size: 34, style: .tile)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("HeyKiki").font(Kiki.title(17)).foregroundStyle(Kiki.ink)
+                    Text("Settings").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.ink3)
+                }
+            }
+            .padding(.horizontal, 10).padding(.top, 46).padding(.bottom, 18)
+
+            ForEach(SettingsRouter.Tab.allCases, id: \.self) { tab in
+                let selected = router.tab == tab
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { router.tab = tab }
+                } label: {
+                    HStack(spacing: 10) {
+                        KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 24)
+                        Text(tab.title).font(.system(size: 13.5, weight: selected ? .semibold : .medium, design: .rounded))
+                            .foregroundStyle(Kiki.ink)
+                        Spacer(minLength: 4)
+                        if tab == .permissions, permissions.pendingCount() > 0 {
+                            Text("\(permissions.pendingCount())")
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Capsule().fill(Kiki.sunrise))
+                                .accessibilityLabel("\(permissions.pendingCount()) waiting")
+                        }
+                    }
+                    .padding(.horizontal, 8).frame(height: 36)
+                    .background {
+                        if selected { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.85))
+                            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.10), radius: 6, y: 2) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+
+            Spacer()
+
+            Button(action: showTour) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
+                    Text("Welcome tour").font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(KikiSecondaryButton(compact: true))
+            Text("Runs on this Mac · \(Self.version)")
+                .font(.system(size: 10.5)).foregroundStyle(Kiki.ink3)
+                .frame(maxWidth: .infinity).padding(.top, 6)
+        }
+        .padding(.horizontal, 12).padding(.bottom, 16)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color.white.opacity(0.32))
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.7)).frame(width: 1) }
+    }
+
+    static let version: String = {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        return "v\(v)"
+    }()
+}
+
+private extension View {
+    /// Native grouped Form controls floating on glass over the sky.
+    func kikiForm() -> some View {
+        self.formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.58)))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom)))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.10), radius: 16, y: 7)
+            .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 24)
+    }
+}
+
+// MARK: - Permissions
+
+private struct PermissionsTab: View {
+    @ObservedObject var prefs: NudgePreferences
+    @ObservedObject var permissions: PermissionCenter
+
+    private let groups: [(title: String, note: String, kinds: [PermissionKind])] = [
+        ("Music", "So the Island can show and control what's playing.", [.automationSpotify, .automationBrave]),
+        ("Activities", "Only needed if you turn these activities on.", [.calendar, .bluetooth]),
+        ("Kiki voice & media keys", "Optional. Only used when you talk to Kiki or press a media key.", [.microphone, .speech, .accessibility]),
+    ]
+
+    var body: some View {
+        let all = PermissionKind.allCases
+        let granted = all.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 16) {
+                    KikiGhost(size: 48, style: .tile)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Tap Allow and macOS shows its own prompt. If you said no before, the button opens the right page in System Settings.")
+                            .font(.system(size: 12.5)).foregroundStyle(Kiki.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        KikiPermissionProgress(granted: granted, total: all.count)
+                    }
+                }
+                .padding(16)
+                .kikiGlass(radius: 18, opacity: 0.66)
+
+                ForEach(groups, id: \.title) { g in
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(g.title).font(Kiki.heading(15)).foregroundStyle(Kiki.ink)
+                            Text(g.note).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
+                        }
+                        .padding(.leading, 4)
+                        ForEach(g.kinds) { k in
+                            KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
+                        }
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    KikiIconTile(symbol: "folder.fill", tint: .sky, size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Downloads folder").font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+                        Text("macOS asks once, the first time the Downloads activity looks at the folder.")
+                            .font(.system(size: 11.5)).foregroundStyle(Kiki.ink2)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+                .kikiGlass(radius: 16, opacity: 0.45, shadow: false)
+            }
+            .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
+        }
+        .scrollIndicators(.never)
+        .onAppear { permissions.startPolling(owner: "settings") }
+        .onDisappear { permissions.stopPolling(owner: "settings") }
+    }
 }
 
 private struct GeneralTab: View {
@@ -163,56 +372,87 @@ private struct ActivitiesTab: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        Form {
-            Section {
-                Toggle("Focus timer", isOn: $prefs.focusTimerEnabled)
-                if prefs.focusTimerEnabled {
-                    Toggle("Play a soft sound when a session ends", isOn: $prefs.focusTimerSound)
+            ScrollView {
+                VStack(spacing: 10) {
+                    ActivityRow(symbol: "timer", tint: .yellow, title: "Focus timer", on: $prefs.focusTimerEnabled,
+                                text: "Start from the timer button in the expanded Island (25 min focus, 5 min break, or custom) or from the menu bar. Music keeps playing.") {
+                        if prefs.focusTimerEnabled {
+                            Toggle("Play a soft sound when a session ends", isOn: $prefs.focusTimerSound)
+                                .toggleStyle(.checkbox).font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+                        }
+                    }
+                    ActivityRow(symbol: "battery.75percent", tint: .green, title: "Battery", on: $prefs.batteryEnabled,
+                                text: "A brief notice when the charger connects or disconnects, and at 20% and 10% on battery.",
+                                status: batteryStatus)
+                    ActivityRow(symbol: "arrow.down.circle.fill", tint: .blue, title: "Downloads", on: $prefs.downloadsEnabled,
+                                text: "Finished files in ~/Downloads (partial downloads ignored). Click the notice to reveal the file.",
+                                status: downloadsStatus)
+                    ActivityRow(symbol: "calendar", tint: .red, title: "Calendar", on: $prefs.calendarEnabled,
+                                text: "About 5 minutes before your next meeting: its title, a countdown and a Join button for Meet, Zoom or Teams links.",
+                                status: calendarStatus, needsPermission: calendarNeedsPermission)
+                    ActivityRow(symbol: "doc.on.clipboard.fill", tint: .purple, title: "Clipboard clips", on: $prefs.clipboardEnabled,
+                                text: "A short clip notice after you copy text, a link, a file or an image. Passwords and API keys are skipped.")
+                    ActivityRow(symbol: "speaker.wave.2.fill", tint: .teal, title: "Volume", on: $prefs.volumeHUDEnabled,
+                                text: "Volume level and mute in the notch when it changes. macOS still shows its own indicator too.")
+                        .id("volume")
+                    ActivityRow(symbol: "headphones", tint: .sky, title: "Bluetooth", on: $prefs.bluetoothEnabled,
+                                text: "A short notice when AirPods, a keyboard, a mouse or another device connects or disconnects.",
+                                status: bluetoothStatus, needsPermission: bluetoothNeedsPermission)
+                        .id("bluetooth")
                 }
-                Text("Start from the timer button in the expanded Island (25 min focus, 5 min break, or a custom length) or from the menu bar. Music keeps playing; the countdown takes the Island while it runs.")
-                    .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
             }
-            Section {
-                Toggle("Battery", isOn: $prefs.batteryEnabled)
-                LabeledContent("Status") { Text(batteryStatus).foregroundStyle(.secondary) }
-                Text("A brief notice when the charger is connected or disconnected, and at 20% and 10% while on battery.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Downloads", isOn: $prefs.downloadsEnabled)
-                LabeledContent("Status") { Text(downloadsStatus).foregroundStyle(.secondary) }
-                Text("Shows finished files in ~/Downloads (partial .crdownload/.download files are ignored). Click the notice to reveal the file in Finder. macOS asks once to let Nudge see the Downloads folder.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Calendar", isOn: $prefs.calendarEnabled)
-                LabeledContent("Status") { Text(calendarStatus).foregroundStyle(.secondary) }
-                Text("About 5 minutes before your next meeting, shows its title and a Join button when the event has a Google Meet, Zoom or Teams link. Calendar access is requested only when you turn this on; nothing leaves your Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Clipboard clips", isOn: $prefs.clipboardEnabled)
-                Text("After you copy text, a link, a file or an image, a short clip notice appears in the notch. Obvious secrets (API keys, private keys) are skipped.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Volume", isOn: $prefs.volumeHUDEnabled).id("volume")
-                Text("Shows the volume level and mute in the notch when it changes (not while the Island is open). macOS still shows its own volume indicator too; this one just keeps it where you're already looking.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Bluetooth", isOn: $prefs.bluetoothEnabled)
-                LabeledContent("Status") { Text(bluetoothStatus).foregroundStyle(.secondary) }.id("bluetooth")
-                Text("A short notice when AirPods, a keyboard, a mouse or another Bluetooth device connects or disconnects. macOS asks for Bluetooth access the first time you turn this on.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear { scroll(proxy) }
-        .onChange(of: router.scrollTarget) { _, _ in scroll(proxy) }
+            .scrollIndicators(.never)
+            .onAppear { scroll(proxy) }
+            .onChange(of: router.scrollTarget) { _, _ in scroll(proxy) }
         }
         .onReceive(refresh) { _ in tick &+= 1 }
         .background(Text(verbatim: "\(tick)").hidden())
+    }
+
+    private var calendarNeedsPermission: Bool {
+        prefs.calendarEnabled && (CalendarWatcher.status == .waiting || CalendarWatcher.status == .denied)
+    }
+    private var bluetoothNeedsPermission: Bool {
+        prefs.bluetoothEnabled && (BluetoothWatcher.status == .needsPermission || BluetoothWatcher.status == .denied)
+    }
+
+    /// One activity: icon, what it does, live status and its switch.
+    fileprivate struct ActivityRow<Extra: View>: View {
+        let symbol: String, tint: KikiTint, title: String
+        @Binding var on: Bool
+        let text: String
+        var status: String? = nil
+        var needsPermission = false
+        @ViewBuilder var extra: () -> Extra
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 14) {
+                KikiIconTile(symbol: symbol, tint: tint, size: 38, dimmed: !on)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(Kiki.heading(14)).foregroundStyle(Kiki.ink)
+                    Text(text).font(.system(size: 12)).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
+                    if on, let status {
+                        HStack(spacing: 6) {
+                            Circle().fill(needsPermission ? Kiki.amber : Kiki.green).frame(width: 6, height: 6)
+                            Text(status).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.ink2)
+                            if needsPermission {
+                                Button("Allow in Permissions") { SettingsRouter.shared.tab = .permissions }
+                                    .buttonStyle(KikiPrimaryButton(compact: true))
+                                    .padding(.leading, 4)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                    extra()
+                }
+                Spacer(minLength: 8)
+                Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().tint(Kiki.sun)
+            }
+            .padding(15)
+            .kikiGlass(radius: 16, opacity: on ? 0.70 : 0.45, shadow: on)
+            .animation(.easeOut(duration: 0.15), value: on)
+        }
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -308,5 +548,13 @@ private struct AssistantTab: View {
         }
         .formStyle(.grouped)
         .task { appleStatus = AppleOnDeviceProvider.statusText }
+    }
+}
+
+extension ActivitiesTab.ActivityRow where Extra == EmptyView {
+    init(symbol: String, tint: KikiTint, title: String, on: Binding<Bool>, text: String,
+         status: String? = nil, needsPermission: Bool = false) {
+        self.init(symbol: symbol, tint: tint, title: title, on: on, text: text, status: status,
+                  needsPermission: needsPermission, extra: { EmptyView() })
     }
 }

@@ -25,6 +25,7 @@ class ScriptablePlayerSource: MediaSource {
     private var current: NowPlaying?
     private var driftTimer: Timer?
     private var reportedPermissionProblem = false
+    private var reportedConsentNeeded = false
     private var started = false
 
     init(_ d: Descriptor) { self.d = d }
@@ -106,7 +107,7 @@ class ScriptablePlayerSource: MediaSource {
 
     func refresh() {
         guard isRunning else { clear(); return }
-        AppleScriptRunner.shared.run(d.stateScript) { [weak self] result in
+        AppleScriptRunner.shared.run(d.stateScript, target: d.bundleID) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let out):
@@ -119,6 +120,14 @@ class ScriptablePlayerSource: MediaSource {
                     self.clear()
                 }
             case .failure(let f):
+                if f.needsConsent {
+                    if !self.reportedConsentNeeded {
+                        self.reportedConsentNeeded = true
+                        self.onEvent?(.problem(IslandNotice(symbol: "hand.raised.fill", title: "Let Kiki show \(self.d.name)",
+                                                            subtitle: "Settings › Permissions › Allow", tone: .warning, duration: 5)))
+                    }
+                    return
+                }
                 Log.media.error("\(self.d.name, privacy: .public) script failed: \(f.code) \(f.message, privacy: .public)")
                 if f.isPermissionDenied && !self.reportedPermissionProblem {
                     self.reportedPermissionProblem = true
@@ -160,7 +169,7 @@ class ScriptablePlayerSource: MediaSource {
         case .previous: verb = "previous track"
         case .seek(let s): verb = "set player position to \(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), s))"
         }
-        AppleScriptRunner.shared.run("tell application id \"\(d.bundleID)\" to \(verb)") { [weak self] result in
+        AppleScriptRunner.shared.run("tell application id \"\(d.bundleID)\" to \(verb)", target: d.bundleID, allowPrompt: true) { [weak self] result in
             guard let self else { return }
             if case .failure(let f) = result, f.isPermissionDenied {
                 self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to control \(self.d.name)",

@@ -4,6 +4,7 @@ import NudgeCore
 
 /// First-launch welcome: what the Island is, which activities to show, and a permission coach.
 /// Every toggle is bound straight to the real preferences, so choices apply immediately.
+/// Nothing is ever requested automatically: each permission waits for the user's "Allow" tap.
 struct OnboardingView: View {
     enum Page: Int, CaseIterable { case welcome, activities, permissions, done }
 
@@ -12,57 +13,66 @@ struct OnboardingView: View {
     @LocalState var page: Page
     var finish: () -> Void
 
+    static let size = CGSize(width: 760, height: 640)
+
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                switch page {
-                case .welcome: WelcomePage().transition(slide)
-                case .activities: ActivitiesPage(prefs: prefs).transition(slide)
-                case .permissions: PermissionsPage(prefs: prefs, permissions: permissions).transition(slide)
-                case .done: DonePage(prefs: prefs).transition(slide)
+        ZStack {
+            KikiSkyBackground(haze: page == .welcome || page == .done ? 0 : 0.06)
+            VStack(spacing: 0) {
+                ZStack {
+                    switch page {
+                    case .welcome: WelcomePage().transition(slide)
+                    case .activities: ActivitiesPage(prefs: prefs).transition(slide)
+                    case .permissions: PermissionsPage(prefs: prefs, permissions: permissions).transition(slide)
+                    case .done: DonePage(prefs: prefs).transition(slide)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 40)
+                .padding(.top, 40)
+                .padding(.bottom, 12)
+                footer
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 36)
-            .padding(.top, 34)
-            .padding(.bottom, 14)
-            footer
         }
-        .frame(width: 680, height: 600)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: Self.size.width, height: Self.size.height)
+        .environment(\.colorScheme, .light)
         .onChange(of: page) { _, p in
-            if p == .permissions { permissions.startPolling() } else { permissions.stopPolling() }
+            if p == .permissions { permissions.startPolling(owner: "tour") } else { permissions.stopPolling(owner: "tour") }
         }
-        .onAppear { if page == .permissions { permissions.startPolling() } }
-        .onDisappear { permissions.stopPolling() }
+        .onAppear { if page == .permissions { permissions.startPolling(owner: "tour") } }
+        .onDisappear { permissions.stopPolling(owner: "tour") }
     }
 
     private var slide: AnyTransition {
-        .asymmetric(insertion: .opacity.combined(with: .offset(x: 24)), removal: .opacity.combined(with: .offset(x: -24)))
+        .asymmetric(insertion: .opacity.combined(with: .offset(x: 28)), removal: .opacity.combined(with: .offset(x: -28)))
     }
 
     private var footer: some View {
         HStack {
             if page != .welcome && page != .done {
                 Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
+            } else {
+                Color.clear.frame(width: 80, height: 1)
             }
             Spacer()
             HStack(spacing: 7) {
                 ForEach(Page.allCases, id: \.self) { p in
-                    Capsule().fill(p == page ? Color.primary : Color.primary.opacity(0.18))
-                        .frame(width: p == page ? 18 : 7, height: 7)
+                    Capsule().fill(p == page ? Kiki.ink : Kiki.ink.opacity(0.18))
+                        .frame(width: p == page ? 22 : 7, height: 7)
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: page)
+            .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count)")
             Spacer()
             Button(primaryTitle) { page == .done ? finish() : go(1) }
                 .buttonStyle(KikiPrimaryButton())
                 .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 20)
-        .background(Color.primary.opacity(0.03))
-        .overlay(alignment: .top) { Divider() }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .kikiGlass(radius: 24, opacity: 0.55)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 20)
     }
 
     private var primaryTitle: String {
@@ -84,39 +94,40 @@ struct OnboardingView: View {
 
 private struct WelcomePage: View {
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 14) {
             Spacer(minLength: 0)
-            KikiGhost(size: 74)
+            KikiGhost(size: 76, style: .floating)
             VStack(spacing: 8) {
-                Text("Meet HeyKiki").font(.system(size: 34, weight: .bold)).tracking(-0.5)
-                Text("A Dynamic Island that lives in your notch.")
-                    .font(.system(size: 17)).foregroundStyle(.secondary)
+                (Text("Meet Hey").foregroundStyle(Kiki.ink) + Text("Kiki").foregroundStyle(Kiki.sunrise))
+                    .font(Kiki.title(44)).tracking(-0.8)
+                Text("A tiny ghost in your notch that runs your Mac's day.")
+                    .font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(Kiki.ink2)
             }
-            IslandIllustration().padding(.top, 10)
-            HStack(spacing: 26) {
-                Feature(symbol: "music.note", title: "Music", text: "Spotify app or web")
-                Feature(symbol: "timer", title: "Focus", text: "Timers in the notch")
-                Feature(symbol: "bell.badge", title: "Notices", text: "Downloads, battery, clips")
-                Feature(symbol: "waveform", title: "Kiki", text: "Talk with ⌃⌥Space")
+            IslandIllustration().padding(.top, 8)
+            HStack(spacing: 10) {
+                Feature(symbol: "music.note", tint: .green, title: "Music", text: "Spotify app or web")
+                Feature(symbol: "timer", tint: .orange, title: "Focus", text: "Timers in the notch")
+                Feature(symbol: "bell.badge.fill", tint: .blue, title: "Notices", text: "Downloads, battery, clips")
+                Feature(symbol: "waveform", tint: .purple, title: "Kiki", text: "Talk with ⌃⌥Space")
             }
-            .padding(.top, 8)
+            .padding(.top, 6)
             Text("Hover the notch to open the Island. Everything runs on this Mac.")
-                .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.top, 4)
+                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2).padding(.top, 2)
             Spacer(minLength: 0)
         }
     }
 
     private struct Feature: View {
-        let symbol: String, title: String, text: String
+        let symbol: String, tint: KikiTint, title: String, text: String
         var body: some View {
-            VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.primary.opacity(0.06)))
-                Text(title).font(.system(size: 12.5, weight: .semibold))
-                Text(text).font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 7) {
+                KikiIconTile(symbol: symbol, tint: tint, size: 36)
+                Text(title).font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+                Text(text).font(.system(size: 11)).foregroundStyle(Kiki.ink2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 112)
+            .frame(width: 132, height: 108)
+            .kikiGlass(radius: 16, opacity: 0.55)
         }
     }
 }
@@ -125,46 +136,43 @@ private struct ActivitiesPage: View {
     @ObservedObject var prefs: NudgePreferences
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            PageHeader(title: "Pick what shows up", subtitle: "Turn on only what you want in the notch. You can change this anytime in Settings.")
+        VStack(alignment: .leading, spacing: 18) {
+            PageHeader(eyebrow: "Step 1 of 2", title: "Pick what shows up",
+                       subtitle: "Turn on only what you want in the notch. You can change this anytime in Settings.")
             let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
             ScrollView {
                 LazyVGrid(columns: cols, spacing: 12) {
-                    ActivityCard(symbol: "music.note", title: "Spotify app", text: "Now playing + controls", on: $prefs.spotifyEnabled)
-                    ActivityCard(symbol: "globe", title: "Spotify in Brave", text: "open.spotify.com, no add-on", on: $prefs.spotifyWebEnabled)
-                    ActivityCard(symbol: "timer", title: "Focus timer", text: "25/5 or custom, in the notch", on: $prefs.focusTimerEnabled)
-                    ActivityCard(symbol: "battery.75percent", title: "Battery", text: "Charger in/out, low battery", on: $prefs.batteryEnabled)
-                    ActivityCard(symbol: "arrow.down.circle", title: "Downloads", text: "When a file finishes", on: $prefs.downloadsEnabled)
-                    ActivityCard(symbol: "doc.on.clipboard", title: "Clipboard clips", text: "Copies, secrets skipped", on: $prefs.clipboardEnabled)
-                    ActivityCard(symbol: "calendar", title: "Calendar", text: "Next meeting + Join button", on: $prefs.calendarEnabled)
-                    ActivityCard(symbol: "speaker.wave.2", title: "Volume", text: "Volume level in the notch", on: $prefs.volumeHUDEnabled)
-                    ActivityCard(symbol: "headphones", title: "Bluetooth", text: "AirPods & devices connect", on: $prefs.bluetoothEnabled)
+                    ActivityCard(symbol: "music.note", tint: .green, title: "Spotify app", text: "Now playing + controls", on: $prefs.spotifyEnabled)
+                    ActivityCard(symbol: "globe", tint: .orange, title: "Spotify in Brave", text: "open.spotify.com, no add-on", on: $prefs.spotifyWebEnabled)
+                    ActivityCard(symbol: "timer", tint: .yellow, title: "Focus timer", text: "25/5 or custom, in the notch", on: $prefs.focusTimerEnabled)
+                    ActivityCard(symbol: "battery.75percent", tint: .green, title: "Battery", text: "Charger in/out, low battery", on: $prefs.batteryEnabled)
+                    ActivityCard(symbol: "arrow.down.circle.fill", tint: .blue, title: "Downloads", text: "When a file finishes", on: $prefs.downloadsEnabled)
+                    ActivityCard(symbol: "doc.on.clipboard.fill", tint: .purple, title: "Clipboard clips", text: "Copies, secrets skipped", on: $prefs.clipboardEnabled)
+                    ActivityCard(symbol: "calendar", tint: .red, title: "Calendar", text: "Next meeting + Join button", on: $prefs.calendarEnabled)
+                    ActivityCard(symbol: "speaker.wave.2.fill", tint: .teal, title: "Volume", text: "Volume level in the notch", on: $prefs.volumeHUDEnabled)
+                    ActivityCard(symbol: "headphones", tint: .sky, title: "Bluetooth", text: "AirPods & devices connect", on: $prefs.bluetoothEnabled)
                 }
-                .padding(.bottom, 4)
+                .padding(.bottom, 6).padding(.horizontal, 2)
             }
             .scrollIndicators(.never)
         }
     }
 
     private struct ActivityCard: View {
-        let symbol: String, title: String, text: String
+        let symbol: String, tint: KikiTint, title: String, text: String
         @Binding var on: Bool
         var body: some View {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(on ? Color.white : Color.primary)
-                    .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(on ? Color.black : Color.primary.opacity(0.07)))
+                KikiIconTile(symbol: symbol, tint: tint, size: 36, dimmed: !on)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13, weight: .semibold))
-                    Text(text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(title).font(Kiki.heading(13.5)).foregroundStyle(Kiki.ink)
+                    Text(text).font(.system(size: 11.5)).foregroundStyle(Kiki.ink2).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Toggle("", isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Kiki.sun)
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(on ? 0.06 : 0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.primary.opacity(on ? 0.16 : 0.07)))
+            .kikiGlass(radius: 16, opacity: on ? 0.72 : 0.45, shadow: on)
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { on.toggle() } }
             .animation(.easeOut(duration: 0.15), value: on)
@@ -184,88 +192,33 @@ private struct PermissionsPage: View {
     }
 
     var body: some View {
+        let ks = kinds
+        let granted = ks.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
         VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: "Permissions, explained",
-                       subtitle: "macOS asks before HeyKiki can do anything. Grant only what your activities need — the ticks update live.")
+            PageHeader(eyebrow: "Step 2 of 2", title: "Kiki asks first",
+                       subtitle: "Nothing is switched on behind your back. Tap Allow and macOS shows its own prompt — grant only what your activities need.")
+            KikiPermissionProgress(granted: granted, total: ks.count)
+                .padding(.horizontal, 14).padding(.vertical, 11)
+                .kikiGlass(radius: 14, opacity: 0.5, shadow: false)
             ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(kinds) { k in
-                        PermissionRow(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
+                VStack(spacing: 9) {
+                    ForEach(ks) { k in
+                        KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
                     }
+                    VStack(alignment: .leading, spacing: 5) {
+                        if prefs.downloadsEnabled {
+                            Label("Downloads: macOS asks the first time HeyKiki looks at your Downloads folder.", systemImage: "arrow.down.circle")
+                        }
+                        Label("Microphone, Speech and Accessibility are optional — only for talking to Kiki and media keys.", systemImage: "info.circle")
+                        Label("Change any of these later in Settings › Permissions.", systemImage: "gearshape")
+                    }
+                    .font(.system(size: 11.5)).foregroundStyle(Kiki.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4).padding(.horizontal, 4)
                 }
+                .padding(.bottom, 6).padding(.horizontal, 2)
             }
             .scrollIndicators(.never)
-            VStack(alignment: .leading, spacing: 4) {
-                if prefs.downloadsEnabled {
-                    Label("Downloads: macOS asks the first time HeyKiki looks at your Downloads folder.", systemImage: "arrow.down.circle")
-                }
-                Label("Microphone, Speech and Accessibility are optional — only for talking to Kiki and media keys.", systemImage: "info.circle")
-            }
-            .font(.system(size: 11.5)).foregroundStyle(.secondary)
-        }
-    }
-
-    private struct PermissionRow: View {
-        let kind: PermissionKind
-        let state: PermissionState
-        let grant: () -> Void
-
-        var body: some View {
-            HStack(spacing: 12) {
-                Image(systemName: kind.symbol).font(.system(size: 14, weight: .semibold))
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.07)))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(kind.title).font(.system(size: 13, weight: .semibold))
-                        if kind.isOptional {
-                            Text("Optional").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 5).padding(.vertical, 1.5)
-                                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                        }
-                    }
-                    Text(kind.reason).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                StatusPill(state: state)
-                switch state.action {
-                case .prompt: Button("Grant", action: grant).buttonStyle(KikiPrimaryButton(compact: true))
-                case .openSettings: Button(state == .needsAppRunning ? "Settings" : "Open Settings", action: grant).buttonStyle(KikiSecondaryButton(compact: true))
-                case .none: EmptyView()
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.035)))
-            .animation(.easeOut(duration: 0.2), value: state)
-        }
-    }
-
-    private struct StatusPill: View {
-        let state: PermissionState
-        var body: some View {
-            HStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 11, weight: .bold))
-                Text(state.label).font(.system(size: 11, weight: .medium))
-            }
-            .foregroundStyle(color)
-            .fixedSize()
-        }
-        private var icon: String {
-            switch state {
-            case .granted: return "checkmark.circle.fill"
-            case .denied: return "exclamationmark.circle.fill"
-            case .needsAppRunning: return "play.circle"
-            case .unavailable: return "minus.circle"
-            case .notDetermined: return "circle.dashed"
-            }
-        }
-        private var color: Color {
-            switch state {
-            case .granted: return .green
-            case .denied: return .orange
-            default: return .secondary
-            }
         }
     }
 }
@@ -273,35 +226,39 @@ private struct PermissionsPage: View {
 private struct DonePage: View {
     @ObservedObject var prefs: NudgePreferences
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             Spacer(minLength: 0)
-            KikiGhost(size: 64)
+            KikiGhost(size: 70, style: .floating)
             VStack(spacing: 8) {
-                Text("You're all set").font(.system(size: 30, weight: .bold)).tracking(-0.4)
-                Text("Kiki is now living in your notch.").font(.system(size: 16)).foregroundStyle(.secondary)
+                Text("You're all set").font(Kiki.title(38)).tracking(-0.6).foregroundStyle(Kiki.ink)
+                Text("Kiki is now living in your notch.").font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(Kiki.ink2)
             }
-            VStack(spacing: 10) {
-                Tip(keys: "Hover", text: "Move the pointer to the notch to open the Island")
-                Tip(keys: "⌃⌥N", text: "Show or hide the Island from anywhere")
-                Tip(keys: prefs.voiceShortcutLabel, text: "Talk to Kiki — press again when you're done")
-                Tip(keys: "Ghost", text: "The ghost in the menu bar has Settings and this tour")
+            VStack(spacing: 12) {
+                Tip(keys: "Hover", symbol: "cursorarrow.motionlines", text: "Move the pointer to the notch to open the Island")
+                Tip(keys: "⌃⌥N", symbol: "keyboard", text: "Show or hide the Island from anywhere")
+                Tip(keys: prefs.voiceShortcutLabel, symbol: "waveform", text: "Talk to Kiki — press again when you're done")
+                Tip(keys: "Ghost", symbol: "menubar.rectangle", text: "The ghost in the menu bar has Settings and this tour")
             }
-            .frame(maxWidth: 440)
+            .padding(18)
+            .frame(maxWidth: 500)
+            .kikiGlass(radius: 20, opacity: 0.62)
             .padding(.top, 6)
             Spacer(minLength: 0)
         }
     }
 
     private struct Tip: View {
-        let keys: String, text: String
+        let keys: String, symbol: String, text: String
         var body: some View {
             HStack(spacing: 14) {
-                Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 9).frame(width: 92, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-                Text(text).font(.system(size: 13))
+                Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Kiki.ink)
+                    .padding(.horizontal, 9).frame(width: 96, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Kiki.ink.opacity(0.10)))
+                    .shadow(color: Kiki.ink.opacity(0.08), radius: 0, y: 1.5)
+                Text(text).font(.system(size: 13)).foregroundStyle(Kiki.ink)
                 Spacer()
+                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Kiki.ink3)
             }
         }
     }
@@ -310,65 +267,57 @@ private struct DonePage: View {
 // MARK: - Shared pieces
 
 private struct PageHeader: View {
-    let title: String, subtitle: String
+    let eyebrow: String, title: String, subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 26, weight: .bold)).tracking(-0.4)
-            Text(subtitle).font(.system(size: 13.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(eyebrow.uppercased()).font(.system(size: 10.5, weight: .bold, design: .rounded)).tracking(1.2)
+                .foregroundStyle(Kiki.sun)
+            Text(title).font(Kiki.title(30)).tracking(-0.5).foregroundStyle(Kiki.ink)
+            Text(subtitle).font(.system(size: 13.5)).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
-}
-
-/// The HeyKiki ghost (same artwork as the menu bar icon), drawn white on a soft black tile.
-struct KikiGhost: View {
-    var size: CGFloat = 64
-    var body: some View {
-        Group {
-            if let img = Self.image {
-                Image(nsImage: img).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
-            } else {
-                Image(systemName: "face.dashed").resizable().scaledToFit()
-            }
-        }
-        .foregroundStyle(Color.white)
-        .frame(width: size * 0.62, height: size * 0.62)
-        .frame(width: size, height: size)
-        .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.black))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-    }
-
-    static let image: NSImage? = {
-        for name in ["KikiGhost", "MenuBarIcon@3x", "MenuBarIcon@2x"] {
-            if let url = Bundle.main.url(forResource: name, withExtension: "png"), let img = NSImage(contentsOf: url) {
-                img.isTemplate = true
-                return img
-            }
-        }
-        return nil
-    }()
 }
 
 /// A small drawing of the Island under a notch — illustrative only, not live content.
 private struct IslandIllustration: View {
     @LocalState private var expanded = false
+
     var body: some View {
         ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(LinearGradient(colors: [Color(white: 0.93), Color(white: 0.86)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 440, height: 120)
-            UnevenRoundedRectangle(bottomLeadingRadius: expanded ? 26 : 12, bottomTrailingRadius: expanded ? 26 : 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.75), Color.white.opacity(0.35)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.9), lineWidth: 1))
+                .overlay(alignment: .top) {
+                    // A faint menu bar.
+                    HStack(spacing: 10) {
+                        Image(systemName: "apple.logo").font(.system(size: 9))
+                        Capsule().fill(Kiki.ink.opacity(0.25)).frame(width: 26, height: 4)
+                        Capsule().fill(Kiki.ink.opacity(0.18)).frame(width: 20, height: 4)
+                        Spacer()
+                        Capsule().fill(Kiki.ink.opacity(0.18)).frame(width: 18, height: 4)
+                        Capsule().fill(Kiki.ink.opacity(0.25)).frame(width: 30, height: 4)
+                    }
+                    .foregroundStyle(Kiki.ink.opacity(0.5))
+                    .padding(.horizontal, 14).frame(height: 22)
+                }
+                .frame(width: 460, height: 128)
+                .shadow(color: Color(red: 0.12, green: 0.24, blue: 0.40).opacity(0.12), radius: 18, y: 8)
+            UnevenRoundedRectangle(bottomLeadingRadius: expanded ? 26 : 10, bottomTrailingRadius: expanded ? 26 : 10, style: .continuous)
                 .fill(Color.black)
-                .frame(width: expanded ? 330 : 150, height: expanded ? 92 : 26)
+                .frame(width: expanded ? 340 : 140, height: expanded ? 96 : 22)
+                .shadow(color: Color(red: 1, green: 0.6, blue: 0.3).opacity(expanded ? 0.35 : 0), radius: 18, y: 6)
                 .overlay(alignment: .top) {
                     if expanded {
                         HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 50, height: 50)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(red: 1, green: 0.55, blue: 0.35), Color(red: 1, green: 0.80, blue: 0.40)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .overlay(Image(systemName: "music.note").font(.system(size: 18, weight: .bold)).foregroundStyle(.white.opacity(0.9)))
+                                .frame(width: 52, height: 52)
                             VStack(alignment: .leading, spacing: 5) {
-                                Capsule().fill(Color.white.opacity(0.9)).frame(width: 120, height: 8)
-                                Capsule().fill(Color.white.opacity(0.45)).frame(width: 80, height: 7)
-                                HStack(spacing: 14) {
+                                Capsule().fill(Color.white.opacity(0.92)).frame(width: 124, height: 8)
+                                Capsule().fill(Color.white.opacity(0.45)).frame(width: 82, height: 7)
+                                HStack(spacing: 15) {
                                     Image(systemName: "backward.fill"); Image(systemName: "pause.fill"); Image(systemName: "forward.fill")
                                 }
                                 .font(.system(size: 11)).foregroundStyle(Color.white).padding(.top, 3)
@@ -381,6 +330,7 @@ private struct IslandIllustration: View {
                     }
                 }
         }
+        .accessibilityHidden(true)
         .onAppear {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.78).delay(0.5)) { expanded = true }
         }
@@ -391,35 +341,9 @@ private struct KikiMiniBars: View {
     var body: some View {
         HStack(spacing: 2.5) {
             ForEach([10.0, 16, 8, 13], id: \.self) { h in
-                Capsule().fill(Color.green).frame(width: 3, height: h)
+                Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.8, blue: 0.4), Color(red: 1, green: 0.5, blue: 0.3)],
+                                              startPoint: .top, endPoint: .bottom)).frame(width: 3, height: h)
             }
         }
-    }
-}
-
-struct KikiPrimaryButton: ButtonStyle {
-    var compact = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: compact ? 12 : 13.5, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, compact ? 12 : 18)
-            .frame(height: compact ? 26 : 34)
-            .background(Capsule().fill(Color.black.opacity(configuration.isPressed ? 0.7 : 1)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
-            .contentShape(Capsule())
-    }
-}
-
-struct KikiSecondaryButton: ButtonStyle {
-    var compact = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: compact ? 12 : 13.5, weight: .medium))
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, compact ? 12 : 16)
-            .frame(height: compact ? 26 : 34)
-            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07)))
-            .contentShape(Capsule())
     }
 }

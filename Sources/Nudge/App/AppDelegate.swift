@@ -168,15 +168,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyActivityPreferences()
     }
 
+    /// Last applied on/off for permission-gated activities (nil before the first apply at launch).
+    private var appliedCalendar: Bool?
+    private var appliedBluetooth: Bool?
+
     private func applyActivityPreferences() {
+        // Only a fresh off→on switch by the user may show a macOS prompt; launch never does.
+        let askCalendar = appliedCalendar == false && prefs.calendarEnabled
+        let askBluetooth = appliedBluetooth == false && prefs.bluetoothEnabled
+        appliedCalendar = prefs.calendarEnabled
+        appliedBluetooth = prefs.bluetoothEnabled
         if !prefs.focusTimerEnabled && focusTimer.state != nil { focusTimer.stop() }
         if prefs.batteryEnabled { battery.start() } else { battery.stop() }
         if prefs.downloadsEnabled { downloads.start() } else { downloads.stop() }
-        if prefs.calendarEnabled { calendar.start() } else { calendar.stop() }
+        if prefs.calendarEnabled { calendar.start(requestIfNeeded: askCalendar) } else { calendar.stop() }
         // Volume HUD: opt-in. CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
         if prefs.volumeHUDEnabled { volume.start() } else { volume.stop() }
         if prefs.clipboardEnabled { clipboard.start() } else { clipboard.stop() }
-        if prefs.bluetoothEnabled { bluetooth.start(); bluetooth.recheck() } else { bluetooth.stop() }
+        if prefs.bluetoothEnabled { bluetooth.start(requestIfNeeded: askBluetooth); bluetooth.recheck() } else { bluetooth.stop() }
     }
 
     private func volumeChanged(level: Double, muted: Bool) {
@@ -333,14 +342,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, showTour: { [weak self] in self?.openOnboarding() })
-            let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-            w.title = "Nudge Settings"
-            w.styleMask = [.titled, .closable, .miniaturizable]
+            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions,
+                                       showTour: { [weak self] in self?.openOnboarding() })
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
+                             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.contentViewController = NSHostingController(rootView: view)
+            w.title = "HeyKiki Settings"
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.isMovableByWindowBackground = true
+            w.appearance = NSAppearance(named: .aqua)   // the sky design is light-only
             w.isReleasedWhenClosed = false
             w.center()
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onboarding.permissions.stopPolling(owner: "settings") }
+            }
             preferencesWindow = w
         }
+        if SettingsRouter.shared.tab == .permissions { onboarding.permissions.startPolling(owner: "settings") }
         NSApp.activate(ignoringOtherApps: true)
         preferencesWindow?.makeKeyAndOrderFront(nil)
     }
