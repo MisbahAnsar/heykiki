@@ -1,0 +1,100 @@
+import Image from 'next/image'
+import { AppleLogo, IconCheck, IconMinus } from './Icons'
+import { DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
+
+type Row = [string, boolean]
+
+const free: Row[] = [
+  ['the island in your notch', true],
+  ['spotify app & spotify in brave', true],
+  ['focus timers', true],
+  ['battery, downloads, clipboard', true],
+  ['calendar with join button', true],
+  ['bluetooth & volume', true],
+  ['kiki’s voice & memory', false],
+]
+const pro: Row[] = [
+  ['everything in free', true],
+  ['kiki’s natural, instant voice', true],
+  ['morning brief & daily recap', true],
+  ['deep work & wind-down modes', true],
+  ['clipboard memory by voice', true],
+  ['quick capture to notes & reminders', true],
+  ['spoken alerts, so you never miss a thing', true],
+]
+
+function Card({ name, blurb, price, unit, image, cta, href, rows, featured = false }: {
+  name: string; blurb: string; price: string; unit: string; image: string; cta: React.ReactNode; href: string; rows: Row[]; featured?: boolean
+}) {
+  return (
+    <article className={`flex flex-col rounded-[26px] p-2 ${featured ? 'bg-ink text-white' : 'bg-wash'}`}>
+      <div className="relative h-[130px] overflow-hidden rounded-[20px]">
+        <Image src={image} alt="" fill sizes="(min-width: 768px) 520px, 100vw" className="object-cover" />
+        {featured && <span className="absolute right-3 top-3 rounded-full bg-white/85 px-2.5 py-1 font-mono text-[11px] font-semibold text-ink backdrop-blur">kiki talks back</span>}
+      </div>
+      <div className="flex flex-1 flex-col px-5 pb-5 pt-6">
+        <h3 className="text-[22px] font-semibold tracking-[-0.02em]">{name}</h3>
+        <p className={`mt-1 text-[15px] ${featured ? 'text-white/70' : 'text-ink-2'}`}>{blurb}</p>
+        <p className="mt-6 flex items-baseline gap-2">
+          <span className="text-[46px] font-medium leading-none tracking-[-0.04em]">{price}</span>
+          <span className={`text-[14px] ${featured ? 'text-white/70' : 'text-ink-2'}`}>{unit}</span>
+        </p>
+        <a
+          href={href}
+          className={`mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition ${
+            featured ? 'bg-white text-ink hover:bg-white/90' : 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] hover:bg-[#fafaf8]'
+          }`}
+        >
+          {cta}
+        </a>
+        <ul className="mt-6 grid gap-2.5 text-[14.5px]">
+          {rows.map(([label, on]) => (
+            <li key={label} className={`flex items-center gap-2.5 ${on ? '' : featured ? 'text-white/45' : 'text-ink-3'}`}>
+              {on ? <IconCheck className={`size-4 ${featured ? 'text-[#ffb067]' : 'text-leaf'}`} /> : <IconMinus className="size-4" />}
+              {label}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </article>
+  )
+}
+
+export function Pricing() {
+  return (
+    <section id="pricing" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="pricing-title">
+      <div className="grid gap-6 md:grid-cols-2 md:items-end">
+        <h2 id="pricing-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
+          start free. go pro when you want kiki to talk back.
+        </h2>
+        <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two plans, no tricks. the notch is free forever. pro is a license key you paste into heykiki — no account needed.</p>
+      </div>
+      <div className="mx-auto mt-12 grid max-w-[920px] gap-4 md:grid-cols-2">
+        <Card
+          name="free"
+          blurb="the notch, on your mac."
+          price="$0"
+          unit="forever. no card, no account."
+          image="/sky/strip-meadow.jpg"
+          href={DOWNLOAD_URL}
+          cta={<><AppleLogo className="size-4" /> download free</>}
+          rows={free}
+        />
+        <Card
+          name="pro"
+          blurb="kiki’s voice, memory and modes."
+          price={`$${PRO_PRICE}`}
+          unit="a month · cancel anytime"
+          image="/sky/strip-gold.jpg"
+          href={PRO_CHECKOUT_URL}
+          cta="get pro"
+          rows={pro}
+          featured
+        />
+      </div>
+      <p className="mx-auto mt-6 max-w-[620px] text-center text-[13.5px] leading-[1.6] text-ink-3">
+        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email — paste it in HeyKiki › Settings and pro unlocks. prices in USD; taxes may apply.
+      </p>
+    </section>
+  )
+}
