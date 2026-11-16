@@ -11,7 +11,11 @@ import NudgeCore
 ///  1. never runs unless the usage description is in Info.plist (so `swift run` builds stay safe),
 ///  2. checks `CBManager.authorization` first (a read that never prompts or crashes),
 ///  3. asks through CoreBluetooth (the supported way to show the prompt) when not determined, and
-///  4. registers IOBluetooth connect/disconnect notifications on the main thread only once allowed.
+///  4. registers IOBluetooth connect/disconnect notifications on the main thread only once allowed,
+///  5. takes the callback arguments as optionals (IOBluetooth may hand over nil; a non-optional Swift
+///     parameter would trap), and
+///  6. reads battery levels (AirPods, Magic devices) from `system_profiler SPBluetoothDataType -json`
+///     off the main thread, once per connect and only while access is allowed. No private API.
 /// Event-driven: no polling.
 @MainActor
 final class BluetoothWatcher: NSObject {
@@ -25,6 +29,7 @@ final class BluetoothWatcher: NSObject {
     private var central: CBCentralManager?
     /// Connect notifications fire at once for devices that are already connected: stay quiet for those.
     private var quietUntil = Date.distantPast
+    private var batteryLookupInFlight = false
 
     static var hasUsageDescription: Bool {
         Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil
@@ -92,8 +97,8 @@ final class BluetoothWatcher: NSObject {
         Log.app.info("Bluetooth watcher: \(ok ? "watching" : "unavailable", privacy: .public)")
     }
 
-    @objc private func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        guard enabled else { return }
+    @objc private func deviceConnected(_ note: IOBluetoothUserNotification?, device: IOBluetoothDevice?) {
+        guard enabled, let device else { return }
         let key = device.addressString ?? device.name ?? UUID().uuidString
         if disconnectNotes[key] == nil {
             disconnectNotes[key] = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
@@ -102,8 +107,8 @@ final class BluetoothWatcher: NSObject {
         post(device, connected: true)
     }
 
-    @objc private func deviceDisconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        guard enabled else { return }
+    @objc private func deviceDisconnected(_ note: IOBluetoothUserNotification?, device: IOBluetoothDevice?) {
+        guard enabled, let device else { return }
         let key = device.addressString ?? device.name ?? ""
         disconnectNotes.removeValue(forKey: key)?.unregister()
         post(device, connected: false)
@@ -111,10 +116,51 @@ final class BluetoothWatcher: NSObject {
 
     private func post(_ device: IOBluetoothDevice, connected: Bool) {
         let name = device.name ?? ""
-        onEvent?(IslandNotice(id: "bluetooth",
-                              symbol: BluetoothLogic.symbol(name: name, major: device.deviceClassMajor, minor: device.deviceClassMinor),
-                              title: BluetoothLogic.title(name: name, connected: connected),
+        let symbol = BluetoothLogic.symbol(name: name, major: device.deviceClassMajor, minor: device.deviceClassMinor)
+        let title = BluetoothLogic.title(name: name, connected: connected)
+        onEvent?(IslandNotice(id: "bluetooth", symbol: symbol, title: title,
                               tone: connected ? .positive : .neutral, duration: 3.5, isTransient: true))
+        if connected { lookUpBattery(address: device.addressString, name: name, symbol: symbol, title: title) }
+    }
+
+    /// Adds "L 80% R 75%" (or "64%") to the connect notice when macOS reports a battery level.
+    private func lookUpBattery(address: String?, name: String, symbol: String, title: String) {
+        guard Self.status == .watching, !batteryLookupInFlight else { return }
+        batteryLookupInFlight = true
+        let postedAt = Date()
+        DispatchQueue.global(qos: .utility).async {
+            // AirPods report their levels a moment after connecting.
+            Thread.sleep(forTimeInterval: 1.2)
+            let data = Self.runSystemProfiler(timeout: 5)
+            let levels = data.flatMap { BluetoothBattery.levels(fromSystemProfilerJSON: $0, address: address, name: name) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.batteryLookupInFlight = false
+                    guard self.enabled, let levels, let label = levels.label, Date().timeIntervalSince(postedAt) < 8 else { return }
+                    let low = (levels.lowest ?? 100) <= 20
+                    self.onEvent?(IslandNotice(id: "bluetooth", symbol: symbol, title: title,
+                                               subtitle: low ? "Battery low" : "", tone: low ? .warning : .positive,
+                                               duration: 3.5, isTransient: true, accessory: label))
+                }
+            }
+        }
+    }
+
+    /// `system_profiler SPBluetoothDataType -json`, killed after `timeout` seconds. Nil on any failure.
+    nonisolated private static func runSystemProfiler(timeout: TimeInterval) -> Data? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        p.arguments = ["SPBluetoothDataType", "-json"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return nil }
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        killer.cancel()
+        return p.terminationStatus == 0 ? data : nil
     }
 
     /// Keeps a throwaway central alive just long enough for the prompt (onboarding).

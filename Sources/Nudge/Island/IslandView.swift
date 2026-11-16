@@ -15,6 +15,9 @@ struct IslandActions {
     var stopTimer: () -> Void = {}
     var extendTimer: (_ minutes: Int) -> Void = { _ in }
     var customMinutes: () -> Int = { 15 }
+    /// Next meeting for the expanded Island (Calendar activity), nil when none or not allowed.
+    var nextMeeting: () -> MeetingCandidate? = { nil }
+    var openURL: (URL) -> Void = { _ in }
     var ai = AIControls()
 }
 
@@ -583,15 +586,32 @@ private struct ExpandedIdleView: View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(ctx.date, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                    if let m = actions.nextMeeting() {
+                        // Next meeting replaces the date line: "Design sync · in 25 min".
+                        HStack(spacing: 5) {
+                            Image(systemName: m.service == nil ? "calendar" : "video.fill").font(.system(size: 9.5, weight: .semibold))
+                            Text(m.title).lineLimit(1).truncationMode(.tail)
+                            Text("· \(CalendarLogic.relative(to: m.start, now: ctx.date))").fixedSize()
+                        }
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.5))
+                        .foregroundStyle(m.start.timeIntervalSince(ctx.date) <= 5 * 60 ? Color.orange : Color.white.opacity(0.6))
+                        .frame(maxWidth: 230, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Next meeting \(m.title), \(CalendarLogic.relative(to: m.start, now: ctx.date))")
+                    } else {
+                        Text(ctx.date, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.5))
+                    }
                     Text(ctx.date, format: .dateTime.hour().minute())
                         .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color.white)
                 }
                 Spacer(minLength: 8)
-                if let battery = BatteryMonitor.read() {
+                if actions.nextMeeting() != nil {
+                    // The meeting line needs the room; battery stays in the menu bar and Battery notices.
+                    EmptyView()
+                } else if let battery = BatteryMonitor.read() {
                     VStack(alignment: .trailing, spacing: 2) {
                         Image(systemName: BatteryLogic.symbol(percent: battery.percent, charging: battery.isCharging))
                             .font(.system(size: 13, weight: .semibold))
@@ -612,6 +632,15 @@ private struct ExpandedIdleView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
+                }
+                if let m = actions.nextMeeting(), let link = m.link, m.start.timeIntervalSince(ctx.date) <= 15 * 60 {
+                    Button { actions.openURL(link) } label: {
+                        Image(systemName: "video.fill").font(.system(size: 13, weight: .semibold))
+                    }
+                    .buttonStyle(IslandButtonStyle(diameter: 34))
+                    .padding(.leading, 8)
+                    .help("Join \(m.title) (\(m.service ?? "link"))")
+                    .accessibilityLabel("Join \(m.title)")
                 }
                 Button(action: actions.ai.startVoice) {
                     Image(systemName: "mic.fill").font(.system(size: 14, weight: .semibold))

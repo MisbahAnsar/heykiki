@@ -62,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             stopTimer: { [weak self] in self?.focusTimer.stop() },
             extendTimer: { [weak self] minutes in self?.focusTimer.extend(minutes: Double(minutes)) },
             customMinutes: { [weak self] in self?.prefs.customTimerMinutes ?? 15 },
+            nextMeeting: { [weak self] in
+                guard let self, self.prefs.calendarEnabled else { return nil }
+                return self.devMeeting ?? self.calendar.next
+            },
+            openURL: { url in NSWorkspace.shared.open(url) },
             ai: AIControls(
                 startVoice: { [weak self] in self?.ai.startVoice() },
                 finishListening: { [weak self] in self?.ai.finishListening() },
@@ -170,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Last applied on/off for permission-gated activities (nil before the first apply at launch).
     private var appliedCalendar: Bool?
+    /// Developer mode only: a sample "next meeting" for screenshots (heykiki://dev/calendar-next).
+    private var devMeeting: MeetingCandidate?
     private var appliedBluetooth: Bool?
 
     private func applyActivityPreferences() {
@@ -181,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !prefs.focusTimerEnabled && focusTimer.state != nil { focusTimer.stop() }
         if prefs.batteryEnabled { battery.start() } else { battery.stop() }
         if prefs.downloadsEnabled { downloads.start() } else { downloads.stop() }
+        calendar.leadMinutes = prefs.calendarLeadMinutes
         if prefs.calendarEnabled { calendar.start(requestIfNeeded: askCalendar) } else { calendar.stop() }
         // Volume HUD: opt-in. CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
         if prefs.volumeHUDEnabled { volume.start() } else { volume.stop() }
@@ -299,6 +307,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activities.post(CalendarWatcher.notice(title: "Design sync (sample)", start: start,
                                                    time: start.formatted(date: .omitted, time: .shortened),
                                                    link: URL(string: "https://meet.google.com/abc-defg-hij")))
+        case "calendar-next":
+            // Sample next meeting for the expanded Island ("off" clears it; a number sets minutes from now).
+            if arg == "off" { devMeeting = nil; return }
+            let start = Date().addingTimeInterval((arg.flatMap(Double.init) ?? 25) * 60)
+            devMeeting = MeetingCandidate(id: "dev", title: "Design sync (sample)", start: start, end: start.addingTimeInterval(1800),
+                                          link: URL(string: "https://meet.google.com/abc-defg-hij"))
+        case "calendar-start":
+            let start = Date()
+            activities.post(CalendarWatcher.notice(for: MeetingCandidate(id: "dev", title: "Design sync (sample)", start: start,
+                                                                         end: start.addingTimeInterval(1800),
+                                                                         link: URL(string: "https://meet.google.com/abc-defg-hij")), kind: .start))
         case "volume":
             let pct = arg.flatMap(Double.init).map { min(100, max(0, $0)) } ?? 62
             activities.post(Self.volumeNotice(level: pct / 100, muted: arg == "mute"))
@@ -311,7 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activities.post(IslandNotice(id: "bluetooth",
                                          symbol: BluetoothLogic.symbol(name: "AirPods Pro", major: BluetoothLogic.majorAudio, minor: 0x06),
                                          title: BluetoothLogic.title(name: "AirPods Pro", connected: !disconnect),
-                                         tone: disconnect ? .neutral : .positive, duration: 3.5, isTransient: true))
+                                         tone: disconnect ? .neutral : .positive, duration: 3.5, isTransient: true,
+                                         accessory: disconnect ? "" : (BluetoothBattery.Levels(left: 80, right: 75).label ?? "")))
         default: break
         }
     }
@@ -378,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "accessibilityTrustedNow": AXIsProcessTrusted(), "islandStickySpace": island?.isPinnedInOwnSpace ?? false, "islandFrame": island.map { NSStringFromRect($0.panelFrame) } ?? "", "spotifyWebControlPath": SpotifyWebSource.lastControlPath.rawValue, "spotifyWebControlHint": SpotifyWebSource.controlHint ?? "", "artworkLookupEnabled": prefs.artworkLookup, "artworkLookupLast": ArtworkLookup.shared.lastStatus,
             "timer": focusTimer.state.map { ["kind": $0.kind.rawValue, "remaining": $0.remaining(), "running": $0.isRunning] as [String: Any] } ?? NSNull(),
             "battery": BatteryMonitor.read().map { ["percent": $0.percent, "onAC": $0.onAC, "charging": $0.isCharging] as [String: Any] } ?? NSNull(),
-            "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)", "bluetooth": "\(BluetoothWatcher.status)",
+            "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)", "calendarNext": calendar.next.map { ["startsIn": Int($0.start.timeIntervalSinceNow), "hasJoinLink": $0.link != nil] as [String: Any] } ?? NSNull(), "bluetooth": "\(BluetoothWatcher.status)",
             "volumeHUD": prefs.volumeHUDEnabled, "onboardingVersion": prefs.onboardingCompletedVersion, "onboardingVisible": onboarding.isVisible,
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
@@ -450,6 +470,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Developer mode only: draws each visible HeyKiki window into a PNG under Application Support/HeyKiki/snapshots
+    /// (works while the screen is locked or asleep, when screencapture cannot). Our own windows only.
+    private func snapshotWindows(name: String) {
+        guard let dir = NudgeConfig.defaultFileURL?.deletingLastPathComponent().appendingPathComponent("snapshots", isDirectory: true) else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (i, w) in NSApp.windows.enumerated() where w.isVisible {
+            guard let v = w.contentView, v.bounds.width > 1, v.bounds.height > 1,
+                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            let kind = w is NSPanel ? "island" : "window\(i)"
+            if let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: dir.appendingPathComponent("\(name)-\(kind).png"))
+            }
+        }
+    }
+
     /// Developer mode only: opens a throwaway window of our own, takes it full screen (a Space
     /// transition) and back, then closes it. Used to check the Island stays pinned at the notch.
     private var fullScreenTestWindow: NSWindow?
@@ -497,6 +533,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "assistant-demo": runAssistantDemo()
             case "ai": devAI(Array(parts.dropFirst()), url)
             case "notice": showDemoNotice()
+            case "snapshot": snapshotWindows(name: parts.dropFirst().first ?? "snap")
             case "fullscreen-test": runFullScreenTest()
             case "webtrack":
                 let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -509,7 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
             case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",
-                 "volume", "clipboard", "bluetooth":
+                 "volume", "clipboard", "bluetooth", "calendar-next", "calendar-start":
                 devTrigger(parts[0], parts.dropFirst().first)
             default: break
             }

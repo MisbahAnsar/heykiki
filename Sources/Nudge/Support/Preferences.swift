@@ -44,13 +44,15 @@ final class NudgePreferences: ObservableObject {
     @Published var customTimerMinutes: Int { didSet { defaults.set(customTimerMinutes, forKey: Keys.customTimerMinutes) } }
     @Published var batteryEnabled: Bool { didSet { defaults.set(batteryEnabled, forKey: Keys.battery) } }
     @Published var downloadsEnabled: Bool { didSet { defaults.set(downloadsEnabled, forKey: Keys.downloads) } }
-    /// Off by default: calendar access is requested only when the user turns this on.
+    /// On by default, but it only starts once Calendar access is allowed (Settings › Permissions). Never prompts at launch.
     @Published var calendarEnabled: Bool { didSet { defaults.set(calendarEnabled, forKey: Keys.calendar) } }
+    /// Minutes before a meeting for the heads-up (one of CalendarLogic.leadChoices).
+    @Published var calendarLeadMinutes: Int { didSet { defaults.set(calendarLeadMinutes, forKey: Keys.calendarLead) } }
     /// Volume live activity in the notch (Boring Notch / Alcove-style HUD).
     @Published var volumeHUDEnabled: Bool { didSet { defaults.set(volumeHUDEnabled, forKey: Keys.volumeHUD) } }
     /// Clipboard “Clips” — brief notice when you copy text, links, files or images.
     @Published var clipboardEnabled: Bool { didSet { defaults.set(clipboardEnabled, forKey: Keys.clipboard) } }
-    /// Bluetooth connect / disconnect live activity.
+    /// Bluetooth connect / disconnect live activity. On by default; waits for Bluetooth access (Settings › Permissions).
     @Published var bluetoothEnabled: Bool { didSet { defaults.set(bluetoothEnabled, forKey: Keys.bluetooth) } }
     /// Highest welcome-tour revision the user has finished or closed (0 = never seen).
     var onboardingCompletedVersion: Int {
@@ -82,6 +84,7 @@ final class NudgePreferences: ObservableObject {
         static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
         static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
         static let battery = "ActivityBattery", downloads = "ActivityDownloads", calendar = "ActivityCalendar"
+        static let calendarLead = "CalendarLeadMinutes"
         static let volumeHUD = "ActivityVolumeHUD", clipboard = "ActivityClipboard", bluetooth = "ActivityBluetooth"
         static let developerMode = "NudgeDeveloperMode", onboardingVersion = "OnboardingCompletedVersion"
         static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
@@ -96,8 +99,8 @@ final class NudgePreferences: ObservableObject {
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
             Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
             Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
-            Keys.battery: true, Keys.downloads: true, Keys.calendar: false,
-            Keys.volumeHUD: false, Keys.clipboard: true, Keys.bluetooth: false,
+            Keys.battery: true, Keys.downloads: true, Keys.calendar: true, Keys.calendarLead: CalendarLogic.defaultLead,
+            Keys.volumeHUD: true, Keys.clipboard: true, Keys.bluetooth: true,
             Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
             Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
             Keys.aiSpeak: false, Keys.aiVoiceShortcut: true,
@@ -120,6 +123,7 @@ final class NudgePreferences: ObservableObject {
         batteryEnabled = defaults.bool(forKey: Keys.battery)
         downloadsEnabled = defaults.bool(forKey: Keys.downloads)
         calendarEnabled = defaults.bool(forKey: Keys.calendar)
+        calendarLeadMinutes = CalendarLogic.validLead(defaults.integer(forKey: Keys.calendarLead))
         volumeHUDEnabled = defaults.bool(forKey: Keys.volumeHUD)
         clipboardEnabled = defaults.bool(forKey: Keys.clipboard)
         bluetoothEnabled = defaults.bool(forKey: Keys.bluetooth)

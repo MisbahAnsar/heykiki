@@ -4,7 +4,8 @@ import NudgeCore
 /// Spotify web player (open.spotify.com) in Brave. No extension, no Spotify API, no login:
 /// - reads tab titles/URLs through Brave's AppleScript dictionary ("Track • Artist" while playing),
 /// - only talks to Brave while it is already running (never launches it),
-/// - polls gently: 2 s while a Spotify tab exists, 8 s while Brave runs without one, nothing otherwise,
+/// - polls gently (BravePollPolicy): 2 s while a Spotify tab plays, 4 s paused (10 s while Brave is in the background), 8 to 30 s while Brave runs
+///   without one (and right away when Brave comes to the front), 60 s while waiting for Allow, nothing otherwise,
 /// - controls: when Brave's optional "Allow JavaScript from Apple Events" is on, clicks the web player's
 ///   own buttons in that tab (precise: never hits another player). Otherwise system media keys (needs
 ///   Accessibility). The Island updates optimistically, is confirmed from the tab within ~1 s, and
@@ -45,6 +46,9 @@ final class SpotifyWebSource: MediaSource {
     private var permissionDenied = false
     private var jsBlockedUntil: Date?
     private var lastHintAt: Date?
+    /// Consecutive reads that found no Spotify tab (slows polling down).
+    private var emptyReads = 0
+    private var lastInterval: TimeInterval = 0
 
     /// Expected result of a control press, used for the optimistic UI.
     private struct Pending { var playing: Bool?; var fromTrack: String?; var deadline: Date; var path: ControlPath }
@@ -68,13 +72,31 @@ final class SpotifyWebSource: MediaSource {
                 self.clear()
             }
         })
+        // Brave coming to the front or going to the back is when a Spotify tab usually appears or changes.
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification] {
+            observers.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let bid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated { if bid == Self.braveBundleID { self?.pollSoonIfSlow() } }
+            })
+        }
+        // The user just tapped Allow (Settings or the tour): check again now instead of in a minute.
+        observers.append(NotificationCenter.default.addObserver(forName: PermissionCenter.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollSoonIfSlow() }
+        })
         if Self.isBraveRunning { schedule(after: 0.5) }
+    }
+
+    /// Polls within a second when the current cadence is slow (no tab, waiting for consent).
+    private func pollSoonIfSlow() {
+        guard started, Self.isBraveRunning, !inFlight, lastInterval > 2 else { return }
+        emptyReads = 0
+        schedule(after: 0.8)
     }
 
     func stop() {
         started = false
         timer?.invalidate(); timer = nil
-        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         clear()
     }
@@ -94,6 +116,7 @@ final class SpotifyWebSource: MediaSource {
     private func schedule(after interval: TimeInterval) {
         timer?.invalidate()
         guard started else { return }
+        lastInterval = interval
         let t = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -147,7 +170,12 @@ final class SpotifyWebSource: MediaSource {
                 let tabs = SpotifyWebParsing.parseTabs(out)
                 self.handle(tabs)
                 if let p = self.pending, p.deadline.addingTimeInterval(1) < Date() { self.pending = nil }   // never linger
-                self.schedule(after: self.pending != nil ? 0.35 : (tabs.isEmpty ? 8 : 2))
+                self.emptyReads = tabs.isEmpty ? self.emptyReads + 1 : 0
+                let state: BravePollPolicy.State = self.pending != nil ? .confirmingControl
+                    : tabs.isEmpty ? .noTab(misses: self.emptyReads)
+                    : (self.current?.isPlaying == true ? .playing
+                       : (NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.braveBundleID ? .paused : .pausedInBackground))
+                self.schedule(after: BravePollPolicy.interval(state))
             case .failure(let f) where f.needsConsent:
                 // Not asked yet: wait quietly for the user's Allow tap (Settings › Permissions).
                 if !self.reportedConsent {
@@ -156,7 +184,7 @@ final class SpotifyWebSource: MediaSource {
                                                         subtitle: "Settings › Permissions › Allow", tone: .warning, duration: 5)))
                 }
                 self.clear()
-                self.schedule(after: 5)
+                self.schedule(after: BravePollPolicy.interval(.waitingForConsent))
             case .failure(let f):
                 Log.media.error("Brave tabs script failed: \(f.code) \(f.message, privacy: .public)")
                 if f.isPermissionDenied {
@@ -169,9 +197,9 @@ final class SpotifyWebSource: MediaSource {
                                                             tone: .warning, duration: 5)))
                     }
                     self.clear()
-                    self.schedule(after: 30)   // no prompt is shown again once denied; check rarely
+                    self.schedule(after: BravePollPolicy.interval(.denied))   // no prompt once denied; check rarely
                 } else {
-                    self.schedule(after: 5)
+                    self.schedule(after: BravePollPolicy.interval(.failed))
                 }
             }
         }

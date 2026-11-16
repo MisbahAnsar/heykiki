@@ -2,20 +2,26 @@ import AppKit
 import EventKit
 import NudgeCore
 
-/// Shows the next timed meeting ~5 minutes before it starts. Full calendar access is requested only
-/// when the user turns the Calendar activity on (default off). One one-shot timer; refreshes on
-/// EKEventStoreChanged, wake from sleep, and after each fire. No polling loop.
+/// Calendar activity: keeps the next timed meeting (shown in the expanded Island) and posts a heads-up
+/// `leadMinutes` before it starts, plus a "starting now" alert with Join. All-day, cancelled and declined
+/// events are skipped (CalendarLogic). Starts only with full Calendar access; at launch HeyKiki never
+/// prompts (the user taps Allow in Settings › Permissions). One one-shot timer; refreshes on
+/// EKEventStoreChanged, wake from sleep, a lead-time change and after each fire. No polling loop.
 @MainActor
 final class CalendarWatcher {
     enum Status: Equatable { case off, waiting, active, denied }
     private(set) static var status: Status = .off
 
     var onMeeting: ((IslandNotice) -> Void)?
+    /// The meeting the expanded Island shows (nil when nothing relevant in the next 12 hours).
+    private(set) var next: MeetingCandidate?
+    var leadMinutes = CalendarLogic.defaultLead {
+        didSet { if leadMinutes != oldValue { refresh() } }
+    }
     private let store = EKEventStore()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
-    private var announced: Set<String> = []
-    static let lead: TimeInterval = 5 * 60
+    private var shown: Set<String> = []
 
     /// `requestIfNeeded` is true only when the user just switched Calendar on; at launch HeyKiki never prompts.
     func start(requestIfNeeded: Bool = true) {
@@ -39,6 +45,7 @@ final class CalendarWatcher {
         timer?.invalidate(); timer = nil
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers.removeAll()
+        next = nil
         Self.status = .off
     }
 
@@ -55,35 +62,41 @@ final class CalendarWatcher {
 
     private func refresh() {
         timer?.invalidate(); timer = nil
-        guard Self.status == .active else { return }
+        guard Self.status == .active else { next = nil; return }
         let now = Date()
-        let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-60), end: now.addingTimeInterval(12 * 3600), calendars: nil)
-        let next = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.startDate > now.addingTimeInterval(-30) && $0.status != .canceled && !announced.contains(key($0)) }
-            .sorted { $0.startDate < $1.startDate }
-            .first
-        let fireAt: Date
-        if let next {
-            let at = next.startDate.addingTimeInterval(-Self.lead)
-            if at <= now { announce(next); return }
-            fireAt = at
-        } else {
-            fireAt = now.addingTimeInterval(3 * 3600)   // nothing soon: look again later
+        let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-CalendarLogic.stillNextAfterStart),
+                                            end: now.addingTimeInterval(12 * 3600), calendars: nil)
+        let candidates = store.events(matching: pred).map(Self.candidate)
+        next = CalendarLogic.next(candidates, now: now)
+        if let m = next, let kind = CalendarLogic.dueAlert(m, leadMinutes: leadMinutes, now: now, shown: shown) {
+            // Mark every alert at or before this one as shown, so a late start never replays the heads-up.
+            for a in CalendarLogic.alertTimes(m, leadMinutes: leadMinutes) where a.at <= now { shown.insert(CalendarLogic.alertKey(m, a.kind)) }
+            onMeeting?(Self.notice(for: m, kind: kind))
         }
+        let fireAt = CalendarLogic.nextWake(next, leadMinutes: leadMinutes, now: now)
         let t = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
-        t.tolerance = 5
+        t.tolerance = 2
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 
-    private func key(_ e: EKEvent) -> String { "\(e.calendarItemIdentifier)@\(e.startDate.timeIntervalSince1970)" }
+    private static func candidate(_ e: EKEvent) -> MeetingCandidate {
+        let declined = e.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined
+        return MeetingCandidate(id: e.calendarItemIdentifier, title: (e.title ?? "").isEmpty ? "Meeting" : e.title!,
+                                start: e.startDate, end: e.endDate, isAllDay: e.isAllDay, isCanceled: e.status == .canceled,
+                                isDeclined: declined, link: MeetingLinks.find(in: [e.url?.absoluteString, e.location, e.notes]))
+    }
 
-    private func announce(_ e: EKEvent) {
-        announced.insert(key(e))
-        let link = MeetingLinks.find(in: [e.url?.absoluteString, e.location, e.notes])
-        let time = e.startDate.formatted(date: .omitted, time: .shortened)
-        onMeeting?(Self.notice(title: e.title ?? "Meeting", start: e.startDate, time: time, link: link))
-        refresh()
+    static func notice(for m: MeetingCandidate, kind: CalendarLogic.AlertKind) -> IslandNotice {
+        let time = m.start.formatted(date: .omitted, time: .shortened)
+        switch kind {
+        case .lead: return notice(title: m.title, start: m.start, time: time, link: m.link)
+        case .start:
+            let subtitle = m.service.map { "\($0) · starting now" } ?? "Starting now · \(time)"
+            return IslandNotice(id: "calendar.\(Int(m.start.timeIntervalSince1970)).start", symbol: m.service == nil ? "calendar" : "video.fill",
+                                title: m.title, subtitle: subtitle, tone: .positive, duration: 15, isTransient: true,
+                                action: m.link.map { .openURL($0) }, buttonTitle: m.link == nil ? nil : "Join")
+        }
     }
 
     static func notice(title: String, start: Date, time: String, link: URL?) -> IslandNotice {

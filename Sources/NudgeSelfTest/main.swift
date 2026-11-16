@@ -417,5 +417,59 @@ do {
     UserDefaults.standard.removePersistentDomain(forName: suite + "-fresh")
 }
 
+// MARK: Free plan: calendar next meeting + alerts, Bluetooth battery, Brave polling cadence
+do {
+    let now = Date(timeIntervalSince1970: 2_000_000)
+    func m(_ id: String, _ startMin: Double, _ lenMin: Double = 30, allDay: Bool = false, canceled: Bool = false, declined: Bool = false, link: String? = nil) -> MeetingCandidate {
+        MeetingCandidate(id: id, title: id, start: now.addingTimeInterval(startMin * 60), end: now.addingTimeInterval((startMin + lenMin) * 60),
+                         isAllDay: allDay, isCanceled: canceled, isDeclined: declined, link: link.flatMap(URL.init(string:)))
+    }
+    let evs = [m("allday", -60, 24 * 60, allDay: true), m("declined", 10, declined: true), m("cancel", 12, canceled: true),
+               m("later", 40), m("soon", 20), m("old", -30)]
+    check(CalendarLogic.next(evs, now: now)?.id == "soon", "cal: next skips all-day, declined, cancelled, past")
+    check(CalendarLogic.next([m("justStarted", -3)], now: now)?.id == "justStarted", "cal: just-started meeting still next")
+    check(CalendarLogic.next([m("startedLong", -10)], now: now) == nil, "cal: meeting started 10 min ago is not next")
+    check(CalendarLogic.next([m("tomorrow", 13 * 60)], now: now) == nil, "cal: beyond 12 h horizon ignored")
+    check(CalendarLogic.validLead(10) == 10 && CalendarLogic.validLead(0) == 5 && CalendarLogic.validLead(7) == 5, "cal: lead choices")
+
+    let soon = m("soon", 20, link: "https://meet.google.com/abc-defg-hij")
+    check(soon.service == "Meet", "cal: service from link")
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: now, shown: []) == nil, "cal: nothing due 20 min out")
+    let at15 = now.addingTimeInterval(15 * 60 + 1)
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: at15, shown: []) == .lead, "cal: lead alert due at T-5")
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: at15, shown: [CalendarLogic.alertKey(soon, .lead)]) == nil, "cal: lead alert once")
+    let atStart = now.addingTimeInterval(20 * 60 + 5)
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: atStart, shown: [CalendarLogic.alertKey(soon, .lead)]) == .start, "cal: start alert at T-0")
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: atStart, shown: []) == .start, "cal: late launch shows start, not stale heads-up")
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 5, now: now.addingTimeInterval(24 * 60), shown: []) == nil, "cal: no start alert 4 min late")
+    check(CalendarLogic.alertTimes(soon, leadMinutes: 1).count == 1, "cal: 1-min lead has no separate start alert")
+    check(CalendarLogic.dueAlert(soon, leadMinutes: 10, now: now.addingTimeInterval(10 * 60 + 1), shown: []) == .lead, "cal: 10-min lead")
+    check(CalendarLogic.nextWake(soon, leadMinutes: 5, now: now) == now.addingTimeInterval(15 * 60), "cal: wakes at the heads-up")
+    check(CalendarLogic.nextWake(nil, leadMinutes: 5, now: now) == now.addingTimeInterval(3 * 3600), "cal: slow wake with nothing next")
+    check(CalendarLogic.relative(to: now.addingTimeInterval(4 * 60), now: now) == "in 4 min"
+          && CalendarLogic.relative(to: now.addingTimeInterval(65 * 60), now: now) == "in 1 h 5 min"
+          && CalendarLogic.relative(to: now.addingTimeInterval(120 * 60), now: now) == "in 2 h"
+          && CalendarLogic.relative(to: now.addingTimeInterval(-60), now: now) == "now", "cal: relative time text")
+
+    let sp = """
+    {"SPBluetoothDataType":[{"device_connected":[{"AirPods Pro":{"device_address":"AA:BB:CC:DD:EE:FF","device_batteryLevelLeft":"80%","device_batteryLevelRight":"75%","device_batteryLevelCase":"40%"}},
+    {"Magic Mouse":{"device_address":"11:22:33:44:55:66","device_batteryLevelMain":"15%"}},{"Rockerz":{"device_address":"99:88:77:66:55:44"}}]}]}
+    """
+    let d = Data(sp.utf8)
+    let pods = BluetoothBattery.levels(fromSystemProfilerJSON: d, address: "aa-bb-cc-dd-ee-ff", name: "AirPods Pro")
+    check(pods?.label == "L 80% R 75%" && pods?.caseLevel == 40 && pods?.lowest == 75, "bt: AirPods left/right by address")
+    let mouse = BluetoothBattery.levels(fromSystemProfilerJSON: d, address: nil, name: "Magic Mouse")
+    check(mouse?.label == "15%" && mouse?.lowest == 15, "bt: single battery by name")
+    check(BluetoothBattery.levels(fromSystemProfilerJSON: d, address: "99-88-77-66-55-44", name: "Rockerz") == nil, "bt: no battery reported -> nil")
+    check(BluetoothBattery.levels(fromSystemProfilerJSON: Data("nope".utf8), address: nil, name: "x") == nil, "bt: bad json is safe")
+    check(BluetoothBattery.levels(fromSystemProfilerJSON: d, address: "00-00-00-00-00-00", name: "AirPods Pro") == nil, "bt: wrong address never matches by name")
+
+    check(BravePollPolicy.interval(.playing) == 2 && BravePollPolicy.interval(.paused) == 4, "brave: quick while a tab exists")
+    check(BravePollPolicy.interval(.noTab(misses: 1)) == 8 && BravePollPolicy.interval(.noTab(misses: 4)) == 15
+          && BravePollPolicy.interval(.noTab(misses: 50)) == 30, "brave: backs off without a tab")
+    check(BravePollPolicy.interval(.waitingForConsent) == 60 && BravePollPolicy.interval(.denied) == 60, "brave: slow while not allowed")
+    check(BravePollPolicy.interval(.pausedInBackground) == 10, "brave: paused tab in background polls gently")
+}
+
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

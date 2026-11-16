@@ -19,6 +19,8 @@ final class PermissionCenter: ObservableObject {
     private var automationInFlight = false
 
     static let spotifyID = "com.spotify.client"
+    /// Posted when any permission answer changes (watchers re-check right away instead of waiting).
+    static let didChange = Notification.Name("lol.heykiki.app.permissionsChanged")
     static let braveID = "com.brave.Browser"
 
     /// Live status while a permissions screen is visible. `owner` lets the tour and Settings poll independently.
@@ -53,7 +55,7 @@ final class PermissionCenter: ObservableObject {
         s[.speech] = Self.map(SFSpeechRecognizer.authorizationStatus())
         s[.calendar] = Self.map(EKEventStore.authorizationStatus(for: .event))
         s[.bluetooth] = BluetoothWatcher.authorization
-        if s != states { states = s }
+        if s != states { states = s; NotificationCenter.default.post(name: Self.didChange, object: nil) }
         refreshAutomation()
         onRefresh?()
     }
@@ -83,7 +85,7 @@ final class PermissionCenter: ObservableObject {
                         if v == .needsAppRunning, s[k] == .granted { continue }
                         s[k] = v
                     }
-                    if s != self.states { self.states = s }
+                    if s != self.states { self.states = s; NotificationCenter.default.post(name: Self.didChange, object: nil) }
                 }
             }
         }

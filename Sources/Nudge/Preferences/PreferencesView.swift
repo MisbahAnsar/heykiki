@@ -386,15 +386,22 @@ private struct ActivitiesTab: View {
                                 text: "Finished files in ~/Downloads (partial downloads ignored). Click the notice to reveal the file.",
                                 status: downloadsStatus)
                     ActivityRow(symbol: "calendar", tint: .red, title: "Calendar", on: $prefs.calendarEnabled,
-                                text: "About 5 minutes before your next meeting: its title, a countdown and a Join button for Meet, Zoom or Teams links.",
-                                status: calendarStatus, needsPermission: calendarNeedsPermission)
+                                text: "Your next meeting in the open Island, a heads-up with a countdown before it starts, and Join for Meet, Zoom or Teams links. All-day and declined events are skipped.",
+                                status: calendarStatus, needsPermission: calendarNeedsPermission) {
+                        if prefs.calendarEnabled {
+                            Picker("Heads-up", selection: $prefs.calendarLeadMinutes) {
+                                ForEach(CalendarLogic.leadChoices, id: \.self) { m in Text("\(m) min before").tag(m) }
+                            }
+                            .pickerStyle(.menu).fixedSize().font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+                        }
+                    }
                     ActivityRow(symbol: "doc.on.clipboard.fill", tint: .purple, title: "Clipboard clips", on: $prefs.clipboardEnabled,
                                 text: "A short clip notice after you copy text, a link, a file or an image. Passwords and API keys are skipped.")
                     ActivityRow(symbol: "speaker.wave.2.fill", tint: .teal, title: "Volume", on: $prefs.volumeHUDEnabled,
-                                text: "Volume level and mute in the notch when it changes. macOS still shows its own indicator too.")
+                                text: "Volume level and mute in the notch when you press the volume keys or change it anywhere. macOS may still show its own indicator too.")
                         .id("volume")
                     ActivityRow(symbol: "headphones", tint: .sky, title: "Bluetooth", on: $prefs.bluetoothEnabled,
-                                text: "A short notice when AirPods, a keyboard, a mouse or another device connects or disconnects.",
+                                text: "A short notice when AirPods, a keyboard, a mouse or another device connects or disconnects, with its battery level when macOS reports one.",
                                 status: bluetoothStatus, needsPermission: bluetoothNeedsPermission)
                         .id("bluetooth")
                 }

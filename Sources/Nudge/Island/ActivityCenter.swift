@@ -54,9 +54,14 @@ final class ActivityCenter: ObservableObject {
 
     func post(_ n: IslandNotice) {
         // Same id (e.g. "battery") replaces the queued one in place; otherwise wait in line.
-        if let i = queue.firstIndex(where: { $0.notice.id == n.id }) {
+        if let i = queue.firstIndex(where: { $0.notice.id == n.id }), i == 0 || n.id != "volume" {
             if i == 0 { shownNoticeID = nil; noticeTask?.cancel() }
             queue[i] = (n, Date())
+        } else if n.id == "volume" {
+            queue.removeAll { $0.notice.id == "volume" }
+            // The volume HUD answers a key press: show it now, ahead of anything waiting.
+            shownNoticeID = nil; noticeTask?.cancel()
+            queue.insert((n, Date()), at: 0)
         } else {
             queue.append((n, Date()))
         }

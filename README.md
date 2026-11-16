@@ -22,9 +22,9 @@ website (not the Mac App Store, whose sandbox would block the Automation/Accessi
 | **Battery** | on | Charger in/out, and once at 20% and 10%. Event-driven, no polling. |
 | **Downloads** | on | A notice when a file finishes in ~/Downloads; click to reveal in Finder. |
 | **Clipboard clips** | on | Short notice after a copy. Skips password-manager copies and secret-looking text. |
-| **Calendar** | off | ~5 min before the next meeting: title, live countdown, Join button for Meet/Zoom/Teams links. |
-| **Bluetooth** | off | Notice when AirPods or other devices connect/disconnect. |
-| **Volume HUD** | off | Shows volume in the notch. macOS still shows its own volume popup too. |
+| **Calendar** | on (after you allow Calendars) | Next meeting in the expanded island (title, "in 12 min"), a heads-up 1/5/10/15 min before (set in Settings) with a live countdown, a "starting now" notice, and Join for Meet/Zoom/Teams links. Skips all-day, cancelled and declined events. |
+| **Bluetooth** | on (after you allow Bluetooth) | Notice when AirPods or other devices connect/disconnect, with battery (e.g. "L 80% R 75%") when macOS reports it. |
+| **Volume HUD** | on | Shows volume and mute in the notch, for the volume keys and any other change. macOS still shows its own volume popup too. |
 
 Also: a clean 4-step **welcome tour** (reopen from the menu bar › Welcome Tour…), and **Settings** with
 General, Permissions, Activities, Music and Kiki voice. On notch-less displays the Island becomes a
@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift build && .build/debug/NudgeSelfTest    # self-tests (258 passing as of Nov 2026)
+swift build && .build/debug/NudgeSelfTest    # self-tests (284 passing as of Nov 2026)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
