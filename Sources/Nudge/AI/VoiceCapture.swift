@@ -11,8 +11,8 @@ final class VoiceCapture {
         case micDenied, speechDenied, onDeviceUnsupported, noInput, engine(String)
         var description: String {
             switch self {
-            case .micDenied: return "Nudge doesn't have microphone access. Allow it in System Settings › Privacy & Security › Microphone, or type your request instead."
-            case .speechDenied: return "Speech recognition is off for Nudge. Allow it in System Settings › Privacy & Security › Speech Recognition, or type instead."
+            case .micDenied: return "HeyKiki doesn't have microphone access. Allow it in System Settings › Privacy & Security › Microphone, or type your request instead."
+            case .speechDenied: return "Speech recognition is off for HeyKiki. Allow it in System Settings › Privacy & Security › Speech Recognition, or type instead."
             case .onDeviceUnsupported: return "On-device speech recognition isn't available for your language. Type your request instead."
             case .noInput: return "No microphone input found."
             case .engine(let m): return "Couldn't start the microphone (\(m))."

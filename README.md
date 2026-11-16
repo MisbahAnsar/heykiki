@@ -4,9 +4,10 @@ A tiny ghost in your MacBook notch that runs your Mac's day. HeyKiki wraps the n
 "Island" that grows on hover and shows your music, timers and the small things your Mac wants to tell
 you. Kiki, the ghost, can also act on voice requests, on-device.
 
-> **Naming:** the product is **HeyKiki**, but the app target, binary and bundle id are still
-> `Nudge` / `com.misbah.nudge` (URL scheme `nudge://`). The rename is pending and is planned before
-> testers grant permissions, because changing the bundle id resets them.
+> **Naming:** the app is **HeyKiki** (`HeyKiki.app`, bundle id `lol.heykiki.app`, URL scheme `heykiki://`).
+> It was called Nudge before launch; on first launch HeyKiki copies settings and files from the old
+> `com.misbah.nudge` identity once, without deleting them. Swift targets and some type names still
+> say `Nudge` internally (`Sources/Nudge`, `NudgeCore`); that is not user-visible.
 
 Native SwiftUI + AppKit. macOS 14 or later, Apple Silicon or Intel. Distributed straight from the
 website (not the Mac App Store, whose sandbox would block the Automation/Accessibility access it uses).
@@ -31,7 +32,7 @@ floating capsule under the menu bar. The app is a menu-bar accessory (no Dock ic
 
 **Kiki voice actions** (⌃⌥Space, or the mic button in the Island): explain selected text, explain
 what you copied, summarize a folder you pick (read-only), diagnose an error (optionally writes a draft
-`NUDGE_FIX.md` only after you approve the diff). Uses Apple's on-device speech recognition and Apple
+`KIKI_FIX.md` only after you approve the diff). Uses Apple's on-device speech recognition and Apple
 Intelligence (FoundationModels, macOS 26+). Nothing else (shell commands, deleting/editing files) is
 implemented; a validator rejects it.
 
@@ -55,13 +56,13 @@ The Permissions screen shows each one with a plain-English reason, a live status
 Xcode Command Line Tools are enough (no full Xcode).
 
 ```bash
-./scripts/build-app.sh                       # release build -> build/Nudge.app (signed with a local identity)
-./scripts/run.sh                             # (re)launch build/Nudge.app; passes vars from .env if present
-swift build && .build/debug/NudgeSelfTest    # self-tests (244 passing as of Nov 2026)
+./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
+./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
+swift build && .build/debug/NudgeSelfTest    # self-tests (258 passing as of Nov 2026)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
-`scripts/signing-identity.sh` creates a self-signed "Nudge Local Signing" identity once, so permission
+`scripts/signing-identity.sh` creates a self-signed "HeyKiki Local Signing" identity once, so permission
 grants survive rebuilds. Builds are **not notarized** yet. Optional settings go in `.env` (copy
 `.env.example`; `.env` is git-ignored).
 
@@ -84,7 +85,7 @@ Download and "get pro" buttons are placeholders until payments and the notarized
 Sources/NudgeCore/      UI-free logic: models, arbiter, geometry, parsing, AI action validation, config
 Sources/Nudge/          the app: App/ Window/ Island/ Media/ Activities/ AI/ Assistant/ Onboarding/ Preferences/ Design/ Support/
 Sources/NudgeSelfTest/  dependency-free test runner
-Resources/              Info.plist (bundle id com.misbah.nudge), menu bar icons
+Resources/              Info.plist (bundle id lol.heykiki.app), menu bar icons
 scripts/                build, run, signing, smoke and activity tests, icon generator
 docs/                   PLAN.md (stages/architecture), TECHNICAL.md (detailed engineering notes)
 website/                Next.js site

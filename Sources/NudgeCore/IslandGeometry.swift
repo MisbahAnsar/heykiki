@@ -39,9 +39,9 @@ public enum IslandContentKind: Equatable, Sendable {
     case media
     case mediaBump        // brief "now playing" banner after a track change
     case assistant
-    /// Nudge Actions session (listening, timeline, result).
+    /// Kiki Actions session (listening, timeline, result).
     case aiSession
-    /// Nudge Actions approval with a reviewable diff (tallest state).
+    /// Kiki Actions approval with a reviewable diff (tallest state).
     case aiApproval
     case timer
     case notice

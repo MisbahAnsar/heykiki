@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Permission model
 //
-// Every action Nudge can take declares a permission level up front. The model only *proposes*
+// Every action Kiki can take declares a permission level up front. The model only *proposes*
 // actions; `ActionValidator` decides what is allowed, and the app enforces approval for writes.
 
 public enum PermissionLevel: String, Sendable, CaseIterable {
@@ -137,7 +137,7 @@ public struct ActionContext: Equatable, Sendable {
     /// Only filled when the user explicitly asked about copied text / the clipboard.
     public var clipboardText: String?
     public var projectRoot: URL?
-    /// Extra text the user pasted into Nudge's text box (e.g. an error log).
+    /// Extra text the user pasted into Kiki's text box (e.g. an error log).
     public var pastedText: String?
 
     public init(utterance: String, activeApp: String? = nil, selectedText: String? = nil,
@@ -146,7 +146,7 @@ public struct ActionContext: Equatable, Sendable {
         self.clipboardText = clipboardText; self.projectRoot = projectRoot; self.pastedText = pastedText
     }
 
-    /// The user must say "copied"/"clipboard"/"pasteboard" for Nudge to read the clipboard.
+    /// The user must say "copied"/"clipboard"/"pasteboard" for Kiki to read the clipboard.
     public static func mentionsClipboard(_ utterance: String) -> Bool {
         let u = utterance.lowercased()
         return ["copied", "clipboard", "pasteboard", "what i copy"].contains { u.contains($0) }
@@ -179,14 +179,14 @@ public enum ActionValidationError: Error, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .unknownAction(let a): return "Nudge can't do “\(a)” yet."
-        case .forbidden(let k): return "\(k.title) is not allowed. Nudge never deletes or overwrites files without review."
-        case .shellDisabled: return "Running terminal commands is disabled in Nudge."
+        case .unknownAction(let a): return "Kiki can't do “\(a)” yet."
+        case .forbidden(let k): return "\(k.title) is not allowed. Kiki never deletes or overwrites files without review."
+        case .shellDisabled: return "Running terminal commands is disabled in HeyKiki."
         case .missingInput(let why): return why
-        case .clipboardNotRequested: return "Nudge only reads the clipboard when you ask about what you copied."
+        case .clipboardNotRequested: return "Kiki only reads the clipboard when you ask about what you copied."
         case .needsProject: return "Choose a project folder first."
         case .unsafePath(let p): return "“\(p)” is outside the selected project."
-        case .secretFile(let p): return "Nudge never reads or writes secret files like “\(p)”."
+        case .secretFile(let p): return "Kiki never reads or writes secret files like “\(p)”."
         case .tooLarge(let n): return "That's too much text (\(n) characters)."
         }
     }
@@ -233,7 +233,7 @@ public enum ActionValidator {
             guard let root = c.projectRoot else { return .failure(.needsProject) }
             return .success(ValidatedAction(kind: kind, summary: summary, target: root))
         case .diagnoseError:
-            // Only text the user actually provided: pasted into Nudge, the request itself when it
+            // Only text the user actually provided: pasted into Kiki, the request itself when it
             // contains an error, the clipboard on explicit request, then the selection.
             // Model-invented "error text" is never trusted.
             let inline = ErrorText.looksLikeError(c.utterance) ? c.utterance : nil

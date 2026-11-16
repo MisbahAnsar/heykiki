@@ -21,7 +21,7 @@ enum ContextReader {
 
     enum SelectionResult { case text(String), empty, notTrusted, unsupported }
 
-    /// AXSelectedText of the focused element in `pid` (the app that was in front when Nudge was invoked).
+    /// AXSelectedText of the focused element in `pid` (the app that was in front when HeyKiki was invoked).
     static func selectedText(pid: pid_t) -> SelectionResult {
         guard AXIsProcessTrusted() else { return .notTrusted }
         let app = AXUIElementCreateApplication(pid)

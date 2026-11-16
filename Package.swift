@@ -22,7 +22,7 @@ let package = Package(
                 .linkedFramework("Network"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
-                // Nudge Actions: on-device speech, mic level, Keychain, Accessibility (selected text).
+                // Kiki Actions: on-device speech, mic level, Keychain, Accessibility (selected text).
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("Speech"),
                 .linkedFramework("Security"),
@@ -32,7 +32,7 @@ let package = Package(
                 .linkedFramework("EventKit"),
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("CoreBluetooth"),
-                // Apple's on-device model (macOS 26+). Weak so Nudge still launches on macOS 14/15.
+                // Apple's on-device model (macOS 26+). Weak so HeyKiki still launches on macOS 14/15.
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
             ]
         ),

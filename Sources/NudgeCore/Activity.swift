@@ -29,7 +29,7 @@ public enum AssistantPhase: Equatable, Sendable {
     case speaking(text: String)
     case working(AgentTask)
     case error(String)
-    /// A real voice/AI action session (Nudge Actions).
+    /// A real voice/AI action session (Kiki Actions).
     case session(AISnapshot)
 
     public var isActive: Bool {

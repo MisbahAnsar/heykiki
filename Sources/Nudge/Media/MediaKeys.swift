@@ -15,7 +15,7 @@ enum MediaKeys {
 
     private static var askedThisLaunch = false
 
-    /// Shows the system prompt (adds Nudge to Settings › Privacy & Security › Accessibility) once per launch.
+    /// Shows the system prompt (adds HeyKiki to Settings › Privacy & Security › Accessibility) once per launch.
     @discardableResult
     static func requestPermissionOnce() -> Bool {
         if hasPermission { return true }

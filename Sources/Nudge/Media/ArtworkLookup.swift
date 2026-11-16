@@ -24,9 +24,9 @@ final class ArtworkLookup {
         cfg.timeoutIntervalForRequest = 6
         cfg.httpCookieAcceptPolicy = .never
         cfg.httpShouldSetCookies = false
-        cfg.httpAdditionalHeaders = ["User-Agent": "Nudge/0.1"]
+        cfg.httpAdditionalHeaders = ["User-Agent": "HeyKiki/0.1"]
         session = URLSession(configuration: cfg)
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.misbah.nudge", isDirectory: true)
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("lol.heykiki.app", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("artwork-lookup.json")
         if let data = try? Data(contentsOf: fileURL), let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {

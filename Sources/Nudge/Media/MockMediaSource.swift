@@ -1,7 +1,7 @@
 import Foundation
 import NudgeCore
 
-/// Preview playback used for design/testing (Developer menu or `nudge://dev/mock-media/on`).
+/// Preview playback used for design/testing (Developer menu or `heykiki://dev/mock-media/on`).
 @MainActor
 final class MockMediaSource: MediaSource {
     let name = "Preview"

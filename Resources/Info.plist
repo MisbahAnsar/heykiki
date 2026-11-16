@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>Nudge</string>
-    <key>CFBundleIdentifier</key><string>com.misbah.nudge</string>
+    <key>CFBundleExecutable</key><string>HeyKiki</string>
+    <key>CFBundleIdentifier</key><string>lol.heykiki.app</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>Nudge</string>
-    <key>CFBundleDisplayName</key><string>Nudge</string>
+    <key>CFBundleName</key><string>HeyKiki</string>
+    <key>CFBundleDisplayName</key><string>HeyKiki</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
@@ -17,19 +17,19 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-    <key>NSCalendarsFullAccessUsageDescription</key><string>Nudge shows your next meeting in the Island about 5 minutes before it starts, with a Join button when the event has a Meet, Zoom or Teams link. Only used when you turn on the Calendar activity; nothing leaves your Mac.</string>
-    <key>NSCalendarsUsageDescription</key><string>Nudge shows your next meeting in the Island about 5 minutes before it starts. Only used when you turn on the Calendar activity; nothing leaves your Mac.</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>Nudge shows a short notice in the Island when a download finishes in your Downloads folder. It only lists file names; nothing leaves your Mac.</string>
-    <key>NSAppleEventsUsageDescription</key><string>Nudge reads what Spotify is playing (the Spotify app, or the open.spotify.com tab title in Brave) and sends play, pause and skip commands so you can control music from the Island.</string>
-    <key>NSMicrophoneUsageDescription</key><string>Nudge listens only after you press ⌃⌥Space or the mic button, so you can ask it to explain, summarize or diagnose. Audio is transcribed on this Mac and never recorded or sent anywhere.</string>
-    <key>NSBluetoothAlwaysUsageDescription</key><string>Nudge shows a short notice in the Island when AirPods or another Bluetooth device connects or disconnects. Only used when you turn on the Bluetooth activity; nothing leaves your Mac.</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>Nudge turns what you say after pressing ⌃⌥Space into text using on-device speech recognition. Nothing you say leaves your Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>HeyKiki shows your next meeting in the Island about 5 minutes before it starts, with a Join button when the event has a Meet, Zoom or Teams link. Only used when you turn on the Calendar activity; nothing leaves your Mac.</string>
+    <key>NSCalendarsUsageDescription</key><string>HeyKiki shows your next meeting in the Island about 5 minutes before it starts. Only used when you turn on the Calendar activity; nothing leaves your Mac.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>HeyKiki shows a short notice in the Island when a download finishes in your Downloads folder. It only lists file names; nothing leaves your Mac.</string>
+    <key>NSAppleEventsUsageDescription</key><string>HeyKiki reads what Spotify is playing (the Spotify app, or the open.spotify.com tab title in Brave) and sends play, pause and skip commands so you can control music from the Island.</string>
+    <key>NSMicrophoneUsageDescription</key><string>HeyKiki listens only after you press ⌃⌥Space or the mic button, so you can ask it to explain, summarize or diagnose. Audio is transcribed on this Mac and never recorded or sent anywhere.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>HeyKiki shows a short notice in the Island when AirPods or another Bluetooth device connects or disconnects. Only used when you turn on the Bluetooth activity; nothing leaves your Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>HeyKiki turns what you say after pressing ⌃⌥Space into text using on-device speech recognition. Nothing you say leaves your Mac.</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Misbah Ansari</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
-            <key>CFBundleURLName</key><string>com.misbah.nudge</string>
-            <key>CFBundleURLSchemes</key><array><string>nudge</string></array>
+            <key>CFBundleURLName</key><string>lol.heykiki.app</string>
+            <key>CFBundleURLSchemes</key><array><string>heykiki</string></array>
         </dict>
     </array>
 </dict>

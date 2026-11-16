@@ -44,7 +44,7 @@ struct PreferencesView: View {
     }
 }
 
-/// Which Settings tab is showing (lets nudge://settings/<tab> open a specific tab).
+/// Which Settings tab is showing (lets heykiki://settings/<tab> open a specific tab).
 @MainActor
 final class SettingsRouter: ObservableObject {
     enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant

@@ -37,7 +37,7 @@ final class DownloadsWatcher {
         guard starting else { return }   // stopped while waiting for the prompt
         starting = false
         guard let names else {
-            Self.status = .denied("Allow in System Settings › Privacy & Security › Files and Folders › Nudge")
+            Self.status = .denied("Allow in System Settings › Privacy & Security › Files and Folders › HeyKiki")
             return
         }
         known = names

@@ -57,7 +57,7 @@ final class NudgePreferences: ObservableObject {
         get { defaults.integer(forKey: Keys.onboardingVersion) }
         set { defaults.set(newValue, forKey: Keys.onboardingVersion) }
     }
-    // Nudge Actions (AI). On-device by default; the remote provider is off until the user enables it.
+    // Kiki Actions (AI). On-device by default; the remote provider is off until the user enables it.
     @Published var aiProvider: ProviderKind { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
     @Published var aiRemoteEnabled: Bool { didSet { defaults.set(aiRemoteEnabled, forKey: Keys.aiRemoteEnabled) } }
     @Published var aiBaseURL: String { didSet { defaults.set(aiBaseURL, forKey: Keys.aiBaseURL) } }

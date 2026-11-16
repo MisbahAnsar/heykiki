@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
-# Builds Nudge in release mode and assembles build/Nudge.app.
+# Builds HeyKiki in release mode and assembles build/HeyKiki.app.
+# (The SwiftPM product is still called "Nudge" internally; the bundle, executable and id are HeyKiki.)
 # Signed with a stable local identity (scripts/signing-identity.sh) so privacy permissions survive
-# rebuilds; falls back to ad-hoc signing if that fails or NUDGE_ADHOC=1.
+# rebuilds; falls back to ad-hoc signing if that fails or HEYKIKI_ADHOC=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${CONFIG:-release}"
 swift build -c "$CONFIG" --product Nudge
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
-APP="build/Nudge.app"
+APP="build/HeyKiki.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/Nudge"
+cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/HeyKiki"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Menu bar mascot (headphones blob) — template PNGs for light/dark menu bar.
 cp Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png Resources/MenuBarIcon@3x.png "$APP/Contents/Resources/" 2>/dev/null || true
 # Large ghost artwork for the welcome tour.
 cp Resources/MenuBarIcon-master.png "$APP/Contents/Resources/KikiGhost.png" 2>/dev/null || true
-# Soft-focus sky & meadow background for the welcome tour and Settings (see CREDITS.md).
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || echo "warning: icon generation skipped"
 fi
 [ -f build/AppIcon.icns ] && cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 SIGNED=0
-if [ "${NUDGE_ADHOC:-0}" != "1" ] && ID="$(scripts/signing-identity.sh 2>/dev/null)" && [ -n "$ID" ]; then
-  KC="$HOME/Library/Application Support/Nudge/signing/nudge-signing.keychain-db"
+if [ "${HEYKIKI_ADHOC:-${NUDGE_ADHOC:-0}}" != "1" ] && ID="$(scripts/signing-identity.sh 2>/dev/null)" && [ -n "$ID" ]; then
+  KC="$HOME/Library/Application Support/HeyKiki/signing/heykiki-signing.keychain-db"
   if codesign --force --sign "$ID" --keychain "$KC" --timestamp=none \
-       -r='designated => identifier "com.misbah.nudge" and certificate leaf = H"'"$ID"'"' "$APP" 2>/dev/null; then
-    SIGNED=1; echo "Signed with Nudge Local Signing ($ID)"
+       -r='designated => identifier "lol.heykiki.app" and certificate leaf = H"'"$ID"'"' "$APP" 2>/dev/null; then
+    SIGNED=1; echo "Signed with HeyKiki Local Signing ($ID)"
   fi
 fi
 if [ "$SIGNED" = "0" ]; then

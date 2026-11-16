@@ -13,7 +13,7 @@ struct AppleScriptFailure: Error {
 /// across concurrent use) and hops back to the main actor with the result.
 final class AppleScriptRunner: @unchecked Sendable {
     static let shared = AppleScriptRunner()
-    private let queue = DispatchQueue(label: "com.misbah.nudge.applescript", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "lol.heykiki.app.applescript", qos: .userInitiated)
     private var compiled: [String: NSAppleScript] = [:]
     /// Apps we've confirmed HeyKiki may automate (checked without prompting).
     private var allowedTargets: Set<String> = []

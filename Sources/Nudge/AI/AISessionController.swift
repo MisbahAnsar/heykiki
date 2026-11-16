@@ -394,7 +394,7 @@ final class AISessionController: ObservableObject {
                 case .notTrusted:
                     if kind == .explainSelection {
                         ContextReader.promptForAccessibility()
-                        throw StepFailure(message: "Nudge needs Accessibility access to read selected text. Allow Nudge in System Settings › Privacy & Security › Accessibility, then press Retry — or copy the text and say “explain what I copied”.", recoverable: true)
+                        throw StepFailure(message: "HeyKiki needs Accessibility access to read selected text. Allow HeyKiki in System Settings › Privacy & Security › Accessibility, then press Retry — or copy the text and say “explain what I copied”.", recoverable: true)
                     }
                 case .empty, .unsupported:
                     if kind == .explainSelection {
@@ -429,7 +429,7 @@ final class AISessionController: ObservableObject {
         p.canChooseFiles = false
         p.allowsMultipleSelection = false
         p.prompt = "Summarize"
-        p.message = "Choose a project folder. Nudge reads it read-only and skips .git, node_modules and secret files."
+        p.message = "Choose a project folder. Kiki reads it read-only and skips .git, node_modules and secret files."
         if let last = prefs.aiLastProject { p.directoryURL = URL(fileURLWithPath: last) }
         openPanel = p
         NSApp.activate(ignoringOtherApps: true)
@@ -464,10 +464,10 @@ final class AISessionController: ObservableObject {
         guard let root = projectForDraft else { throw ActionValidationError.needsProject }
         let d = data.diagnosis ?? DiagnosisReply(diagnosis: data.result?.body ?? "", fix: "", draftPath: nil, draft: nil)
         // Draft notes are markdown only, at the project root — never source edits applied blindly,
-        // and never an overwrite of one of the user's own notes (only our NUDGE_FIX.md is updated, with a backup).
+        // and never an overwrite of one of the user's own notes (only our KIKI_FIX.md is updated, with a backup).
         var rel = (d.draftPath.map { ($0 as NSString).lastPathComponent } ?? "").trimmingCharacters(in: .whitespaces)
-        if !rel.lowercased().hasSuffix(".md") || rel.hasPrefix(".") { rel = "NUDGE_FIX.md" }
-        if rel != "NUDGE_FIX.md", FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { rel = "NUDGE_FIX.md" }
+        if !rel.lowercased().hasSuffix(".md") || rel.hasPrefix(".") { rel = "KIKI_FIX.md" }
+        if rel != "KIKI_FIX.md", FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) { rel = "KIKI_FIX.md" }
         let content = d.draftNote(errorText: Redactor.redact(data.action?.input ?? ""))
         var ctx = data.context
         ctx.projectRoot = root
@@ -553,13 +553,13 @@ final class AISessionController: ObservableObject {
             if name == "approval" {
                 let old = "# Notes\n\nBuild with scripts/build-app.sh\n"
                 let new = "# Notes\n\nBuild with scripts/build-app.sh\n\n## Fix: Cannot find 'SystemLanguageModel' in scope\nAdd `import FoundationModels` and guard with `if #available(macOS 26, *)`.\n"
-                go(.requestApproval(ApprovalRequest(kind: .writeFile, stepID: "ask", title: "Update NUDGE_FIX.md?", subject: "NUDGE_FIX.md",
+                go(.requestApproval(ApprovalRequest(kind: .writeFile, stepID: "ask", title: "Update KIKI_FIX.md?", subject: "KIKI_FIX.md",
                                                     explanation: "Changes an existing file (a backup is kept). +3 −0 lines.",
-                                                    diff: LineDiff.diff(old: old, new: new), payload: "/tmp/NUDGE_FIX.md")))
+                                                    diff: LineDiff.diff(old: old, new: new), payload: "/tmp/KIKI_FIX.md")))
                 break
             }
             go(.stepCompleted("ask", detail: "Done"))
-            go(.complete(AIResult(title: "nudge-mac summary", body: "• A native macOS Dynamic Island app (Swift 6, SwiftUI + AppKit), built with SwiftPM.\n• Sources/NudgeCore: pure logic — geometry, activities, AI actions and validation.\n• Sources/Nudge: the app — Island window, media sources, activities, AI session.\n• Sources/NudgeSelfTest: dependency-free test runner.\n• scripts/: build, run and smoke-test helpers. Start with README.md.")))
+            go(.complete(AIResult(title: "nudge-mac summary", body: "• A native macOS Dynamic Island app (Swift 6, SwiftUI + AppKit), built with SwiftPM.\n• Sources/NudgeCore: pure logic — geometry, activities, AI actions and validation.\n• Sources/HeyKiki: the app — Island window, media sources, activities, AI session.\n• Sources/NudgeSelfTest: dependency-free test runner.\n• scripts/: build, run and smoke-test helpers. Start with README.md.")))
         }
         machine = m
         snapshot = m.snapshot
@@ -571,14 +571,14 @@ final class AISessionController: ObservableObject {
 // MARK: - File writes (approval already given)
 
 enum FileWriter {
-    /// Writes atomically; if the file exists, the original is copied to `<name>.nudge-backup-<time>` first.
+    /// Writes atomically; if the file exists, the original is copied to `<name>.kiki-backup-<time>` first.
     @discardableResult
     static func write(_ content: String, to url: URL) throws -> URL? {
         let fm = FileManager.default
         var backup: URL?
         if fm.fileExists(atPath: url.path) {
             let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
-            let b = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).nudge-backup-\(f.string(from: Date()))")
+            let b = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).kiki-backup-\(f.string(from: Date()))")
             try fm.copyItem(at: url, to: b)
             backup = b
         }

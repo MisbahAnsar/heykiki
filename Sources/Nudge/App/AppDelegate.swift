@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.openOnboarding() }
         }
-        Log.app.info("Nudge started (developer mode: \(self.prefs.developerMode))")
+        Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
     }
 
     private func applyVoiceShortcut() {
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceHotKey = HotKey(keyCode: UInt32(kVK_ANSI_M), modifiers: mods) { [weak self] in self?.ai.toggleVoice() }
         if voiceHotKey != nil {
             prefs.voiceShortcutLabel = "⌃⌥M"
-            prefs.voiceShortcutNote = "⌃⌥Space is used by another app on this Mac, so Nudge uses ⌃⌥M. Free ⌃⌥Space and relaunch Nudge to use it."
+            prefs.voiceShortcutNote = "⌃⌥Space is used by another app on this Mac, so HeyKiki uses ⌃⌥M. Free ⌃⌥Space and relaunch HeyKiki to use it."
         } else {
             Log.app.error("Could not register ⌃⌥M either")
             prefs.voiceShortcutLabel = "mic button"
@@ -266,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activities.dismissNotice()
     }
 
-    /// Developer-only triggers for screenshots/tests (nudge://dev/... and the Developer menu).
+    /// Developer-only triggers for screenshots/tests (heykiki://dev/... and the Developer menu).
     func devTrigger(_ name: String, _ arg: String? = nil) {
         guard prefs.developerMode else { return }
         switch name {
@@ -288,11 +288,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             activities.post(Self.batteryNotice(e))
         case "download":
-            // A sample file inside Nudge's own support folder (never the user's Downloads).
+            // A sample file inside HeyKiki's own support folder (never the user's Downloads).
             guard let dir = NudgeConfig.defaultFileURL?.deletingLastPathComponent() else { return }
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let f = dir.appendingPathComponent("Quarterly-report-sample.pdf")
-            if !FileManager.default.fileExists(atPath: f.path) { try? Data("%PDF-1.4\n% Nudge sample\n".utf8).write(to: f) }
+            if !FileManager.default.fileExists(atPath: f.path) { try? Data("%PDF-1.4\n% HeyKiki sample\n".utf8).write(to: f) }
             activities.post(Self.downloadNotice(f))
         case "calendar":
             let start = Date().addingTimeInterval(5 * 60)
@@ -337,7 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func runAssistantDemo() { assistant.startListening() }
 
     func showDemoNotice() {
-        activities.post(IslandNotice(symbol: "bell.fill", title: "Design review in 5 minutes", subtitle: "Room 4 · Nudge demo"))
+        activities.post(IslandNotice(symbol: "bell.fill", title: "Design review in 5 minutes", subtitle: "Room 4 · HeyKiki demo"))
     }
 
     func openPreferences() {
@@ -408,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "accessibilityTrusted": ContextReader.accessibilityTrusted]
     }
 
-    /// Developer-only AI hooks (nudge://dev/ai/...): previews for screenshots, and real runs without the picker.
+    /// Developer-only AI hooks (heykiki://dev/ai/...): previews for screenshots, and real runs without the picker.
     private func devAI(_ parts: [String], _ url: URL) {
         let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
@@ -457,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard fullScreenTestWindow == nil else { return }
         let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 640, height: 400),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "Nudge full-screen test"
+        w.title = "HeyKiki full-screen test"
         w.isReleasedWhenClosed = false
         w.collectionBehavior = [.fullScreenPrimary]
         w.backgroundColor = .systemTeal
@@ -471,10 +471,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: URL scheme  nudge://toggle | expand | collapse | control/<toggle|next|previous> | preferences | dev/...
+    // MARK: URL scheme  heykiki://toggle | expand | collapse | control/<toggle|next|previous> | preferences | dev/...
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.scheme == "nudge" { handle(url) }
+        for url in urls where url.scheme == AppIdentity.urlScheme { handle(url) }
     }
 
     private func handle(_ url: URL) {

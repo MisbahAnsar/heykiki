@@ -78,7 +78,7 @@ private struct IslandSurface: View {
         .contextMenu {
             Button("Preferences…", action: actions.openPreferences)
             Divider()
-            Button("Quit Nudge", action: actions.quit)
+            Button("Quit HeyKiki", action: actions.quit)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
@@ -100,11 +100,11 @@ private struct IslandSurface: View {
 
     private var accessibilityLabel: String {
         switch model.activity {
-        case .media(let m)?: return "Nudge. \(m.isPlaying ? "Playing" : "Paused"): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)")"
-        case .assistant(let a)?: return "Nudge assistant. \(a.label)"
-        case .notice(let n)?: return "Nudge. \(n.title)\(n.subtitle.isEmpty ? "" : ". \(n.subtitle)")"
-        case .timer(let t)?: return "Nudge \(t.title) timer, \(FocusTimerState.clock(t.remaining())) left\(t.isRunning ? "" : ", paused")"
-        case .none: return "Nudge"
+        case .media(let m)?: return "HeyKiki. \(m.isPlaying ? "Playing" : "Paused"): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)")"
+        case .assistant(let a)?: return "Kiki. \(a.label)"
+        case .notice(let n)?: return "HeyKiki. \(n.title)\(n.subtitle.isEmpty ? "" : ". \(n.subtitle)")"
+        case .timer(let t)?: return "HeyKiki \(t.title) timer, \(FocusTimerState.clock(t.remaining())) left\(t.isRunning ? "" : ", paused")"
+        case .none: return "HeyKiki"
         }
     }
 }
@@ -512,8 +512,8 @@ private struct ExpandedMediaView: View {
                     Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(IslandButtonStyle(diameter: 28))
-                .help("Ask Nudge (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
-                .accessibilityLabel("Ask Nudge")
+                .help("Ask Kiki (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .accessibilityLabel("Ask Kiki")
                 VStack(alignment: .trailing, spacing: 8) {
                     Image(systemName: item.source.symbolName)
                         .font(.system(size: 11, weight: .semibold))
@@ -618,8 +618,8 @@ private struct ExpandedIdleView: View {
                 }
                 .buttonStyle(IslandButtonStyle(diameter: 34))
                 .padding(.leading, 8)
-                .help("Ask Nudge (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
-                .accessibilityLabel("Ask Nudge")
+                .help("Ask Kiki (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .accessibilityLabel("Ask Kiki")
                 if actions.timerAvailable() {
                     Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
                         Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
@@ -699,7 +699,7 @@ private struct ExpandedAssistantView: View {
                 .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
-                    Text("Nudge Assistant").font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.45))
+                    Text("Kiki").font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.45))
                 }
                 Spacer()
                 Button(action: cancel) {

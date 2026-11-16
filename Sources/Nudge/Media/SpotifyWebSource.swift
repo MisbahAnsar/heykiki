@@ -26,7 +26,7 @@ final class SpotifyWebSource: MediaSource {
     static var lastControlPath: ControlPath = .none
     /// One line telling the user exactly what to enable; nil while controls work.
     static var controlHint: String?
-    static let hintEnableSomething = "Enable Brave › View › Developer › Allow JavaScript from Apple Events, or allow Nudge in Settings › Privacy & Security › Accessibility"
+    static let hintEnableSomething = "Enable Brave › View › Developer › Allow JavaScript from Apple Events, or allow HeyKiki in Settings › Privacy & Security › Accessibility"
     static let hintKeysIgnored = "Brave ignored the media key. Enable Brave › View › Developer › Allow JavaScript from Apple Events"
 
     let name = "Spotify Web"
@@ -164,7 +164,7 @@ final class SpotifyWebSource: MediaSource {
                     Self.lastAutomationDenied = true
                     if !self.reportedPermission {
                         self.reportedPermission = true
-                        self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to read Brave tabs",
+                        self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow HeyKiki to read Brave tabs",
                                                             subtitle: "System Settings › Privacy & Security › Automation",
                                                             tone: .warning, duration: 5)))
                     }

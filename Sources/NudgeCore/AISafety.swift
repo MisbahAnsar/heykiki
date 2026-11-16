@@ -43,7 +43,7 @@ public enum FolderRules {
     public static let maxFilesListed = 400
     public static let maxDepth = 6
 
-    /// Names Nudge never reads, lists contents of, sends or writes.
+    /// Names Kiki never reads, lists contents of, sends or writes.
     public static func isSecretLooking(_ name: String) -> Bool {
         let n = name.lowercased()
         if n == ".env" || n.hasPrefix(".env.") || n.hasSuffix(".env") { return true }

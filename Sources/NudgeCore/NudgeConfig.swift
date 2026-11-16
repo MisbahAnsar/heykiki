@@ -1,8 +1,9 @@
 import Foundation
 
 /// Runtime configuration. Values come from (highest priority first):
-/// 1. Environment variables (see .env.example; `scripts/run.sh` forwards them),
-/// 2. ~/Library/Application Support/Nudge/config.json (see Config/config.example.json),
+/// 1. Environment variables (see .env.example; `scripts/run.sh` forwards them). `HEYKIKI_*` names win;
+///    the pre-rename `NUDGE_*` names still work as a fallback,
+/// 2. ~/Library/Application Support/HeyKiki/config.json (see Config/config.example.json),
 /// 3. Built-in defaults.
 /// No secrets are required for the current feature set.
 public struct NudgeConfig: Sendable, Equatable {
@@ -30,16 +31,18 @@ public struct NudgeConfig: Sendable, Equatable {
             }
             if let d = o["developerMode"] as? Bool { c.developerMode = d }
         }
-        if let s = nonPlaceholder(environment["NUDGE_SPOTIFY_CLIENT_ID"]) { c.spotifyClientID = s }
-        if let p = nonPlaceholder(environment["NUDGE_AI_PROVIDER"]) { c.assistant.provider = p }
-        if let m = nonPlaceholder(environment["NUDGE_AI_MODEL"]) { c.assistant.model = m }
-        if let d = environment["NUDGE_DEVELOPER_MODE"] { c.developerMode = (d == "1" || d.lowercased() == "true") }
+        func env(_ name: String) -> String? { environment["HEYKIKI_" + name] ?? environment["NUDGE_" + name] }
+        if let s = nonPlaceholder(env("SPOTIFY_CLIENT_ID")) { c.spotifyClientID = s }
+        if let p = nonPlaceholder(env("AI_PROVIDER")) { c.assistant.provider = p }
+        if let m = nonPlaceholder(env("AI_MODEL")) { c.assistant.model = m }
+        if let d = env("DEVELOPER_MODE") { c.developerMode = (d == "1" || d.lowercased() == "true") }
         return c
     }
 
     public static var defaultFileURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Nudge/config.json")
+            .appendingPathComponent(AppIdentity.supportFolderName, isDirectory: true)
+            .appendingPathComponent("config.json")
     }
 
     /// Treats empty strings and "YOUR_..."/"<...>" style values as unset.

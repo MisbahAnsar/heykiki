@@ -134,7 +134,7 @@ check(MeetingLinks.find(in: ["https://example.com/meeting", nil]) == nil, "calen
 check(MeetingLinks.timeUntil(Date().addingTimeInterval(299)) == "in 5 min", "calendar: time until")
 
 
-// MARK: Nudge Actions — task state machine
+// MARK: Kiki Actions — task state machine
 do {
     var m = TaskMachine()
     func ok(_ e: TaskEvent) -> Bool { (try? m.apply(e)) != nil }
@@ -153,7 +153,7 @@ do {
     check(m.snapshot.stage == .failed && m.snapshot.retryable && m.snapshot.failedStep?.id == "b", "ai: failed state is retryable")
     check(ok(.retry) && m.snapshot.stage == .running && m.snapshot.steps[0].status == .completed && m.snapshot.steps[1].status == .pending, "ai: retry keeps completed steps, resets failed step")
     check(ok(.stepStarted("b", detail: "")) && ok(.stepCompleted("b", detail: "")) && ok(.stepStarted("c", detail: "")), "ai: retried step runs")
-    let req = ApprovalRequest(kind: .writeFile, stepID: "c", title: "Write NUDGE_FIX.md", subject: "NUDGE_FIX.md", explanation: "new file", diff: [DiffLine(.added, "x")])
+    let req = ApprovalRequest(kind: .writeFile, stepID: "c", title: "Write KIKI_FIX.md", subject: "KIKI_FIX.md", explanation: "new file", diff: [DiffLine(.added, "x")])
     check(ok(.requestApproval(req)) && m.snapshot.stage == .needsApproval && m.snapshot.steps[2].status == .awaitingApproval, "ai: running -> needsApproval")
     check(!ok(.stepCompleted("c", detail: "")), "ai: step can't complete while awaiting approval")
     check(ok(.approved) && m.snapshot.stage == .running && m.snapshot.approval == nil, "ai: approve resumes")
@@ -184,7 +184,7 @@ do {
     check((try? f.apply(.startListening(activeApp: nil))) != nil, "ai: new session after failure")
 }
 
-// MARK: Nudge Actions — validation & permissions
+// MARK: Kiki Actions — validation & permissions
 do {
     check(ActionKind.runShell.permission == .shell && !PermissionLevel.shell.isAllowed, "perm: shell disabled")
     check(ActionKind.deleteFile.permission == .destructiveForbidden && !ActionKind.deleteFile.permission.isAllowed, "perm: delete forbidden")
@@ -214,17 +214,17 @@ do {
     check((try? ActionValidator.validate(ActionProposal(action: "diagnose_error"), context: ActionContext(utterance: pasted)).get())?.input == pasted, "val: pasted error in request")
     check(ErrorText.looksLikeError(pasted) && !ErrorText.looksLikeError("diagnose the error I copied"), "val: error text heuristic")
     // Write paths
-    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nudge-selftest-\(UUID().uuidString)")
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("heykiki-selftest-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("src"), withIntermediateDirectories: true)
     let wctx = ActionContext(utterance: "", projectRoot: tmp)
-    let good = try? ActionValidator.validate(ActionProposal(action: "write_draft_file", arguments: ["path": "src/NUDGE_FIX.md", "content": "hi"]), context: wctx).get()
-    check(good?.requiresApproval == true && good?.target?.lastPathComponent == "NUDGE_FIX.md", "val: draft write needs approval")
+    let good = try? ActionValidator.validate(ActionProposal(action: "write_draft_file", arguments: ["path": "src/KIKI_FIX.md", "content": "hi"]), context: wctx).get()
+    check(good?.requiresApproval == true && good?.target?.lastPathComponent == "KIKI_FIX.md", "val: draft write needs approval")
     for bad in ["../escape.md", "/etc/hosts", "~/x.md", "src/../../x", ".git/config", "node_modules/a.js", "./a.md"] {
         if case .failure = PathSafety.resolve(bad, in: tmp) { check(true, "path rejected \(bad)") } else { check(false, "path rejected \(bad)") }
     }
     check(PathSafety.resolve(".env", in: tmp) == .failure(.secretFile(".env")), "path: .env rejected")
     check(PathSafety.resolve("config/server.pem", in: tmp) == .failure(.secretFile("server.pem")), "path: key file rejected")
-    let outside = FileManager.default.temporaryDirectory.appendingPathComponent("nudge-outside-\(UUID().uuidString)")
+    let outside = FileManager.default.temporaryDirectory.appendingPathComponent("heykiki-outside-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
     try? FileManager.default.createSymbolicLink(at: tmp.appendingPathComponent("link"), withDestinationURL: outside)
     check(PathSafety.resolve("link/evil.md", in: tmp) == .failure(.unsafePath("link/evil.md")), "path: symlink escape rejected")
@@ -256,7 +256,7 @@ do {
     try? fm.removeItem(at: tmp); try? fm.removeItem(at: outside)
 }
 
-// MARK: Nudge Actions — parsing, routing, redaction, diff, priority
+// MARK: Kiki Actions — parsing, routing, redaction, diff, priority
 do {
     let pp = ActionProposal.parse("Sure!\n```json\n{\"action\": \"Summarize_Folder\", \"summary\": \"Look {at} it\"}\n```")
     check(pp?.action == "summarize_folder" && pp?.summary == "Look {at} it", "parse: fenced JSON with braces in strings")
@@ -370,5 +370,52 @@ do {
     check(cn.countdownTo == now && IslandNotice(symbol: "x", title: "y").countdownTo == nil, "notice: countdown field defaults nil")
 }
 
-print("NudgeSelfTest: \(passes) passed, \(failures) failed")
+// MARK: Rename to HeyKiki — identity, config and one-time legacy migration
+do {
+    check(AppIdentity.bundleID == "lol.heykiki.app" && AppIdentity.name == "HeyKiki" && AppIdentity.urlScheme == "heykiki", "identity: HeyKiki ids")
+    check(NudgeConfig.defaultFileURL?.path.hasSuffix("Application Support/HeyKiki/config.json") == true, "config: lives in HeyKiki support folder")
+    let both = NudgeConfig.load(environment: ["HEYKIKI_AI_MODEL": "new", "NUDGE_AI_MODEL": "old", "NUDGE_DEVELOPER_MODE": "1"], fileURL: nil)
+    check(both.assistant.model == "new" && both.developerMode, "config: HEYKIKI_ env wins, NUDGE_ still works")
+
+    let copy = LegacyMigration.defaultsToCopy(old: ["A": 1, "B": 2, LegacyMigration.flagKey: true], new: ["B": 9])
+    check(Set(copy.keys) == ["A"], "migrate: only keys missing in the new domain")
+
+    let suite = "heykiki-selftest-defaults-\(UUID().uuidString)"
+    let d = UserDefaults(suiteName: suite)!
+    d.set(false, forKey: "Haptics")   // already set under the new id: must survive
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("heykiki-migrate-\(UUID().uuidString)")
+    let old = root.appendingPathComponent("Nudge"), new = root.appendingPathComponent("HeyKiki")
+    try? fm.createDirectory(at: old.appendingPathComponent("art"), withIntermediateDirectories: true)
+    try? fm.createDirectory(at: old.appendingPathComponent("signing"), withIntermediateDirectories: true)
+    try? fm.createDirectory(at: new, withIntermediateDirectories: true)
+    try? Data("old-config".utf8).write(to: old.appendingPathComponent("config.json"))
+    try? Data("img".utf8).write(to: old.appendingPathComponent("art/a.jpg"))
+    try? Data("key".utf8).write(to: old.appendingPathComponent("signing/kc"))
+    try? Data("old-history".utf8).write(to: old.appendingPathComponent("history.json"))
+    try? Data("new-history".utf8).write(to: new.appendingPathComponent("history.json"))
+    let legacy: [String: Any] = ["Haptics": true, "ActivityCalendar": true, "FocusTimerCustomMinutes": 15]
+    let r = LegacyMigration.run(defaults: d, newDomainName: suite, legacyDomain: legacy, folders: [(old, new)])
+    check(r?.defaultsCopied.sorted() == ["ActivityCalendar", "FocusTimerCustomMinutes"], "migrate: copies missing settings")
+    check(d.bool(forKey: "ActivityCalendar") && d.integer(forKey: "FocusTimerCustomMinutes") == 15 && d.object(forKey: "Haptics") as? Bool == false,
+          "migrate: values copied, existing new value kept")
+    check(r?.filesCopied == 2, "migrate: copies missing files only")
+    check((try? String(contentsOf: new.appendingPathComponent("config.json"), encoding: .utf8)) == "old-config"
+          && fm.fileExists(atPath: new.appendingPathComponent("art/a.jpg").path), "migrate: files and subfolders copied")
+    check((try? String(contentsOf: new.appendingPathComponent("history.json"), encoding: .utf8)) == "new-history", "migrate: never overwrites")
+    check(!fm.fileExists(atPath: new.appendingPathComponent("signing").path), "migrate: skips the signing keychain")
+    check(fm.fileExists(atPath: old.appendingPathComponent("config.json").path) && fm.fileExists(atPath: old.appendingPathComponent("signing/kc").path),
+          "migrate: old data left untouched")
+    check(d.bool(forKey: LegacyMigration.flagKey), "migrate: flag set")
+    check(LegacyMigration.run(defaults: d, newDomainName: suite, legacyDomain: ["Other": 1], folders: [(old, new)]) == nil && d.object(forKey: "Other") == nil,
+          "migrate: runs only once")
+    let none = LegacyMigration.run(defaults: UserDefaults(suiteName: suite + "-fresh")!, newDomainName: suite + "-fresh", legacyDomain: nil,
+                                   folders: [(root.appendingPathComponent("missing"), root.appendingPathComponent("dest"))])
+    check(none?.hadLegacyData == false, "migrate: no legacy data is fine")
+    try? fm.removeItem(at: root)
+    d.removePersistentDomain(forName: suite)
+    UserDefaults.standard.removePersistentDomain(forName: suite + "-fresh")
+}
+
+print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

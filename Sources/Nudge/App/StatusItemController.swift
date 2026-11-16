@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import NudgeCore
 
-/// Menu bar item: quick controls, settings and quit (Nudge has no Dock icon).
+/// Menu bar item: quick controls, settings and quit (HeyKiki has no Dock icon).
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -95,10 +95,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
         toggle.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(toggle)
-        let ask = make("Ask Nudge (voice)", #selector(askVoice), key: " ")
+        let ask = make("Ask Kiki (voice)", #selector(askVoice), key: " ")
         ask.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(ask)
-        menu.addItem(make("Type to Nudge…", #selector(askType)))
+        menu.addItem(make("Type to Kiki…", #selector(askType)))
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
         menu.addItem(make("Welcome Tour…", #selector(openTour)))
         if prefs.developerMode {
@@ -127,7 +127,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(dev)
         }
         menu.addItem(.separator())
-        menu.addItem(make("Quit Nudge", #selector(quit), key: "q"))
+        menu.addItem(make("Quit HeyKiki", #selector(quit), key: "q"))
     }
 
     private func make(_ title: String, _ sel: Selector, key: String = "") -> NSMenuItem {
@@ -165,7 +165,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func askVoice() { app.ai.toggleVoice() }
     @objc private func askType() { app.ai.startTyping() }
     @objc private func aiPreview(_ sender: NSMenuItem) {
-        if let s = sender.representedObject as? String, let u = URL(string: "nudge://dev/ai/preview/\(s)") { app.application(NSApp, open: [u]) }
+        if let s = sender.representedObject as? String, let u = URL(string: "heykiki://dev/ai/preview/\(s)") { app.application(NSApp, open: [u]) }
     }
     @objc private func quit() { NSApp.terminate(nil) }
 }

@@ -1,4 +1,4 @@
-// Renders the Nudge app icon (black pill on a dark squircle) into an .iconset folder.
+// Renders the HeyKiki app icon (black pill on a dark squircle) into an .iconset folder.
 import AppKit
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon.iconset"

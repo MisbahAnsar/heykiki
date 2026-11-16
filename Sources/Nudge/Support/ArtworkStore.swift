@@ -17,10 +17,10 @@ final class ArtworkStore {
         cache.countLimit = 64
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 10
-        cfg.httpAdditionalHeaders = ["User-Agent": "Nudge/0.1"]
+        cfg.httpAdditionalHeaders = ["User-Agent": "HeyKiki/0.1"]
         session = URLSession(configuration: cfg)
         diskDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("com.misbah.nudge/art", isDirectory: true)
+            .appendingPathComponent("lol.heykiki.app/art", isDirectory: true)
         try? FileManager.default.createDirectory(at: diskDir, withIntermediateDirectories: true)
     }
 

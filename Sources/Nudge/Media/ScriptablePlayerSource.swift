@@ -3,7 +3,7 @@ import NudgeCore
 
 /// Shared implementation for scriptable desktop players (currently only Spotify):
 /// event-driven via their distributed notifications, AppleScript for details and control.
-/// AppleScript is only ever sent to a player that is already running, so Nudge never launches it.
+/// AppleScript is only ever sent to a player that is already running, so HeyKiki never launches it.
 @MainActor
 class ScriptablePlayerSource: MediaSource {
     struct Descriptor {
@@ -131,7 +131,7 @@ class ScriptablePlayerSource: MediaSource {
                 Log.media.error("\(self.d.name, privacy: .public) script failed: \(f.code) \(f.message, privacy: .public)")
                 if f.isPermissionDenied && !self.reportedPermissionProblem {
                     self.reportedPermissionProblem = true
-                    self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to control \(self.d.name)",
+                    self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow HeyKiki to control \(self.d.name)",
                                                         subtitle: "System Settings › Privacy & Security › Automation",
                                                         tone: .warning, duration: 5)))
                 }
@@ -172,7 +172,7 @@ class ScriptablePlayerSource: MediaSource {
         AppleScriptRunner.shared.run("tell application id \"\(d.bundleID)\" to \(verb)", target: d.bundleID, allowPrompt: true) { [weak self] result in
             guard let self else { return }
             if case .failure(let f) = result, f.isPermissionDenied {
-                self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow Nudge to control \(self.d.name)",
+                self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow HeyKiki to control \(self.d.name)",
                                                     subtitle: "System Settings › Privacy & Security › Automation",
                                                     tone: .warning, duration: 5)))
             }

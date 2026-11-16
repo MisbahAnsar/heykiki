@@ -90,8 +90,8 @@ struct AISessionView: View {
 
     private var title: String {
         switch s.stage {
-        case .idle: return "Nudge"
-        case .listening: return s.typing ? "Ask Nudge" : "Listening"
+        case .idle: return "Kiki"
+        case .listening: return s.typing ? "Ask Kiki" : "Listening"
         case .transcribing: return "Listening"
         case .thinking: return "Thinking"
         case .planning: return "Plan"

@@ -1,10 +1,10 @@
-# HeyKiki (Nudge) — technical notes
+# HeyKiki — technical notes
 
-> Detailed engineering notes kept from the original README. Some names here still say "Nudge" (the app target and bundle id haven't been renamed yet). See the root README for the overview.
+> Detailed engineering notes kept from the original README (HeyKiki was called Nudge before launch; Swift targets such as `Sources/Nudge` and `NudgeCore` keep the old name internally). See the root README for the overview.
 
 A native macOS Dynamic Island (SwiftUI + AppKit). It wraps the MacBook notch with a black pill that
 grows on hover and expands into a now-playing card with Spotify controls. It can also render AI
-assistant activity, and runs **Nudge Actions**: a voice-first, on-device AI that can explain selected
+assistant activity, and runs **Kiki Actions**: a voice-first, on-device AI that can explain selected
 text, summarize a folder you pick, and diagnose an error (see below).
 
 - Notch-aware: placement uses `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea`/`auxiliaryTopRightArea`.
@@ -20,13 +20,13 @@ text, summarize a folder you pick, and diagnose an error (see below).
 ## Build and run
 ```bash
 cd ~/100xdevs/nudge-mac
-./scripts/build-app.sh        # swift build -c release + assemble build/Nudge.app (signed with a local identity, see Signing)
-./scripts/run.sh              # (re)launch build/Nudge.app; passes variables from .env if present
-open build/Nudge.app          # or launch directly
+./scripts/build-app.sh        # swift build -c release + assemble build/HeyKiki.app (signed with a local identity, see Signing)
+./scripts/run.sh              # (re)launch build/HeyKiki.app; passes variables from .env if present
+open build/HeyKiki.app          # or launch directly
 swift build && .build/debug/NudgeSelfTest   # core logic self-tests (geometry, arbiter, parsing, config)
 ./scripts/smoke-test.sh       # visual smoke test -> screenshots/ (temporarily enables developer mode)
 ```
-Nudge is a menu-bar accessory (`LSUIElement`), so it has no Dock icon. Use the capsule icon in the
+HeyKiki is a menu-bar accessory (`LSUIElement`), so it has no Dock icon. Use the capsule icon in the
 menu bar for Settings and Quit.
 
 ## Using it
@@ -35,14 +35,14 @@ menu bar for Settings and Quit.
 | Hover the notch | The Island grows; after a short delay it expands (can be turned off in Settings) |
 | Click the Island | Pins it open (click again or click outside to close) |
 | ⌃⌥N | Toggle the Island from anywhere |
-| ⌃⌥Space (⌃⌥M if another app owns ⌃⌥Space) | Nudge Actions: start listening; press again to finish |
+| ⌃⌥Space (⌃⌥M if another app owns ⌃⌥Space) | Kiki Actions: start listening; press again to finish |
 | Mic button (expanded Island) | Same as the voice shortcut; the keyboard button types a request instead |
 | Esc | Cancels a running action anywhere (registered only while an action is on screen) |
 | Esc / Space / ← → (while open) | Close / play-pause / previous / next |
 | Right-click | Context menu (controls, Settings, Quit) |
 
-URL scheme: `nudge://toggle`, `nudge://expand`, `nudge://collapse`, `nudge://preferences`,
-`nudge://control/toggle|next|previous`.
+URL scheme: `heykiki://toggle`, `heykiki://expand`, `heykiki://collapse`, `heykiki://preferences`,
+`heykiki://control/toggle|next|previous`.
 
 ## Media sources
 Two real sources sit behind the same `MediaSource` protocol. When both report, the one that is
@@ -53,38 +53,38 @@ don't count as a new start, so it doesn't flip-flop).
 - It listens for `com.spotify.client.PlaybackStateChanged` distributed notifications.
 - It reads and controls the player through Spotify's AppleScript dictionary.
 - It polls position lightly (every 20 s) and only while a track is playing.
-- Nudge never launches Spotify. When Spotify is not installed or not running, Nudge simply shows
+- HeyKiki never launches Spotify. When Spotify is not installed or not running, HeyKiki simply shows
   nothing and does not prompt.
 
 **Spotify Web (Brave)**: open.spotify.com in Brave. There is no extension, nothing to install, no
 Spotify login and no Spotify API:
 - Reads tab titles and URLs (all windows) through Brave's AppleScript dictionary, and only while
-  Brave is already running. Nudge never launches Brave.
+  Brave is already running. HeyKiki never launches Brave.
 - Polls every 2 s while a Spotify tab exists and every 8 s while Brave runs without one. Nothing
   runs when Brave is closed, because launch and quit are observed through NSWorkspace.
 - The title is the signal. While a track plays, the tab title is `Track • Artist`. Any other
   title means paused: the last-known track stays on the Island, paused. Closing the tab removes it.
 - **Controls** (play/pause, next, previous), only when the web player is the source shown:
-  1. If Brave › View › Developer › **Allow JavaScript from Apple Events** is on, Nudge clicks the web
+  1. If Brave › View › Developer › **Allow JavaScript from Apple Events** is on, HeyKiki clicks the web
      player's own buttons (`data-testid` `control-button-playpause`, `control-button-skip-forward`,
      `control-button-skip-back`). This needs no Accessibility permission. It is on by default in
      Settings › Media ("Use Brave JavaScript when allowed").
-  2. Otherwise Nudge sends system media keys, which needs **Accessibility** for Nudge.
+  2. Otherwise HeyKiki sends system media keys, which needs **Accessibility** for HeyKiki.
   3. If neither is allowed, the Island shows one line, "Can't control Spotify in Brave", with the
      setting to enable (at most every 20 s), and Settings › Media shows the same hint.
   The Island flips play/pause immediately, then checks the tab for about 1 s (polling every 0.35 s
   while a press is pending). If the tab didn't change, it reverts and shows the hint. Pausing or
   playing in Brave itself is picked up on the next 2 s poll.
 - **Artwork**:
-  - With Brave's JavaScript allowed, Nudge uses the largest `navigator.mediaSession` artwork.
-  - Otherwise, if **Look up album artwork** is on (default; Settings › Media), Nudge asks Apple's public
+  - With Brave's JavaScript allowed, HeyKiki uses the largest `navigator.mediaSession` artwork.
+  - Otherwise, if **Look up album artwork** is on (default; Settings › Media), HeyKiki asks Apple's public
     iTunes Search API once per song with only the normalized title and first artist
     (`itunes.apple.com/search`, no cookies, 6 s timeout, your region's store). The best match
     (exact/prefix title + an overlapping artist) is upscaled to 600×600, cached in memory and on disk
-    (`~/Library/Caches/com.misbah.nudge/`, keyed by `title|artist`; misses are remembered for 24 h),
+    (`~/Library/Caches/lol.heykiki.app/`, keyed by `title|artist`; misses are remembered for 24 h),
     and crossfades in. With no match the placeholder stays. Ads are never looked up.
-- With JavaScript allowed, Nudge also reads album, play state, position and duration from the page.
-  If the Brave setting is off, Nudge silently falls back to the tab title and retries once a minute.
+- With JavaScript allowed, HeyKiki also reads album, play state, position and duration from the page.
+  If the Brave setting is off, HeyKiki silently falls back to the tab title and retries once a minute.
 
 Other sources can be added by implementing the `MediaSource` protocol (see `docs/PLAN.md`).
 
@@ -101,7 +101,7 @@ seconds and never change the layout of what's underneath.
 | **Downloads** | on | kqueue `DispatchSource` on `~/Downloads` (no polling). When a new file appears and its size is stable, shows its Finder icon and name; click the notice to reveal it in Finder. `.crdownload`, `.download`, `.part`, `.partial`, `.tmp`, `.opdownload`, `.filepart`, `.aria2`, hidden and `~$` files are ignored. macOS asks once for Downloads folder access; if denied, Settings shows how to allow it and nothing else happens. |
 | **Calendar** | **off** | EventKit. Full calendar access is requested only when you turn it on. About 5 minutes before the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
 
-## Nudge Actions (on-device AI)
+## Kiki Actions (on-device AI)
 Press ⌃⌥Space (or the mic button), say what you want, press again. Or click the keyboard button and type.
 Nothing leaves the Mac unless you deliberately add a remote provider.
 
@@ -110,7 +110,7 @@ Nothing leaves the Mac unless you deliberately add a remote provider.
 | **Explain selected text** | The selection in the front app via Accessibility (`AXSelectedText`). Never simulates ⌘C. | nothing |
 | **Explain what you copied** | The clipboard, only when you explicitly say "copied"/"clipboard" | nothing |
 | **Summarize a folder** | A folder you pick (read-only). Skips `.git`, `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, large (>64 KB) and binary files, and secret-looking files (`.env`, keys, certificates, credentials) | nothing |
-| **Diagnose an error** | The error you selected, typed or pasted | Optionally a draft note `NUDGE_FIX.md` (or a new `.md`) in the project root, **only after you approve the diff**; an existing `NUDGE_FIX.md` is backed up first (`NUDGE_FIX.md.nudge-backup-<time>`). It never overwrites your own notes or source files. |
+| **Diagnose an error** | The error you selected, typed or pasted | Optionally a draft note `KIKI_FIX.md` (or a new `.md`) in the project root, **only after you approve the diff**; an existing `KIKI_FIX.md` is backed up first (`KIKI_FIX.md.kiki-backup-<time>`). It never overwrites your own notes or source files. |
 
 Everything else (running shell commands, deleting files, editing source, website or account
 automation, continuous mic or screen capture) is **not implemented** and is rejected by the validator.
@@ -127,7 +127,7 @@ AI sessions outrank music, timers and notices; notices wait until the session cl
 - **Speech → text**: Apple on-device speech recognition (`requiresOnDeviceRecognition`). Audio is not
   recorded or stored. The mic runs only while listening.
 - **On-device model (default)**: Apple Intelligence via FoundationModels (macOS 26+). If Apple
-  Intelligence is off or unsupported, Nudge says so ("turn it on in System Settings › Apple Intelligence
+  Intelligence is off or unsupported, HeyKiki says so ("turn it on in System Settings › Apple Intelligence
   & Siri") instead of falling back to anything remote.
 - **Ollama (optional)**: `http://127.0.0.1:11434`, local only.
 - **OpenAI-compatible (optional, off)**: base URL + model + API key stored in the **Keychain**. It also
@@ -137,23 +137,23 @@ AI sessions outrank music, timers and notices; notices wait until the session cl
 - Logs do not include your prompts or results (only the developer-mode audio-file test logs its transcript). Pasted errors are passed through `Redactor` (keys, tokens and passwords masked) before they reach a model or a draft note.
 
 ### Permissions
-The first time Nudge talks to Spotify, macOS shows an **Automation** prompt: "Nudge wants access to
+The first time HeyKiki talks to Spotify, macOS shows an **Automation** prompt: "HeyKiki wants access to
 control Spotify". Click **OK**.
 
 If you denied it, the Island shows a notice. You can re-enable it in System Settings → Privacy &
-Security → Automation → Nudge → Spotify.
+Security → Automation → HeyKiki → Spotify.
 
 For Spotify Web (Brave), you may see:
-- **Automation › Brave Browser**, the first time Nudge reads Brave's tabs. If you deny it, the
-  Island shows one notice and Nudge checks only every 30 s after that.
+- **Automation › Brave Browser**, the first time HeyKiki reads Brave's tabs. If you deny it, the
+  Island shows one notice and HeyKiki checks only every 30 s after that.
 - **Accessibility**, the first time you press a web player control while Brave's JavaScript from
-  Apple Events is off. Nudge asks at most once per launch. Settings › Media shows the status and has a
+  Apple Events is off. HeyKiki asks at most once per launch. Settings › Media shows the status and has a
   **Grant…** button. Without it (and without Brave's JavaScript setting) controls cannot reach the tab;
   metadata still works. Accessibility is also what lets "explain selected text" read the selection.
 - Media keys go to whatever macOS considers the current Now Playing app. If another app took over
   Now Playing, the key goes there.
 
-Nudge Actions: **Microphone** and **Speech Recognition**, the first time you use voice (the usage strings
+Kiki Actions: **Microphone** and **Speech Recognition**, the first time you use voice (the usage strings
 say audio stays on the Mac). Picking a folder uses the standard Open panel (no extra permission).
 Typing a request needs neither.
 
@@ -165,12 +165,12 @@ Screen Recording is never needed by the app itself (only `smoke-test.sh` screens
 ### Signing (why permissions now survive rebuilds)
 Ad-hoc signing gives every build a new code hash, so macOS silently invalidated the Accessibility
 grant after each rebuild. That was the root cause of "Spotify Web controls do nothing".
-`scripts/signing-identity.sh` creates a self-signed code-signing identity, "Nudge Local Signing",
-once. It lives in its own keychain under `~/Library/Application Support/Nudge/signing/`, which is not
+`scripts/signing-identity.sh` creates a self-signed code-signing identity, "HeyKiki Local Signing",
+once. It lives in its own keychain under `~/Library/Application Support/HeyKiki/signing/`, which is not
 in your keychain search list. `build-app.sh` then signs with a fixed designated requirement
-(`identifier "com.misbah.nudge" and certificate leaf = H"…"`), so Accessibility, Automation, Microphone
+(`identifier "lol.heykiki.app" and certificate leaf = H"…"`), so Accessibility, Automation, Microphone
 and Speech grants persist across rebuilds. If the identity can't be used, the build falls back to ad-hoc
-signing (`NUDGE_ADHOC=1` forces it). After the switch, re-grant each permission once.
+signing (`HEYKIKI_ADHOC=1` forces it). After the switch, re-grant each permission once.
 
 ### Island stays fixed during Space switches / full screen
 The panel uses `[.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]`, a level above the
@@ -178,43 +178,43 @@ menu bar, `isMovable = false`, and ignores drags. On top of that it is placed in
 space at the highest absolute level (`StickySpace`, private SkyLight calls resolved at runtime), so a
 three-finger swipe, ⌃←/⌃→ or a full-screen animation does not slide it with the desktop. The frame
 is re-pinned without animation on Space and screen changes. If a future macOS removes those calls it
-silently falls back. To disable it: `defaults write com.misbah.nudge IslandStickySpace -bool NO`.
+silently falls back. To disable it: `defaults write lol.heykiki.app IslandStickySpace -bool NO`.
 
 ## Configuration (placeholders only)
 Nothing is required to run. For later use:
 - `.env.example`: copy it to `.env` (git-ignored). `scripts/run.sh` passes the values to the app.
-- `Config/config.example.json`: copy it to `~/Library/Application Support/Nudge/config.json`.
+- `Config/config.example.json`: copy it to `~/Library/Application Support/HeyKiki/config.json`.
 
 | Variable | Purpose |
 |---|---|
-| `NUDGE_SPOTIFY_CLIENT_ID` | Reserved for a future Spotify Web API integration (unused today) |
-| `NUDGE_AI_PROVIDER`, `NUDGE_AI_MODEL`, `NUDGE_AI_API_KEY` | Legacy placeholders. Nudge Actions use Settings › Assistant, and the remote API key lives in the Keychain, never in files |
-| `NUDGE_DEVELOPER_MODE` | `1` enables `nudge://dev/...` URLs and the Developer menu |
+| `HEYKIKI_SPOTIFY_CLIENT_ID` | Reserved for a future Spotify Web API integration (unused today) |
+| `HEYKIKI_AI_PROVIDER`, `HEYKIKI_AI_MODEL`, `HEYKIKI_AI_API_KEY` | Legacy placeholders. Kiki Actions use Settings › Assistant, and the remote API key lives in the Keychain, never in files |
+| `HEYKIKI_DEVELOPER_MODE` | `1` enables `heykiki://dev/...` URLs and the Developer menu |
 
 Values that look like placeholders (`YOUR_…`, `<…>`, `changeme`) are ignored. Never commit real keys.
 
 ### Developer mode (testing only; hidden in production)
 ```bash
-defaults write com.misbah.nudge NudgeDeveloperMode -bool YES && ./scripts/run.sh
-open nudge://dev/mock-media        # fake tracks to exercise animations (…/off to stop)
-open nudge://dev/assistant-demo    # listening → thinking → task progress → speaking
-open nudge://dev/notice            # sample notification
-open nudge://dev/timer/1500        # start a focus timer of N seconds (default 10)
-open nudge://dev/timer-picker      # expanded Island with the timer presets
-open nudge://dev/timer-pause       # pause / resume;  nudge://dev/timer-done ends it now
-open nudge://dev/battery/charging  # …/unplugged, …/low  (sample notices; real events need the charger)
-open nudge://dev/download          # sample "download finished" notice (file in Nudge's support folder)
-open nudge://dev/calendar          # sample meeting with a placeholder Meet link
+defaults write lol.heykiki.app NudgeDeveloperMode -bool YES && ./scripts/run.sh
+open heykiki://dev/mock-media        # fake tracks to exercise animations (…/off to stop)
+open heykiki://dev/assistant-demo    # listening → thinking → task progress → speaking
+open heykiki://dev/notice            # sample notification
+open heykiki://dev/timer/1500        # start a focus timer of N seconds (default 10)
+open heykiki://dev/timer-picker      # expanded Island with the timer presets
+open heykiki://dev/timer-pause       # pause / resume;  heykiki://dev/timer-done ends it now
+open heykiki://dev/battery/charging  # …/unplugged, …/low  (sample notices; real events need the charger)
+open heykiki://dev/download          # sample "download finished" notice (file in HeyKiki's support folder)
+open heykiki://dev/calendar          # sample meeting with a placeholder Meet link
 ./scripts/activities-test.sh       # screenshots of all of the above into build/shots
-open "nudge://dev/ai/ask?text=summarize%20this%20folder&project=$PWD"   # real action, no folder picker
-open "nudge://dev/ai/ask?text=diagnose%20this%20error&project=/tmp/p&pastefile=/tmp/err.txt"
-open nudge://dev/ai/approve        # …/reject, …/cancel, …/retry, …/dismiss, …/view
-open "nudge://dev/ai/transcribe?file=/path/q.aiff"   # on-device speech from an audio file (&run=1 to execute)
-open nudge://dev/ai/preview/approval   # listening|typing|transcribing|thinking|planning|running|background|approval|error|completed
-open "nudge://dev/webtrack?title=Song&artist=Artist"  # pretend the Brave tab shows this track (artwork lookup)
-open nudge://dev/fullscreen-test   # own window → full screen → back (Island pinning check)
-open nudge://dev/state             # writes ~/Library/Application Support/Nudge/debug-state.json
-defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back to production
+open "heykiki://dev/ai/ask?text=summarize%20this%20folder&project=$PWD"   # real action, no folder picker
+open "heykiki://dev/ai/ask?text=diagnose%20this%20error&project=/tmp/p&pastefile=/tmp/err.txt"
+open heykiki://dev/ai/approve        # …/reject, …/cancel, …/retry, …/dismiss, …/view
+open "heykiki://dev/ai/transcribe?file=/path/q.aiff"   # on-device speech from an audio file (&run=1 to execute)
+open heykiki://dev/ai/preview/approval   # listening|typing|transcribing|thinking|planning|running|background|approval|error|completed
+open "heykiki://dev/webtrack?title=Song&artist=Artist"  # pretend the Brave tab shows this track (artwork lookup)
+open heykiki://dev/fullscreen-test   # own window → full screen → back (Island pinning check)
+open heykiki://dev/state             # writes ~/Library/Application Support/HeyKiki/debug-state.json
+defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back to production
 ```
 
 ## What was tested (MacBook Pro 14", notch, macOS 27.0.1, Command Line Tools Swift 6.4)
@@ -233,10 +233,10 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
 - **Spotify Web (Brave), live:** with open.spotify.com playing in Brave, the production build showed
   the real track, `Ik Vaari Aa (From "Raabta")` by `Pritam, Arijit Singh`, with the web badge and
   the playing equalizer, within about 2 s of launch. No Automation prompt appeared on this Mac.
-- **Web controls without Accessibility, live:** `nudge://control/toggle` did not change Brave's
-  playback. Nudge showed one "Allow Nudge to send media keys" notice and the system Accessibility
+- **Web controls without Accessibility, live:** `heykiki://control/toggle` did not change Brave's
+  playback. HeyKiki showed one "Allow HeyKiki to send media keys" notice and the system Accessibility
   prompt, as designed.
-- `build/Nudge.app` launches as a menu-bar accessory app (no Dock icon).
+- `build/HeyKiki.app` launches as a menu-bar accessory app (no Dock icon).
 - The pill sits flush to the top edge and is centered on the notch. The detected notch is 185×32 pt.
   Screenshots cover compact, hovered, the track-change banner, compact and expanded media, the next
   track (long title truncation), the assistant phases, a notice, expanded idle, and the transparent
@@ -248,7 +248,7 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
   - About 6% while the mock track plays (equalizer at 15 fps).
   - Short spikes only while the mouse moves over the Island.
 
-### Nudge Actions and the three bug fixes (2026-10-23, same Mac)
+### Kiki Actions and the three bug fixes (2026-10-23, same Mac)
 - `NudgeSelfTest`: 206 of 206 pass (action validation, forbidden shell/delete, clipboard only on
   request, folder scanner skips and secret detection, redaction, line diff, task state machine incl.
   cancel and retry-only-failed-step, artwork title matching).
@@ -256,8 +256,8 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
 - **Summarize nudge-mac, live:** real on-device summary; "Read 79 files in 18 folders (read-only).
   Skipped .build, .git, build. Ignored 1 secret-looking file."
 - **Diagnose, live:** a pasted Swift error → on-device diagnosis → approval card with the diff →
-  approve created `NUDGE_FIX.md` in a temp project; a second run showed "Update NUDGE_FIX.md?" and kept
-  `NUDGE_FIX.md.nudge-backup-…`; reject → "Cancelled. No changes were made."; the user's own `NOTES.md`
+  approve created `KIKI_FIX.md` in a temp project; a second run showed "Update KIKI_FIX.md?" and kept
+  `KIKI_FIX.md.kiki-backup-…`; reject → "Cancelled. No changes were made."; the user's own `NOTES.md`
   in the temp project was untouched. The temp project was deleted afterwards.
 - **Speech, live:** `say -o q.aiff "Summarize this folder"` → on-device recognition → "Summarize this folder".
 - State screenshots `b01`–`b10` (listening, typing, transcribing, thinking, planning, running,
@@ -273,11 +273,11 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
 - Idle CPU 0.0% (about 110 MB RSS after AI use).
 
 ## Not verified / limitations
-- **Nudge Actions, not verified live:** live microphone dictation (tested via an audio file);
+- **Kiki Actions, not verified live:** live microphone dictation (tested via an audio file);
   "explain selected text" (needs Accessibility, not granted during testing); Ollama and
   OpenAI-compatible providers (no server/key configured); TTS. The on-device model's answers can be
   shallow or wrong: always review a draft before approving.
-- If another app owns ⌃⌥Space, Nudge falls back to ⌃⌥M and Settings › Assistant shows which
+- If another app owns ⌃⌥Space, HeyKiki falls back to ⌃⌥M and Settings › Assistant shows which
   shortcut is active.
 - **Space switching:** the test Mac has a single desktop Space, so ⌃←/⌃→ swipes were not tested; only
   the full-screen transition was.
@@ -319,11 +319,11 @@ defaults delete com.misbah.nudge NudgeDeveloperMode && ./scripts/run.sh   # back
 
 ## Layout
 ```
-Package.swift            NudgeCore (library), Nudge (app), NudgeSelfTest (test runner)
+Package.swift            NudgeCore (library), Nudge (app target, ships as HeyKiki.app), NudgeSelfTest (test runner)
 Sources/NudgeCore/       models, arbiter, geometry, parsing, assistant protocol, config
 Sources/Nudge/           App/ Window/ Island/ Media/ AI/ Activities/ Preferences/ Support/
 Sources/NudgeSelfTest/   dependency-free tests
-Resources/Info.plist     bundle id com.misbah.nudge, LSUIElement, NSAppleEventsUsageDescription, nudge:// scheme
+Resources/Info.plist     bundle id lol.heykiki.app, LSUIElement, NSAppleEventsUsageDescription, heykiki:// scheme
 scripts/                 build-app.sh, signing-identity.sh, run.sh, smoke-test.sh, activities-test.sh, make-icon.swift
 docs/PLAN.md             stages and architecture
 ```

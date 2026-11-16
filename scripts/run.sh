@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds (if needed) and (re)launches Nudge. Optional env overrides are read from .env (see .env.example).
+# Builds (if needed) and (re)launches HeyKiki. Optional env overrides are read from .env (see .env.example).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -d build/Nudge.app ] || ./scripts/build-app.sh
+[ -d build/HeyKiki.app ] || ./scripts/build-app.sh
 # Stop a running copy of *this* app only (matched by its bundle executable path).
-pkill -f "Nudge.app/Contents/MacOS/Nudge" 2>/dev/null || true
+pkill -f "HeyKiki.app/Contents/MacOS/HeyKiki" 2>/dev/null || true
 sleep 0.5
 ARGS=()
 if [ -f .env ]; then
@@ -13,4 +13,4 @@ if [ -f .env ]; then
     ARGS+=(--env "$k=$v")
   done < .env
 fi
-open ${ARGS[@]+"${ARGS[@]}"} build/Nudge.app
+open ${ARGS[@]+"${ARGS[@]}"} build/HeyKiki.app

@@ -68,26 +68,26 @@ public protocol LLMProvider: Sendable {
 
 public enum Prompts {
     public static let planner = """
-    You are Nudge, a careful macOS assistant. Pick exactly ONE action for the user's request from this list:
+    You are Kiki, the careful macOS assistant inside the HeyKiki app. Pick exactly ONE action for the user's request from this list:
     \(ActionKind.catalog)
     Reply with JSON only: {"action": "<action id>", "summary": "<one short sentence describing what you will do>"}
     Rules: use explain_clipboard only if the user mentions copied text or the clipboard. Never invent file paths.
     """
 
     public static let explain = """
-    You are Nudge, a concise assistant. Explain the given text clearly for a developer in at most 6 short sentences or bullets. \
+    You are Kiki, a concise assistant. Explain the given text clearly for a developer in at most 6 short sentences or bullets. \
     If it is code, say what it does and point out anything risky. Do not repeat the text.
     """
 
     public static let summarize = """
-    You are Nudge. Summarize this project folder for a developer: what it is, the tech stack, how it is organised \
+    You are Kiki. Summarize this project folder for a developer: what it is, the tech stack, how it is organised \
     (main folders and what they contain) and where to start reading. Use at most 8 short bullet points. Only use the facts given.
     """
 
     public static let diagnose = """
-    You are Nudge, an expert debugging assistant. Given an error message (and optionally a project outline), reply with JSON only:
+    You are Kiki, an expert debugging assistant. Given an error message (and optionally a project outline), reply with JSON only:
     {"diagnosis": "<the likely cause in 1-3 sentences>", "fix": "<concrete fix steps, short>", \
-    "draft_path": "<optional relative path for a NEW markdown note, e.g. NUDGE_FIX.md, or empty>", \
+    "draft_path": "<optional relative path for a NEW markdown note, e.g. KIKI_FIX.md, or empty>", \
     "draft": "<optional markdown content for that note, or empty>"}
     Never suggest deleting files or running destructive commands.
     """
@@ -122,11 +122,11 @@ public struct DiagnosisReply: Equatable, Sendable {
         return DiagnosisReply(diagnosis: str("diagnosis") ?? "", fix: str("fix") ?? "", draftPath: str("draft_path"), draft: str("draft"))
     }
 
-    /// The draft note Nudge offers to write (always a new markdown file the user reviews first).
+    /// The draft note Kiki offers to write (always a new markdown file the user reviews first).
     public func draftNote(errorText: String) -> String {
         if let draft, !draft.isEmpty { return draft.hasSuffix("\n") ? draft : draft + "\n" }
         return """
-        # Nudge: proposed fix
+        # Kiki: proposed fix
 
         ## Error
         ```

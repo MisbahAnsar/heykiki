@@ -22,7 +22,7 @@ public struct AssistantConfiguration: Sendable, Equatable {
     public var apiKeyEnvVar: String  // name of the env var that will hold the key; the key itself is never stored in the repo
     public var endpoint: URL?
 
-    public init(provider: String = "none", model: String = "", apiKeyEnvVar: String = "NUDGE_AI_API_KEY", endpoint: URL? = nil) {
+    public init(provider: String = "none", model: String = "", apiKeyEnvVar: String = "HEYKIKI_AI_API_KEY", endpoint: URL? = nil) {
         self.provider = provider; self.model = model; self.apiKeyEnvVar = apiKeyEnvVar; self.endpoint = endpoint
     }
 

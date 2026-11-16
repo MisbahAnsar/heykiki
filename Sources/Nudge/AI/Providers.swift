@@ -8,7 +8,7 @@ import FoundationModels
 // MARK: - Apple on-device model (default)
 
 /// Apple's on-device foundation model via FoundationModels. Nothing leaves the Mac.
-/// `@Generable` needs a compiler plugin that only ships with Xcode, so Nudge asks for JSON as text
+/// `@Generable` needs a compiler plugin that only ships with Xcode, so HeyKiki asks for JSON as text
 /// and validates it itself (ActionProposal / ActionValidator) — the model never acts directly.
 struct AppleOnDeviceProvider: LLMProvider {
     var kind: ProviderKind { .appleOnDevice }
@@ -35,9 +35,9 @@ struct AppleOnDeviceProvider: LLMProvider {
             case .unavailable(let reason):
                 switch reason {
                 case .appleIntelligenceNotEnabled:
-                    return .unavailable("Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry — or pick another provider in Nudge Settings › Assistant.")
+                    return .unavailable("Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry — or pick another provider in HeyKiki Settings › Assistant.")
                 case .deviceNotEligible:
-                    return .unavailable("This Mac can't run Apple's on-device model. Choose Ollama or an OpenAI-compatible provider in Nudge Settings › Assistant.")
+                    return .unavailable("This Mac can't run Apple's on-device model. Choose Ollama or an OpenAI-compatible provider in HeyKiki Settings › Assistant.")
                 case .modelNotReady:
                     return .unavailable("Apple's on-device model is still downloading. Try again in a few minutes.")
                 @unknown default:
@@ -80,8 +80,8 @@ struct OpenAICompatibleProvider: LLMProvider {
 
     func availability() async -> ProviderAvailability {
         guard OpenAIWire.isAllowedEndpoint(baseURL) else { return .unavailable("The base URL must use https://.") }
-        guard !model.isEmpty else { return .unavailable("Set a model name in Nudge Settings › Assistant.") }
-        guard Keychain.read() != nil else { return .unavailable("Add an API key in Nudge Settings › Assistant (stored in your Keychain).") }
+        guard !model.isEmpty else { return .unavailable("Set a model name in HeyKiki Settings › Assistant.") }
+        guard Keychain.read() != nil else { return .unavailable("Add an API key in HeyKiki Settings › Assistant (stored in your Keychain).") }
         return .available
     }
 
@@ -143,8 +143,24 @@ struct OllamaProvider: LLMProvider {
 // MARK: - Keychain (API key for the optional remote provider)
 
 enum Keychain {
-    private static let service = "com.misbah.nudge.ai"
+    private static let service = AppIdentity.bundleID + ".ai"
+    /// Pre-rename service name; only read once by `migrateLegacy()`, never written or deleted.
+    private static let legacyService = AppIdentity.legacyBundleID + ".ai"
     private static let account = "openai-compatible"
+
+    /// One-time copy of an API key saved by the pre-rename app. Checks attributes first (no prompt),
+    /// so macOS only asks for Keychain access if an old key really exists. The old item is left as is.
+    static func migrateLegacy() {
+        guard !hasKey else { return }
+        let exists: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: legacyService,
+                                     kSecAttrAccount as String: account, kSecMatchLimit as String: kSecMatchLimitOne]
+        guard SecItemCopyMatching(exists as CFDictionary, nil) == errSecSuccess else { return }
+        var q = exists; q[kSecReturnData as String] = true
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+              let s = String(data: d, encoding: .utf8), !s.isEmpty else { return }
+        if save(s) { Log.app.notice("Migrated the assistant API key from the old Keychain entry") }
+    }
 
     static func read() -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,

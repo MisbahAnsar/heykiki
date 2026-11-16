@@ -44,7 +44,7 @@ final class ActivityCenter: ObservableObject {
         }
     }
 
-    /// Nudge Actions session snapshot (from AISessionController). Outranks music, timer and notices.
+    /// Kiki Actions session snapshot (from AISessionController). Outranks music, timer and notices.
     func setSession(_ s: AISnapshot) {
         session = s.stage.isActive ? s : nil
         recompute()

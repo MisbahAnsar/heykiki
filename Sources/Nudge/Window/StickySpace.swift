@@ -10,7 +10,7 @@ import AppKit
 ///
 /// Uses private SkyLight calls, resolved at runtime with dlsym: if any symbol is missing on a
 /// future macOS, this silently does nothing and the normal collection behaviour still applies.
-/// Local app only (not App Store). Disable with `defaults write com.misbah.nudge IslandStickySpace -bool NO`.
+/// Local app only (not App Store). Disable with `defaults write lol.heykiki.app IslandStickySpace -bool NO`.
 @MainActor
 final class StickySpace {
     private typealias DefaultConnection = @convention(c) () -> Int32

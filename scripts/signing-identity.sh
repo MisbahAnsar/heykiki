@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Creates (once) a local, self-signed code-signing identity for Nudge so that macOS privacy grants
+# Creates (once) a local, self-signed code-signing identity for HeyKiki so that macOS privacy grants
 # (Accessibility, Automation, Microphone, Speech) survive rebuilds.
 #
 # Why: ad-hoc signing ("codesign --sign -") makes the designated requirement the binary's cdhash,
 # which changes on every build, so System Settings silently stops trusting each new build.
-# A stable certificate gives a stable requirement: identifier "com.misbah.nudge" + this certificate.
+# A stable certificate gives a stable requirement: identifier "lol.heykiki.app" + this certificate.
 #
 # Everything stays on this Mac, in a dedicated keychain that is NOT added to your keychain search list:
-#   ~/Library/Application Support/Nudge/signing/nudge-signing.keychain-db
+#   ~/Library/Application Support/HeyKiki/signing/heykiki-signing.keychain-db
 # The private key never leaves that keychain; nothing is uploaded, nothing is trusted system-wide.
+# (The pre-rename identity in ~/Library/Application Support/Nudge/signing is left alone; it is no longer used.)
 # Prints the identity's SHA-1 on stdout. Delete the folder to remove it.
 set -euo pipefail
-DIR="$HOME/Library/Application Support/Nudge/signing"
-KC="$DIR/nudge-signing.keychain-db"
+DIR="$HOME/Library/Application Support/HeyKiki/signing"
+KC="$DIR/heykiki-signing.keychain-db"
 PWF="$DIR/keychain-password"
-NAME="Nudge Local Signing"
+NAME="HeyKiki Local Signing"
 mkdir -p "$DIR"; chmod 700 "$DIR"
 
 if [ ! -f "$KC" ]; then
