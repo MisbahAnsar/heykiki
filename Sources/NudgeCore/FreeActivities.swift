@@ -45,6 +45,12 @@ public enum CalendarLogic {
             .first
     }
 
+    /// How many more meetings start later today after `next` (shown as "+2 later" in the expanded Island).
+    public static func laterToday(_ events: [MeetingCandidate], after next: MeetingCandidate?, now: Date, calendar: Calendar = .current) -> Int {
+        guard let next else { return 0 }
+        return events.filter { isRelevant($0, now: now) && $0.id != next.id && $0.start > next.start && calendar.isDate($0.start, inSameDayAs: now) }.count
+    }
+
     public enum AlertKind: String, Sendable { case lead, start }
 
     public static func alertKey(_ m: MeetingCandidate, _ kind: AlertKind) -> String {

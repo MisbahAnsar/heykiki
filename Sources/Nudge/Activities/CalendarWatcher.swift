@@ -15,6 +15,8 @@ final class CalendarWatcher {
     var onMeeting: ((IslandNotice) -> Void)?
     /// The meeting the expanded Island shows (nil when nothing relevant in the next 12 hours).
     private(set) var next: MeetingCandidate?
+    /// Meetings starting later today after `next`.
+    private(set) var laterToday = 0
     var leadMinutes = CalendarLogic.defaultLead {
         didSet { if leadMinutes != oldValue { refresh() } }
     }
@@ -46,6 +48,7 @@ final class CalendarWatcher {
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers.removeAll()
         next = nil
+        laterToday = 0
         Self.status = .off
     }
 
@@ -68,6 +71,7 @@ final class CalendarWatcher {
                                             end: now.addingTimeInterval(12 * 3600), calendars: nil)
         let candidates = store.events(matching: pred).map(Self.candidate)
         next = CalendarLogic.next(candidates, now: now)
+        laterToday = CalendarLogic.laterToday(candidates, after: next, now: now)
         if let m = next, let kind = CalendarLogic.dueAlert(m, leadMinutes: leadMinutes, now: now, shown: shown) {
             // Mark every alert at or before this one as shown, so a late start never replays the heads-up.
             for a in CalendarLogic.alertTimes(m, leadMinutes: leadMinutes) where a.at <= now { shown.insert(CalendarLogic.alertKey(m, a.kind)) }

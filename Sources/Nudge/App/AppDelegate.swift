@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, self.prefs.calendarEnabled else { return nil }
                 return self.devMeeting ?? self.calendar.next
             },
+            laterMeetings: { [weak self] in self?.prefs.calendarEnabled == true ? (self?.calendar.laterToday ?? 0) : 0 },
             openURL: { url in NSWorkspace.shared.open(url) },
             ai: AIControls(
                 startVoice: { [weak self] in self?.ai.startVoice() },

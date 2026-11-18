@@ -471,6 +471,19 @@ do {
     check(BravePollPolicy.interval(.pausedInBackground) == 10, "brave: paused tab in background polls gently")
 }
 
+// Calendar: later-today count
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let n0 = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 18, hour: 9))!
+    func ev(_ id: String, _ h: Int, canceled: Bool = false) -> MeetingCandidate {
+        let s = cal.date(byAdding: .hour, value: h, to: n0)!
+        return MeetingCandidate(id: id, title: id, start: s, end: s.addingTimeInterval(1800), isCanceled: canceled)
+    }
+    let all = [ev("a", 1), ev("b", 2), ev("c", 3, canceled: true), ev("d", 20)]
+    check(CalendarLogic.laterToday(all, after: ev("a", 1), now: n0, calendar: cal) == 1, "calendar: counts later meetings today, not cancelled or tomorrow")
+    check(CalendarLogic.laterToday(all, after: nil, now: n0, calendar: cal) == 0, "calendar: none when no next")
+}
+
 // MARK: Pro
 do {
     var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!

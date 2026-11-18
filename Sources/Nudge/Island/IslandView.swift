@@ -17,6 +17,8 @@ struct IslandActions {
     var customMinutes: () -> Int = { 15 }
     /// Next meeting for the expanded Island (Calendar activity), nil when none or not allowed.
     var nextMeeting: () -> MeetingCandidate? = { nil }
+    /// Meetings after the next one, later today (0 when unknown).
+    var laterMeetings: () -> Int = { 0 }
     var openURL: (URL) -> Void = { _ in }
     var ai = AIControls()
 }
@@ -592,6 +594,7 @@ private struct ExpandedIdleView: View {
                             Image(systemName: m.service == nil ? "calendar" : "video.fill").font(.system(size: 9.5, weight: .semibold))
                             Text(m.title).lineLimit(1).truncationMode(.tail)
                             Text("· \(CalendarLogic.relative(to: m.start, now: ctx.date))").fixedSize()
+                            if actions.laterMeetings() > 0 { Text("· +\(actions.laterMeetings()) later").fixedSize().opacity(0.7) }
                         }
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(m.start.timeIntervalSince(ctx.date) <= 5 * 60 ? Color.orange : Color.white.opacity(0.6))

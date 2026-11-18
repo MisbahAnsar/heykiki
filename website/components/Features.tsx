@@ -10,30 +10,57 @@ export function WorksWith() {
     ['zoom', '#2f7bf2'], ['teams', '#8d5cf0'], ['airpods', '#6b6b74'],
   ]
   return (
-    <div className="wrap mt-10 flex flex-col items-center gap-4 sm:mt-12 md:flex-row md:justify-between">
-      <span className="text-[14px] font-medium text-ink-2">works with</span>
-      <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[14.5px] font-medium text-ink">
+    <div className="wrap mt-10 flex flex-col gap-3 sm:mt-12 md:flex-row md:items-center md:justify-between">
+      <span className="text-center text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3 md:text-left md:text-[14px] md:normal-case md:tracking-normal md:text-ink-2">works with</span>
+      {/* phones: one swipeable row of chips; desktop: a plain wrapped list */}
+      <ul className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:justify-end md:gap-x-6 md:gap-y-2 md:overflow-visible md:pb-0">
         {items.map(([name, c]) => (
-          <li key={name} className="inline-flex items-center gap-2">
+          <li key={name} className="inline-flex shrink-0 snap-start items-center gap-2 rounded-full bg-wash px-3.5 py-2 text-[14px] font-medium text-ink md:bg-transparent md:p-0 md:text-[14.5px]">
             <span className="size-2.5 rounded-[4px]" style={{ background: c }} aria-hidden="true" />
             {name}
           </li>
         ))}
-        <li className="text-ink-3">no extensions, no logins</li>
+        <li className="inline-flex shrink-0 snap-start items-center rounded-full px-3.5 py-2 text-[14px] font-medium text-ink-3 md:p-0 md:text-[14.5px]">no extensions, no logins</li>
       </ul>
     </div>
   )
 }
 
 export function Statement() {
+  const points: { tint: Tint; icon: React.ReactNode; title: string; text: string }[] = [
+    { tint: 'leaf', icon: <IconMusic />, title: 'your music', text: 'what’s playing, with play, pause and skip.' },
+    { tint: 'sun', icon: <IconTimer />, title: 'focus timers', text: 'a countdown that stays out of your way.' },
+    { tint: 'sky', icon: <IconBell />, title: 'little alerts', text: 'battery, downloads, meetings, airpods.' },
+  ]
   return (
-    <section className="wrap py-24 sm:py-32" aria-label="What HeyKiki does">
-      <p className="max-w-[1040px] text-[clamp(34px,5.2vw,64px)] font-medium leading-[1.08] tracking-[-0.045em] text-balance">
+    <section className="wrap py-16 sm:py-24 md:py-32" aria-label="What HeyKiki does">
+      {/* desktop and tablet: the big sentence */}
+      <p className="hidden max-w-[1040px] text-[clamp(34px,5.2vw,64px)] font-medium leading-[1.08] tracking-[-0.045em] text-balance md:block">
         hover the notch <InlineTile tint="ink"><IconSparkle /></InlineTile> and it opens into an island with your music{' '}
         <InlineTile tint="leaf"><IconMusic /></InlineTile>, timers <InlineTile tint="sun"><IconTimer /></InlineTile> and the little things your mac
         wants to tell you <InlineTile tint="sky"><IconBell /></InlineTile>.{' '}
         <span className="text-ink-3">no new app to open. it’s right where you already look.</span>
       </p>
+      {/* phones: a short headline and three clear cards */}
+      <div className="md:hidden">
+        <h2 className="text-[34px] font-medium leading-[1.06] tracking-[-0.04em] text-balance">
+          hover the notch.
+          <br />
+          <span className="text-ink-3">it opens into an island.</span>
+        </h2>
+        <ul className="mt-7 grid gap-3">
+          {points.map((p) => (
+            <li key={p.title} className="flex items-center gap-4 rounded-[20px] bg-wash p-4">
+              <Tile tint={p.tint} size="lg">{p.icon}</Tile>
+              <div>
+                <p className="text-[17px] font-semibold tracking-[-0.02em]">{p.title}</p>
+                <p className="mt-0.5 text-[14.5px] leading-[1.45] text-ink-2">{p.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-[15px] text-ink-3">no new app to open. it’s right where you already look.</p>
+      </div>
     </section>
   )
 }
@@ -91,22 +118,22 @@ export function Features() {
         <article className="rounded-[26px] bg-wash p-6 sm:p-7">
           <div className="flex items-center gap-3"><Tile tint="leaf"><IconMusic /></Tile><h3 className="text-[21px] font-semibold tracking-[-0.02em]">music</h3></div>
           <p className="mt-3 max-w-[460px] text-[15.5px] leading-[1.6] text-ink-2">spotify from the desktop app or open.spotify.com in brave. artwork, progress, play, pause and skip, without a spotify login or a browser extension.</p>
-          <SkyCard className="mt-6 grid h-[240px] place-items-start justify-center sm:h-[270px]">
+          <SkyCard className="mt-6 grid h-[170px] place-items-start justify-center sm:h-[270px]">
             <Image src="/island/music.png" width={840} height={344} alt="Island showing Midnight City by M83 with playback controls" className="h-auto w-[min(420px,88%)] drop-shadow-[0_18px_30px_rgb(10_30_60/0.4)]" sizes="420px" />
           </SkyCard>
         </article>
         <article className="rounded-[26px] bg-wash p-6 sm:p-7">
           <div className="flex items-center gap-3"><Tile tint="sun"><IconTimer /></Tile><h3 className="text-[21px] font-semibold tracking-[-0.02em]">focus timers</h3></div>
           <p className="mt-3 max-w-[460px] text-[15.5px] leading-[1.6] text-ink-2">25/5 or any length you like. the countdown takes the island while it runs, your music keeps playing, and a soft chime says you’re done.</p>
-          <SkyCard className="mt-6 grid h-[240px] place-items-start justify-center sm:h-[270px]" image="/sky/strip-gold.jpg">
+          <SkyCard className="mt-6 grid h-[170px] place-items-start justify-center sm:h-[270px]" image="/sky/strip-gold.jpg">
             <Image src="/island/timer.png" width={800} height={278} alt="Focus timer, 24:58 remaining" className="h-auto w-[min(400px,88%)] drop-shadow-[0_18px_30px_rgb(10_30_60/0.4)]" sizes="400px" />
           </SkyCard>
         </article>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
         {small.map((f) => (
-          <article key={f.title} className="flex flex-col rounded-[24px] bg-wash p-6">
+          <article key={f.title} className="flex w-[82%] shrink-0 snap-start flex-col rounded-[24px] bg-wash p-5 sm:w-auto sm:p-6">
             <div className="flex items-center gap-3"><Tile tint={f.tint}>{f.icon}</Tile><h3 className="text-[18px] font-semibold tracking-[-0.02em]">{f.title}</h3></div>
             <p className="mt-3 text-[15px] leading-[1.6] text-ink-2">{f.text}</p>
             <SkyCard className="mt-5 flex h-[120px] items-start justify-center px-4">
