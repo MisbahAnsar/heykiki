@@ -10,6 +10,8 @@ import NudgeCore
 final class ClipboardWatcher {
     static let interval: TimeInterval = 1.0
     var onClip: ((IslandNotice) -> Void)?
+    /// Plain text that was copied (never concealed/secret-looking text). Feeds Pro clipboard memory.
+    var onText: ((String) -> Void)?
     private var timer: Timer?
     private var lastCount: Int = -1
     private var lastFingerprint = ""
@@ -66,11 +68,21 @@ final class ClipboardWatcher {
         guard count != lastCount else { return }
         lastCount = count
         guard armed else { return }
+        if let text = Self.copiedText(from: pb) { onText?(text) }
         guard let notice = Self.notice(from: pb) else { return }
         let fp = "\(notice.title)|\(notice.subtitle)|\(notice.accessory)"
         guard fp != lastFingerprint else { return }
         lastFingerprint = fp
         onClip?(notice)
+    }
+
+    /// The copied plain text or link, or nil for images/files, concealed items and secrets.
+    static func copiedText(from pb: NSPasteboard) -> String? {
+        let types = pb.types ?? []
+        if ClipboardPolicy.shouldSkip(types: types.map(\.rawValue)) { return nil }
+        if types.contains(.png) || types.contains(.tiff) || types.contains(.fileURL) { return nil }
+        guard let text = pb.string(forType: .string), !ClipboardPolicy.looksSecret(text) else { return nil }
+        return text
     }
 
     static func notice(from pb: NSPasteboard) -> IslandNotice? {

@@ -39,6 +39,10 @@ public struct ApprovalRequest: Equatable, Sendable {
         case writeFile
         /// Send the shown context to a non-local provider.
         case sendContext
+        /// Pro: add a reminder / note / promise Kiki understood from the request.
+        case capture
+        /// Pro: a drafted reply the user may copy (HeyKiki never sends messages).
+        case copyReply
     }
     public var kind: Kind
     public var stepID: String

@@ -80,6 +80,15 @@ final class CalendarWatcher {
         timer = t
     }
 
+    /// Timed meetings on `day` (empty unless Calendar access is allowed). Read on demand for the daily brief.
+    func meetings(on day: Date) -> [MeetingCandidate] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: day)
+        guard let end = cal.date(byAdding: .day, value: 2, to: start) else { return [] }   // today + tomorrow (for the recap)
+        return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)).map(Self.candidate)
+    }
+
     private static func candidate(_ e: EKEvent) -> MeetingCandidate {
         let declined = e.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined
         return MeetingCandidate(id: e.calendarItemIdentifier, title: (e.title ?? "").isEmpty ? "Meeting" : e.title!,

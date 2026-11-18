@@ -11,6 +11,8 @@ public struct NudgeConfig: Sendable, Equatable {
     public var spotifyClientID: String?
     public var assistant: AssistantConfiguration
     public var developerMode: Bool
+    /// HeyKiki's voice server (holds the Cartesia key). Override for local development: HEYKIKI_VOICE_URL.
+    public var voiceEndpoint: URL = VoiceRequest.defaultEndpoint
 
     public init(spotifyClientID: String? = nil,
                 assistant: AssistantConfiguration = AssistantConfiguration(), developerMode: Bool = false) {
@@ -35,6 +37,7 @@ public struct NudgeConfig: Sendable, Equatable {
         if let s = nonPlaceholder(env("SPOTIFY_CLIENT_ID")) { c.spotifyClientID = s }
         if let p = nonPlaceholder(env("AI_PROVIDER")) { c.assistant.provider = p }
         if let m = nonPlaceholder(env("AI_MODEL")) { c.assistant.model = m }
+        if let v = nonPlaceholder(env("VOICE_URL")), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
         if let d = env("DEVELOPER_MODE") { c.developerMode = (d == "1" || d.lowercased() == "true") }
         return c
     }

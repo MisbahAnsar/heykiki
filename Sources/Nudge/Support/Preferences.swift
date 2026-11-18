@@ -75,9 +75,18 @@ final class NudgePreferences: ObservableObject {
         get { defaults.string(forKey: Keys.aiLastProject) }
         set { defaults.set(newValue, forKey: Keys.aiLastProject) }
     }
+    // Pro. Each can be switched off individually (Settings › Pro).
+    @Published var proVoice: Bool { didSet { defaults.set(proVoice, forKey: Keys.proVoice) } }
+    @Published var proSpokenAlerts: Bool { didSet { defaults.set(proSpokenAlerts, forKey: Keys.proSpokenAlerts) } }
+    @Published var proBriefs: Bool { didSet { defaults.set(proBriefs, forKey: Keys.proBriefs) } }
+    @Published var proClipboardMemory: Bool { didSet { defaults.set(proClipboardMemory, forKey: Keys.proClipMemory) } }
+    @Published var proMeetingBriefs: Bool { didSet { defaults.set(proMeetingBriefs, forKey: Keys.proMeetingBriefs) } }
+    @Published var proCoaching: Bool { didSet { defaults.set(proCoaching, forKey: Keys.proCoaching) } }
     let developerMode: Bool
 
     enum Keys {
+        static let proVoice = "ProVoice", proSpokenAlerts = "ProSpokenAlerts", proBriefs = "ProBriefs"
+        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching"
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
@@ -104,6 +113,8 @@ final class NudgePreferences: ObservableObject {
             Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
             Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
             Keys.aiSpeak: false, Keys.aiVoiceShortcut: true,
+            Keys.proVoice: true, Keys.proSpokenAlerts: true, Keys.proBriefs: true, Keys.proClipMemory: true,
+            Keys.proMeetingBriefs: true, Keys.proCoaching: true,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -134,6 +145,12 @@ final class NudgePreferences: ObservableObject {
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? "llama3.2"
         aiSpeakResponses = defaults.bool(forKey: Keys.aiSpeak)
         aiVoiceShortcut = defaults.bool(forKey: Keys.aiVoiceShortcut)
+        proVoice = defaults.bool(forKey: Keys.proVoice)
+        proSpokenAlerts = defaults.bool(forKey: Keys.proSpokenAlerts)
+        proBriefs = defaults.bool(forKey: Keys.proBriefs)
+        proClipboardMemory = defaults.bool(forKey: Keys.proClipMemory)
+        proMeetingBriefs = defaults.bool(forKey: Keys.proMeetingBriefs)
+        proCoaching = defaults.bool(forKey: Keys.proCoaching)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }

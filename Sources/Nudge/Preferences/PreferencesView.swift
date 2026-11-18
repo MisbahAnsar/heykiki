@@ -5,6 +5,7 @@ import NudgeCore
 struct PreferencesView: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
+    @ObservedObject var pro: ProController
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
 
@@ -28,6 +29,7 @@ struct PreferencesView: View {
                     case .activities: ActivitiesTab(prefs: prefs)
                     case .media: MediaTab(prefs: prefs).kikiForm()
                     case .assistant: AssistantTab(prefs: prefs).kikiForm()
+                    case .pro: ProTab(prefs: prefs, pro: pro)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -47,7 +49,7 @@ struct PreferencesView: View {
 /// Which Settings tab is showing (lets heykiki://settings/<tab> open a specific tab).
 @MainActor
 final class SettingsRouter: ObservableObject {
-    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant
+    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro
         var title: String {
             switch self {
             case .general: return "General"
@@ -55,6 +57,7 @@ final class SettingsRouter: ObservableObject {
             case .activities: return "Activities"
             case .media: return "Music"
             case .assistant: return "Kiki voice"
+            case .pro: return "Pro"
             }
         }
         var subtitle: String {
@@ -64,6 +67,7 @@ final class SettingsRouter: ObservableObject {
             case .activities: return "Choose what shows up in your notch."
             case .media: return "Spotify in the desktop app or in Brave — no logins, no extensions."
             case .assistant: return "Talk to Kiki with a shortcut. On-device by default."
+            case .pro: return "Kiki's natural voice, briefs, memory and helpers."
             }
         }
         var symbol: String {
@@ -73,6 +77,7 @@ final class SettingsRouter: ObservableObject {
             case .activities: return "square.stack.3d.up.fill"
             case .media: return "music.note"
             case .assistant: return "waveform"
+            case .pro: return "sparkles"
             }
         }
         var tint: KikiTint {
@@ -82,6 +87,7 @@ final class SettingsRouter: ObservableObject {
             case .activities: return .blue
             case .media: return .green
             case .assistant: return .purple
+            case .pro: return .orange
             }
         }
     }

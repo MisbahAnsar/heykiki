@@ -28,6 +28,8 @@ final class AISessionController: ObservableObject {
     private var front: ContextReader.FrontApp?
     private var resetTask: Task<Void, Never>?
     private let synth = AVSpeechSynthesizer()
+    /// Kiki Pro (voice, memory, capture…). Set by the app; nil only in tools that build a bare controller.
+    var pro: ProController?
     private var lastCancellable = false
     private(set) var lastPlanSource = ""
 
@@ -48,6 +50,9 @@ final class AISessionController: ObservableObject {
         var folder: FolderSummary?
         var diagnosis: DiagnosisReply?
         var result: AIResult?
+        /// What Kiki says after a Pro request ("" = already spoken elsewhere). nil = normal behaviour.
+        var spoken: String?
+        var reply: String?
         var provider: LLMProvider = AppleOnDeviceProvider()
         init(utterance: String, pasted: String? = nil) {
             self.utterance = utterance; self.pasted = pasted
@@ -149,6 +154,7 @@ final class AISessionController: ObservableObject {
         openPanel?.cancel(nil)
         resumeApproval(false)
         synth.stopSpeaking(at: .immediate)
+        pro?.voice.stop()
         if snapshot.stage.isActive && !snapshot.stage.isTerminal { send(.cancel) }
     }
 
@@ -226,6 +232,12 @@ final class AISessionController: ObservableObject {
         data.provider = provider
         let availability = await provider.availability()
         guard !Task.isCancelled else { return }
+        // Pro requests (capture, clipboard memory, briefs, modes, replies) are handled before the free actions.
+        if let intent = ProIntentRouter.route(data.utterance) {
+            lastPlanSource = "pro"
+            await runPro(intent, provider: provider, availability: availability)
+            return
+        }
         let routed = IntentRouter.route(data.utterance)
         var proposal: ActionProposal?
         // Planning with the model only when it's local: the request never leaves the Mac to pick an action.
@@ -289,10 +301,12 @@ final class AISessionController: ObservableObject {
         guard !Task.isCancelled else { return }
         let result = data.result ?? AIResult(title: "Done", body: "")
         send(.complete(result))
-        if prefs.aiSpeakResponses { speak(result.body) }
+        if let line = data.spoken { if !line.isEmpty { speak(line) } }
+        else if prefs.aiSpeakResponses { speak(result.body) }
     }
 
     private func speak(_ text: String) {
+        if let pro { pro.say(text); return }   // natural voice for Pro, the Mac voice otherwise (ProController decides)
         let clean = text.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "#", with: "")
         let u = AVSpeechUtterance(string: String(clean.prefix(500)))
         synth.speak(u)
@@ -585,5 +599,126 @@ enum FileWriter {
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(content.utf8).write(to: url, options: .atomic)
         return backup
+    }
+}
+
+
+// MARK: - Pro requests
+
+extension AISessionController {
+    fileprivate func runPro(_ intent: ProIntent, provider: LLMProvider, availability: ProviderAvailability) async {
+        guard let pro else { send(.fail("Pro isn't available in this build.", recoverable: false)); return }
+        if let msg = pro.lockedMessage(for: intent.feature) { send(.fail(msg, recoverable: false)); return }
+        if case .draftReply = intent, !availability.isAvailable {
+            send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return
+        }
+        plan = proSteps(intent, pro: pro, provider: provider)
+        send(.plan(summary: intent.title, steps: plan.map(\.step), provider: provider.kind == .appleOnDevice ? "Kiki Pro" : provider.displayName))
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        await runSteps()
+    }
+
+    fileprivate func proSteps(_ intent: ProIntent, pro: ProController, provider: LLMProvider) -> [PlannedStep] {
+        func one(_ id: String, _ title: String, _ start: String, _ body: @escaping @MainActor (AISessionController) async throws -> String) -> PlannedStep {
+            PlannedStep(step: TaskStep(id: id, title: title), startDetail: start, run: body)
+        }
+        switch intent {
+        case .brief(let kind):
+            return [one("brief", kind == .morning ? "Look at your day" : "Look back at your day", "Calendar, focus log, promises") { s in
+                let b = pro.brief(kind)
+                s.data.result = AIResult(title: b.title, body: b.body)
+                s.data.spoken = b.spoken
+                return "Done"
+            }]
+        case .streak:
+            return [one("coach", "Check your focus log", "On this Mac") { s in
+                let best = pro.focus.bestStreak()
+                var body = pro.focus.coaching()
+                body += "\n\nStreak: \(pro.focus.streak()) day\(pro.focus.streak() == 1 ? "" : "s") · best \(best) · today \(pro.focus.minutes(on: Date())) min"
+                s.data.result = AIResult(title: "Focus check-in", body: body)
+                s.data.spoken = pro.focus.coaching()
+                return "Done"
+            }]
+        case .promises:
+            return [one("promises", "Read your promises", "Kiki's promise list") { s in
+                let open = PromiseBook.open(pro.promises)
+                let body = open.isEmpty ? "Nothing open. Say “I promised Sam the report by Friday” and I'll remember it."
+                    : open.map { "• \($0.text)" + ($0.due.map { " (by \($0.formatted(date: .abbreviated, time: .shortened)))" } ?? "") }.joined(separator: "\n")
+                s.data.result = AIResult(title: "Your promises", body: body)
+                s.data.spoken = open.isEmpty ? "You have no open promises." : "You have \(open.count) open promise\(open.count == 1 ? "" : "s"). The next one is: \(open[0].text)."
+                return "\(open.count) open"
+            }]
+        case .mode(let m):
+            return [one("mode", "Switch to \(m.title.lowercased())", "Kiki's voice modes") { s in
+                pro.setMode(m)
+                s.data.result = AIResult(title: m == .normal ? "Back to normal" : "\(m.title) mode", body: m.confirmation)
+                s.data.spoken = ""   // setMode already spoke
+                return "Done"
+            }]
+        case .recallClipboard(let q):
+            return [one("recall", "Search clipboard memory", "Text you copied while HeyKiki was running") { s in
+                let a = pro.clips.answer(for: q)
+                s.data.result = AIResult(title: a.title, body: a.body)
+                s.data.spoken = a.spoken
+                return pro.clips.recall(q).isEmpty ? "No match" : "Found"
+            }]
+        case .capture(let c):
+            return [
+                one("understand", "Understand the request", "On this Mac") { _ in c.dueText.map { "\(c.kind.rawValue) · \($0)" } ?? c.kind.rawValue },
+                one("approve", "Add to \(c.destination) (needs approval)", "Waiting for you") { s in
+                    var diff = [DiffLine(.added, "\(c.kind == .note ? "Note" : (c.kind == .promise ? "Promise" : "Reminder")): \(c.title)")]
+                    if let d = c.dueText { diff.append(DiffLine(.added, "When: \(d)")) }
+                    let req = ApprovalRequest(kind: .capture, stepID: "approve", title: "Add to \(c.destination)?", subject: c.destination,
+                                              explanation: "Kiki understood this. Nothing is saved until you approve.", diff: diff, payload: c.title)
+                    guard try await s.awaitApproval(req) else { throw Aborted() }
+                    do {
+                        let done = try await pro.perform(c)
+                        s.data.result = AIResult(title: done, body: c.title + (c.dueText.map { "\nWhen: \($0)" } ?? ""))
+                        s.data.spoken = KikiPersona.confirm(done + ".")
+                        return done
+                    } catch let e as ProController.CaptureError {
+                        throw StepFailure(message: e.description, recoverable: true)
+                    }
+                },
+            ]
+        case .draftReply(let utterance):
+            let remote = !provider.kind.isLocal
+            var out = [one("read", "Read the message", "Selected text, or what you copied") { s in
+                var message = s.data.pasted?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if message.isEmpty, let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { message = t }
+                if message.isEmpty, ActionContext.mentionsClipboard(utterance) { message = ContextReader.clipboardText() ?? "" }
+                guard !message.isEmpty else {
+                    throw StepFailure(message: "I need the message to reply to. Select it, or copy it and say “draft a reply to what I copied”, then press Retry.", recoverable: true)
+                }
+                guard message.count <= ActionValidator.maxInputCharacters else { throw ActionValidationError.tooLarge(message.count) }
+                s.data.context.selectedText = message
+                return "\(message.count) characters"
+            }]
+            let prompt: @MainActor (AISessionController) -> String = { s in
+                "Message to reply to:\n" + Redactor.redact(s.data.context.selectedText ?? "") + "\n\nUser's request: " + Redactor.redact(utterance)
+            }
+            if remote {
+                out.append(one("review", "Review what will be sent", "To \(provider.destination)") { s in try await s.confirmSend(prompt(s), to: provider) })
+            }
+            out.append(one("write", "Write a reply with \(provider.displayName)", "Thinking…") { s in
+                let r = try await provider.complete(instructions: Prompts.reply, prompt: prompt(s)).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !r.isEmpty else { throw StepFailure(message: "The model returned an empty reply. Press Retry.", recoverable: true) }
+                s.data.reply = r
+                return "Drafted"
+            })
+            out.append(one("approve", "Review the reply (needs approval)", "Nothing is sent") { s in
+                let reply = s.data.reply ?? ""
+                let req = ApprovalRequest(kind: .copyReply, stepID: "approve", title: "Copy this reply?", subject: "Draft reply",
+                                          explanation: "HeyKiki never sends messages. Approve to copy it, then paste it where you want to send it.",
+                                          diff: reply.components(separatedBy: "\n").map { DiffLine(.added, $0) }, payload: reply)
+                guard try await s.awaitApproval(req) else { throw Aborted() }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(reply, forType: .string)
+                s.data.result = AIResult(title: "Reply copied", body: reply + "\n\nCopied to your clipboard. Paste it where you want to send it.")
+                s.data.spoken = "Done. The reply is on your clipboard."
+                return "Copied"
+            })
+            return out
+        }
     }
 }

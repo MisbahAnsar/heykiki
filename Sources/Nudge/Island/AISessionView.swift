@@ -184,6 +184,15 @@ struct AISessionView: View {
             .lineLimit(2)
     }
 
+    static func approveTitle(_ a: ApprovalRequest?) -> String {
+        switch a?.kind {
+        case .sendContext?: return "Send"
+        case .capture?: return "Add"
+        case .copyReply?: return "Copy reply"
+        default: return a?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"
+        }
+    }
+
     // MARK: Footer
 
     @ViewBuilder private var footer: some View {
@@ -199,7 +208,7 @@ struct AISessionView: View {
             case .needsApproval:
                 Spacer()
                 PillButton(title: "Cancel", symbol: nil, action: ai.reject)
-                PillButton(title: s.approval?.kind == .sendContext ? "Send" : (s.approval?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"),
+                PillButton(title: Self.approveTitle(s.approval),
                            symbol: "checkmark", prominent: true, action: ai.approve)
             case .completed:
                 Spacer()
@@ -307,7 +316,7 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: a.kind == .sendContext ? "network" : "doc.text").font(.system(size: 11))
+                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : "doc.text"))).font(.system(size: 11))
                 Text(a.subject).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Color.white.opacity(0.85))

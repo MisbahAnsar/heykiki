@@ -67,6 +67,12 @@ public protocol LLMProvider: Sendable {
 // MARK: - Prompts
 
 public enum Prompts {
+    public static let reply = """
+    \(KikiPersona.voiceStyle) Write a reply to the message below on the user's behalf. Keep it short, polite and in the user's voice \
+    (first person). Match the message's tone and language. Output ONLY the reply text: no preamble, no quotes, no subject line. \
+    If the user gave extra instructions (for example "say I'm free after 3"), follow them.
+    """
+
     public static let planner = """
     You are Kiki, the careful macOS assistant inside the HeyKiki app. Pick exactly ONE action for the user's request from this list:
     \(ActionKind.catalog)

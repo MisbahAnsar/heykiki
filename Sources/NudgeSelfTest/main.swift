@@ -471,5 +471,124 @@ do {
     check(BravePollPolicy.interval(.pausedInBackground) == 10, "brave: paused tab in background polls gently")
 }
 
+// MARK: Pro
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    func d(_ y: Int, _ mo: Int, _ da: Int, _ h: Int = 0, _ mi: Int = 0) -> Date {
+        cal.date(from: DateComponents(timeZone: cal.timeZone, year: y, month: mo, day: da, hour: h, minute: mi))!
+    }
+    let now = d(2026, 11, 18, 10, 0)   // a Wednesday
+
+    // Entitlement
+    check(ProEntitlement.status(trialStart: nil, licenseActive: false, now: now) == .trial(daysLeft: 7), "pro: untouched trial is 7 days")
+    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-3 * 86400), licenseActive: false, now: now) == .trial(daysLeft: 4), "pro: day 3 -> 4 left")
+    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-7 * 86400 - 1), licenseActive: false, now: now) == .locked, "pro: trial ends after 7 days")
+    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-90 * 86400), licenseActive: true, now: now) == .active, "pro: licence wins")
+    check(!ProStatus.locked.isUnlocked && ProStatus.trial(daysLeft: 1).isUnlocked && ProStatus.active.isUnlocked, "pro: unlocked states")
+    check(ProFeature.allCases.count == 9 && ProFeature.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty }, "pro: 9 described features")
+
+    // Voice text
+    check(VoiceRequest.speakable("**Done.** See https://example.com/a?b=1 now") == "Done. See a link now", "voice: strips markdown and urls")
+    check(VoiceRequest.speakable(String(repeating: "Hello there. ", count: 100)).count <= VoiceRequest.maxCharacters, "voice: capped")
+    check(VoiceRequest.isAllowedEndpoint(URL(string: "https://heykiki.lol/api/speak")!) && VoiceRequest.isAllowedEndpoint(URL(string: "http://localhost:3000/api/speak")!)
+          && !VoiceRequest.isAllowedEndpoint(URL(string: "http://evil.example/api/speak")!), "voice: endpoint rules")
+
+    // Focus log & streaks
+    var log = FocusLog()
+    log.record(FocusEntry(end: d(2026, 11, 16, 9), minutes: 25))
+    log.record(FocusEntry(end: d(2026, 11, 17, 9), minutes: 50))
+    check(log.streak(now: now, calendar: cal) == 2, "streak: alive through yesterday")
+    log.record(FocusEntry(end: d(2026, 11, 18, 9, 30), minutes: 25))
+    check(log.streak(now: now, calendar: cal) == 3 && log.minutes(on: now, calendar: cal) == 25, "streak: 3 with today")
+    log.record(FocusEntry(end: d(2026, 11, 13, 9), minutes: 2))
+    check(log.bestStreak(calendar: cal) == 3, "streak: short sessions do not count")
+    check(FocusLog().streak(now: now, calendar: cal) == 0, "streak: empty is zero")
+    check(FocusLog(entries: [FocusEntry(end: d(2026, 11, 15, 9), minutes: 30)]).streak(now: now, calendar: cal) == 0, "streak: broken after a missed day")
+    check(log.coaching(now: now, calendar: cal).contains("3-day streak"), "coaching mentions streak")
+
+    // Brief & recap
+    let m1 = MeetingCandidate(id: "a", title: "Design sync", start: d(2026, 11, 18, 11, 55), end: d(2026, 11, 18, 12, 25), link: URL(string: "https://meet.google.com/x-y-z"))
+    let morning = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8), name: "Misbah", meetings: [m1], streak: 2, openPromises: ["send Sam the report"]), calendar: cal)
+    check(morning.spoken.hasPrefix("Good morning, Misbah.") && morning.spoken.contains("Design sync") && morning.spoken.contains("focus block"), "brief: morning mentions first meeting and focus block")
+    check(morning.spoken.contains("promised") && morning.spoken.contains("2-day"), "brief: promises and streak")
+    let clear = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8)), calendar: cal)
+    check(clear.spoken.contains("clear"), "brief: empty calendar")
+    let blind = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8), calendarKnown: false), calendar: cal)
+    check(!blind.spoken.contains("clear") && blind.spoken.contains("can't see your calendar"), "brief: never claims a clear calendar when Calendar is off")
+    check(KikiPersona.intro(name: "Sam").count < 200 && KikiPersona.intro(name: nil).hasPrefix("Hi there!"), "persona: intro is short")
+    let rec = BriefComposer.recap(BriefInput(now: d(2026, 11, 18, 18, 30), meetings: [m1], focusMinutesToday: 75, focusSessionsToday: 2, streak: 3), calendar: cal)
+    check(rec.spoken.contains("75 minutes") && rec.spoken.contains("1 meeting") && rec.spoken.hasSuffix("Time to wind down."), "recap content")
+    var mem = KikiMemory()
+    check(BriefComposer.autoKind(now: d(2026, 11, 18, 8), memory: mem, calendar: cal) == .morning, "auto: morning")
+    mem.lastMorningBrief = KikiMemory.dayKey(d(2026, 11, 18, 8), calendar: cal)
+    check(BriefComposer.autoKind(now: d(2026, 11, 18, 9), memory: mem, calendar: cal) == nil, "auto: once per day")
+    check(BriefComposer.autoKind(now: d(2026, 11, 18, 19), memory: mem, calendar: cal) == .recap, "auto: recap in the evening")
+    check(BriefComposer.autoKind(now: d(2026, 11, 18, 14), memory: KikiMemory(), calendar: cal) == nil, "auto: nothing mid-afternoon")
+
+    // Modes & spoken alerts
+    check(VoiceMode.match("start deep work") == .deepWork && VoiceMode.match("let's wind down") == .windDown && VoiceMode.match("back to normal") == .normal, "mode: phrases")
+    check(VoiceMode.match("play some music") == nil && VoiceMode.deepWork.focusMinutes == 50, "mode: unrelated text ignored")
+    check(SpokenAlert.shouldSpeak(.battery, mode: .normal, enabled: true) && !SpokenAlert.shouldSpeak(.battery, mode: .deepWork, enabled: true), "alerts: deep work mutes battery")
+    check(SpokenAlert.shouldSpeak(.meeting, mode: .deepWork, enabled: true) && !SpokenAlert.shouldSpeak(.meeting, mode: .windDown, enabled: true), "alerts: meetings pass deep work, wind down is silent")
+    check(!SpokenAlert.shouldSpeak(.meeting, mode: .normal, enabled: false) && !SpokenAlert.shouldSpeak(.other, mode: .normal, enabled: true), "alerts: toggle and other")
+    let lead = IslandNotice(id: "calendar.1", symbol: "video.fill", title: "Design sync", countdownTo: now.addingTimeInterval(300))
+    check(SpokenAlert.phrase(for: lead, now: now) == "Heads up. Design sync starts in 5 minutes.", "alerts: meeting phrase")
+    check(SpokenAlert.phrase(for: IslandNotice(id: "battery", symbol: "b", title: "Low battery", accessory: "20%")) == "Your battery is at 20%. Plug in soon.", "alerts: low battery phrase")
+    check(SpokenAlert.phrase(for: IslandNotice(id: "battery", symbol: "b", title: "Charging", accessory: "76%")) == nil, "alerts: charging is not spoken")
+    check(SpokenAlert.phrase(for: IslandNotice(id: "clipboard", symbol: "doc", title: "hello")) == nil, "alerts: clips are never spoken")
+    check(SpokenAlert.category(of: IslandNotice(symbol: "x", title: "Focus session complete")) == .timer, "alerts: timer category")
+    let brief = MeetingBrief.compose(m1, now: d(2026, 11, 18, 11, 50), openPromises: ["send Sam the report"])
+    check(brief.contains("starts in 5 minutes") && brief.contains("30 minutes long") && brief.contains("on Meet") && brief.contains("promised"), "meeting brief")
+
+    // Natural dates & capture
+    let tm = NaturalDate.extract(from: "call Sam tomorrow at 9", now: now, calendar: cal)
+    check(tm.date == d(2026, 11, 19, 9) && tm.rest == "call Sam", "date: tomorrow at 9")
+    check(NaturalDate.extract(from: "buy milk at 5pm", now: now, calendar: cal).date == d(2026, 11, 18, 17), "date: at 5pm today")
+    check(NaturalDate.extract(from: "stretch in 30 minutes", now: now, calendar: cal).date == now.addingTimeInterval(1800), "date: in 30 minutes")
+    check(NaturalDate.extract(from: "email Lee on friday", now: now, calendar: cal).date == d(2026, 11, 20, 9), "date: weekday")
+    check(NaturalDate.extract(from: "water the plants", now: now, calendar: cal).date == nil, "date: none")
+    check(NaturalDate.extract(from: "gym at 9am", now: now, calendar: cal).date == d(2026, 11, 19, 9), "date: passed time rolls to tomorrow")
+    let c1 = QuickCapture.parse("remind me to call Sam tomorrow at 9", now: now, calendar: cal)
+    check(c1 == QuickCapture(kind: .reminder, title: "Call Sam", due: d(2026, 11, 19, 9)), "capture: reminder")
+    check(QuickCapture.parse("take a note that the venue code is 4412", now: now, calendar: cal)?.kind == .note, "capture: note")
+    let pr = QuickCapture.parse("I promised Priya the deck by friday", now: now, calendar: cal)
+    check(pr?.kind == .promise && pr?.title == "Priya the deck" && pr?.due == d(2026, 11, 20, 9), "capture: promise (no dangling 'by')")
+    check(QuickCapture.parse("what time is it", now: now, calendar: cal) == nil, "capture: unrelated")
+    check(PromiseBook.open([Promise(text: "a", done: true), Promise(text: "b")]).count == 1, "promises: open only")
+    check(PromiseBook.nextDue([Promise(text: "x", due: now.addingTimeInterval(-60)), Promise(text: "y", due: now.addingTimeInterval(600))], after: now)?.text == "y", "promises: next due")
+
+    // Clipboard memory
+    var clips = ClipMemory()
+    check(clips.add("https://github.com/heykiki/app/pull/12", at: d(2026, 11, 18, 8)), "clips: add link")
+    check(clips.add("Ship the notch polish tonight", at: d(2026, 11, 18, 9)), "clips: add text")
+    check(!clips.add("sk_live_abcdefghijklmnop1234", at: d(2026, 11, 18, 9, 5)), "clips: secrets refused")
+    check(!clips.add("Ship the notch polish tonight", at: d(2026, 11, 18, 9, 6)), "clips: duplicate ignored")
+    check(clips.recall("what link did I copy earlier", now: now, calendar: cal).first?.isLink == true, "clips: link recall")
+    check(clips.recall("what was that thing about the notch", now: now, calendar: cal).first?.text.contains("notch") == true, "clips: keyword recall")
+    check(clips.recall("what did I copy yesterday", now: now, calendar: cal).isEmpty, "clips: yesterday window empty")
+    check(clips.answer(for: "what did I copy", now: now, calendar: cal).body.contains("•"), "clips: answer lists")
+    check(clips.today(now: now, calendar: cal) == 2, "clips: today count")
+    var many = ClipMemory()
+    for i in 0..<60 { many.add("clip number \(i)", at: now.addingTimeInterval(TimeInterval(i))) }
+    check(many.entries.count == ClipMemory.capacity, "clips: capped")
+    many.prune(now: now.addingTimeInterval(5 * 86400))
+    check(many.entries.isEmpty, "clips: expire after 3 days")
+    many.forget(); check(many.entries.isEmpty, "clips: forget")
+
+    // Intent router
+    check(ProIntentRouter.route("what did I copy earlier", now: now, calendar: cal) == .recallClipboard("what did I copy earlier"), "intent: recall")
+    check(ProIntentRouter.route("what link did I copy earlier", now: now, calendar: cal) == .recallClipboard("what link did I copy earlier"), "intent: recall (link)")
+    check(ProIntentRouter.route("find that thing I copied this morning", now: now, calendar: cal) != nil, "intent: recall (morning)")
+    check(ProIntentRouter.route("diagnose the error I copied", now: now, calendar: cal) == nil, "intent: diagnose clipboard stays free")
+    check(ProIntentRouter.route("explain what I copied", now: now, calendar: cal) == nil, "intent: explain clipboard stays with free path")
+    check(ProIntentRouter.route("start deep work", now: now, calendar: cal) == .mode(.deepWork), "intent: mode")
+    check(ProIntentRouter.route("give me my morning brief", now: now, calendar: cal) == .brief(.morning), "intent: brief")
+    check(ProIntentRouter.route("recap my day", now: now, calendar: cal) == .brief(.recap), "intent: recap")
+    check(ProIntentRouter.route("draft a reply to this", now: now, calendar: cal) == .draftReply("draft a reply to this"), "intent: reply")
+    check(ProIntentRouter.route("what's my streak", now: now, calendar: cal) == .streak, "intent: streak")
+    check(ProIntentRouter.route("summarize this folder", now: now, calendar: cal) == nil, "intent: free actions untouched")
+    if case .capture(let c)? = ProIntentRouter.route("remind me to stretch in 30 minutes", now: now, calendar: cal) { check(c.kind == .reminder, "intent: capture") } else { check(false, "intent: capture") }
+}
+
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

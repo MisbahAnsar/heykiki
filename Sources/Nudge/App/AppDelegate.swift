@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let clipboard = ClipboardWatcher()
     private let bluetooth = BluetoothWatcher()
     private var onboarding: OnboardingWindowController!
+    private(set) var pro: ProController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -37,6 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
         activities = ActivityCenter(media: media, assistant: assistant, timer: focusTimer)
         ai = AISessionController(prefs: prefs)
+        pro = ProController(prefs: prefs, voiceEndpoint: config.voiceEndpoint)
+        ai.pro = pro
+        pro.post = { [weak self] n in self?.activities.post(n) }
+        pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
+        pro.nextMeeting = { [weak self] in self?.calendar.next }
+        pro.startFocus = { [weak self] mins in self?.startTimer(.focus, minutes: mins) }
+        pro.isOnboardingVisible = { [weak self] in self?.onboarding.isVisible ?? false }
+        activities.onNoticePosted = { [weak self] n in self?.pro.noticePosted(n) }
         ai.onChange = { [weak self] snap in self?.activities.setSession(snap) }
         media.onNotice = { [weak self] n in self?.activities.post(n) }
         focusTimer.onFinish = { [weak self] t in self?.timerFinished(t) }
@@ -44,10 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         downloads.onFile = { [weak self] url in self?.activities.post(Self.downloadNotice(url)) }
         calendar.onMeeting = { [weak self] n in self?.activities.post(n) }
         clipboard.onClip = { [weak self] n in self?.activities.post(n) }
+        clipboard.onText = { [weak self] t in self?.pro.noteCopied(t) }
         bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }
         volume.onChange = { [weak self] level, muted in self?.volumeChanged(level: level, muted: muted) }
         onboarding = OnboardingWindowController(prefs: prefs)
         onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
+        onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
 
         let model = IslandViewModel(prefs: prefs, activities: activities)
         let actions = IslandActions(
@@ -125,6 +136,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.openOnboarding() }
         }
+        // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
+        pro.scheduleAutoBrief()
         Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
     }
 
@@ -229,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      title: t.kind == .focus ? "Focus session complete" : "Break's over",
                                      subtitle: t.kind == .focus ? "\(length) done · time for a break" : "Ready when you are",
                                      tone: .positive, duration: 6, isTransient: true))
+        pro.focusFinished(t)
         if prefs.focusTimerSound, let s = NSSound(named: "Glass") { s.volume = 0.25; s.play() }
         if prefs.hapticsEnabled { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
     }
@@ -362,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions,
+            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro,
                                        showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -403,7 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(),
+            "ai": aiDebug(), "pro": pro.debug,
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -470,6 +485,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Developer-only Pro hooks (heykiki://dev/pro/...): trigger each Pro behaviour without waiting for its real moment.
+    private func devPro(_ parts: [String], _ url: URL) {
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
+        switch parts.first ?? "" {
+        case "brief": pro.deliver(parts.dropFirst().first == "recap" ? .recap : .morning, markDone: false)
+        case "speak": pro.say(arg("text") ?? "Hi, I'm Kiki.")
+        case "intro": pro.hearKiki()
+        case "lock": pro.devStatusOverride = .locked
+        case "unlock": pro.devStatusOverride = nil
+        case "trial": pro.devStatusOverride = .trial(daysLeft: Int(arg("days") ?? "3") ?? 3)
+        case "clip": if let t = arg("text") { pro.noteCopied(t) }
+        case "focus":
+            // A finished focus session (minutes) so streaks/coaching can be exercised.
+            pro.focusFinished(.start(.focus, duration: (Double(arg("minutes") ?? "25") ?? 25) * 60))
+        case "mode": pro.setMode(["deepwork": .deepWork, "winddown": .windDown][parts.dropFirst().first ?? ""] ?? .normal)
+        case "promise": pro.addPromise(arg("text") ?? "send the report", due: Double(arg("in") ?? "").map { Date().addingTimeInterval($0) })
+        case "meeting":
+            // A meeting 5 minutes away: posts the heads-up the way the Calendar watcher would, with Kiki's spoken brief.
+            let start = Date().addingTimeInterval(5 * 60)
+            ProController.devMeeting = MeetingCandidate(id: "dev-pro", title: "Design sync", start: start, end: start.addingTimeInterval(1800),
+                                                        link: URL(string: "https://meet.google.com/abc-defg-hij"))
+            devTrigger("calendar")
+        case "battery-low": devTrigger("battery", "low")
+        case "timer-done": devTrigger("timer-done")
+        default: break
+        }
+        writeDebugState()
+    }
+
     /// Developer mode only: draws each visible HeyKiki window into a PNG under Application Support/HeyKiki/snapshots
     /// (works while the screen is locked or asleep, when screencapture cannot). Our own windows only.
     private func snapshotWindows(name: String) {
@@ -532,6 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "mock-media": setMockMedia(parts.dropFirst().first != "off")
             case "assistant-demo": runAssistantDemo()
             case "ai": devAI(Array(parts.dropFirst()), url)
+            case "pro": devPro(Array(parts.dropFirst()), url)
             case "notice": showDemoNotice()
             case "snapshot": snapshotWindows(name: parts.dropFirst().first ?? "snap")
             case "fullscreen-test": runFullScreenTest()

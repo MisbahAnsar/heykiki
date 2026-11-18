@@ -8,6 +8,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let prefs: NudgePreferences
     let permissions = PermissionCenter()
+    /// Called after the welcome window closes (Kiki introduces itself then).
+    var onClosed: (() -> Void)?
 
     init(prefs: NudgePreferences) { self.prefs = prefs }
 
@@ -38,6 +40,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         permissions.stopPolling(owner: "tour")
         prefs.onboardingCompletedVersion = max(prefs.onboardingCompletedVersion, OnboardingPlan.version)
         let closing = notification.object as? NSWindow
-        DispatchQueue.main.async { [weak self] in if let self, self.window === closing { self.window = nil } }
+        DispatchQueue.main.async { [weak self] in
+            if let self, self.window === closing { self.window = nil; self.onClosed?() }
+        }
     }
 }

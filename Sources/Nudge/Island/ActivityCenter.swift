@@ -21,6 +21,8 @@ final class ActivityCenter: ObservableObject {
     private var noticeTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     let assistant: AssistantService
+    /// Called for every notice posted (Pro speaks the ones that matter).
+    var onNoticePosted: ((IslandNotice) -> Void)?
 
     init(media center: MediaCenter, assistant: AssistantService, timer focus: FocusTimerController) {
         self.assistant = assistant
@@ -53,6 +55,7 @@ final class ActivityCenter: ObservableObject {
     var queuedNoticeCount: Int { queue.count }
 
     func post(_ n: IslandNotice) {
+        onNoticePosted?(n)
         // Same id (e.g. "battery") replaces the queued one in place; otherwise wait in line.
         if let i = queue.firstIndex(where: { $0.notice.id == n.id }), i == 0 || n.id != "volume" {
             if i == 0 { shownNoticeID = nil; noticeTask?.cancel() }
