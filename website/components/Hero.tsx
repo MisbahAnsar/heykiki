@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import { GhostMark } from './GhostMark'
 import { AppleLogo, IconArrow } from './Icons'
+import { SmartLink } from './SmartLink'
 import { DOWNLOAD_URL } from '@/lib/site'
 
 function Chip({ dot, children }: { dot: string; children: React.ReactNode }) {
@@ -42,19 +43,19 @@ export function Hero() {
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-          <a
+          <SmartLink
             href={DOWNLOAD_URL}
             className="group inline-flex h-12 items-center gap-2 rounded-full bg-ink pl-5 pr-6 text-[15.5px] font-medium text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black"
           >
             <AppleLogo className="size-4" />
             download for mac
-          </a>
-          <a
+          </SmartLink>
+          <SmartLink
             href="#pricing"
             className="inline-flex h-12 items-center gap-2 rounded-full bg-wash px-6 text-[15.5px] font-medium text-ink transition hover:bg-[#ededea]"
           >
             see pricing <IconArrow className="size-4" />
-          </a>
+          </SmartLink>
         </div>
         <p className="mt-4 text-[13.5px] text-ink-3">free forever for the notch · macOS 14 or later · not on the App Store, straight from us</p>
       </div>

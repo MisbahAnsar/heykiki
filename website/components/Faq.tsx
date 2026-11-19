@@ -5,10 +5,11 @@ const faqs: [string, string][] = [
   ['is heykiki on the App Store?', 'no. you download it straight from heykiki.lol as a signed, notarized mac app. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
   ['which macs does it work on?', 'macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar.'],
   ['do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
-  ['what does kiki do with my data?', 'everything runs on your mac by default. heykiki asks before each macOS permission, skips passwords and api keys on your clipboard, and only uses cloud voice if you switch it on.'],
+  ['what does kiki do with my data?', 'the free app runs entirely on your mac. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. with pro, only the sentence kiki is about to say is sent to our voice server to make her natural voice. see the privacy page for details.'],
   ['will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
   ['does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app or your open.spotify.com tab already shows, using macOS’s own permissions.'],
-  ['how does the pro license work?', 'pay on heykiki.lol, get a license key by email, paste it into heykiki › settings. it checks the key now and then, so you can cancel anytime from the receipt email.'],
+  ['how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
+  ['how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
 ]
 
 export function Faq() {

@@ -1,36 +1,19 @@
 import Foundation
 
-// MARK: - Entitlement (trial now; licence checking plugs in later without touching callers)
+// MARK: - Entitlement (a licence key from the website purchase; the 7-day free trial is Dodo's, at checkout)
 
 public enum ProStatus: Equatable, Sendable {
-    /// Trial over and no licence: Pro features are locked.
+    /// No active licence: the free app. Pro features are locked.
     case locked
-    case trial(daysLeft: Int)
     case active
 
-    public var isUnlocked: Bool { self != .locked }
+    public var isUnlocked: Bool { self == .active }
 
-    public var label: String {
-        switch self {
-        case .locked: return "Trial ended"
-        case .trial(let d): return d == 1 ? "Trial · 1 day left" : "Trial · \(d) days left"
-        case .active: return "Pro active"
-        }
-    }
+    public var label: String { self == .active ? "Pro active" : "Free plan" }
 }
 
 public enum ProEntitlement {
-    public static let trialDays = 7
-
-    /// `trialStart == nil` means the trial has not started yet (it starts the first time Pro is touched).
-    public static func status(trialStart: Date?, licenseActive: Bool, now: Date = Date()) -> ProStatus {
-        if licenseActive { return .active }
-        guard let trialStart else { return .trial(daysLeft: trialDays) }
-        let end = trialStart.addingTimeInterval(TimeInterval(trialDays) * 86_400)
-        let left = end.timeIntervalSince(now)
-        if left <= 0 { return .locked }
-        return .trial(daysLeft: max(1, Int((left / 86_400).rounded(.up))))
-    }
+    public static func status(licenseActive: Bool) -> ProStatus { licenseActive ? .active : .locked }
 }
 
 /// Everything Pro adds. Used for Settings rows, gating messages and the website's feature list.
@@ -55,7 +38,7 @@ public enum ProFeature: String, CaseIterable, Sendable, Identifiable {
 
     public var summary: String {
         switch self {
-        case .voice: return "A natural voice for everything Kiki says, instead of the basic Mac voice."
+        case .voice: return "Kiki's own voice for everything she says: alerts, briefs, recaps and answers. The free app gets 5,000 characters a month; a trial gets 20,000; Pro has no limit."
         case .spokenAlerts: return "Kiki says out loud what matters: a meeting starting, a finished timer, a low battery."
         case .briefs: return "A 20-second spoken brief when your day starts, and a recap when it ends."
         case .clipboardMemory: return "Ask “what did I copy earlier?” and Kiki finds it. Passwords and keys are never kept."
@@ -154,4 +137,11 @@ public enum VoiceRequest {
     public static func isAllowedEndpoint(_ url: URL) -> Bool { OpenAIWire.isAllowedEndpoint(url) }
 
     public static let defaultEndpoint = URL(string: "https://heykiki.lol/api/speak")!
+
+    /// The HeyKiki server's origin (scheme + host + port), taken from the voice endpoint, e.g. https://heykiki.lol
+    public static func serverBase(from endpoint: URL) -> URL {
+        var c = URLComponents()
+        c.scheme = endpoint.scheme; c.host = endpoint.host; c.port = endpoint.port
+        return c.url ?? defaultEndpoint
+    }
 }

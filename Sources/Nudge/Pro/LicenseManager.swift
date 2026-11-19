@@ -1,0 +1,139 @@
+import AppKit
+import Security
+import NudgeCore
+
+/// Pro licence: activate a key from the website purchase, remember it in the Keychain, re-check it with the
+/// server about once a day, and keep Pro working offline for a week. Talks only to HeyKiki's server, which
+/// forwards to Dodo Payments.
+@MainActor
+final class LicenseManager: ObservableObject {
+    @Published private(set) var record: LicenseRecord?
+    @Published private(set) var busy = false
+    /// Last problem or note to show next to the key field.
+    @Published private(set) var message: String?
+    /// Called whenever Pro on/off may have changed.
+    var onChange: (() -> Void)?
+
+    private let base: URL
+    private var wakeObserver: NSObjectProtocol?
+    private static let service = AppIdentity.bundleID + ".license"
+    private static let account = "pro"
+
+    init(base: URL) {
+        self.base = base
+        record = Self.load()
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.revalidate(force: false) }
+        }
+    }
+
+    deinit { if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) } }
+
+    var isActive: Bool { LicensePolicy.isActive(record) }
+
+    // MARK: Activate / deactivate
+
+    func activate(_ raw: String) async {
+        let key = LicensePolicy.normalize(raw)
+        guard !key.isEmpty else { message = LicenseFailure.empty.description; return }
+        guard LicensePolicy.looksLikeKey(key) else { message = LicenseFailure.notFound.description; return }
+        busy = true; message = nil
+        defer { busy = false }
+        let name = ProcessInfo.processInfo.hostName
+        switch await post("api/license/activate", LicenseAPI.activateBody(key: key, deviceName: name), parse: LicenseAPI.parseActivation) {
+        case .success(let a):
+            let now = Date()
+            record = LicenseRecord(key: key, instanceID: a.instanceID, activatedAt: now, lastValidAt: now, email: a.email)
+            Self.save(record)
+            message = nil
+            Log.app.info("Pro license activated")
+            onChange?()
+        case .failure(let f):
+            message = f.description
+        }
+    }
+
+    /// Frees this Mac's activation (so the key can move to another Mac) and removes the key from here.
+    func deactivate() async {
+        guard let r = record else { return }
+        busy = true; message = nil
+        defer { busy = false }
+        let result: Result<Bool, LicenseFailure> = await post("api/license/deactivate", LicenseAPI.deactivateBody(key: r.key, instanceID: r.instanceID)) { status, _ in
+            (200..<300).contains(status) || status == 404 || status == 403 ? .success(true) : .failure(.server(status))
+        }
+        switch result {
+        case .success:
+            record = nil; Self.save(nil)
+            Log.app.info("Pro license deactivated on this Mac")
+            onChange?()
+        case .failure(let f):
+            message = f.description + " The key is still active on this Mac."
+        }
+    }
+
+    // MARK: Re-check
+
+    /// Checks with the server when the last check is a day old (or `force`). Network trouble keeps Pro on
+    /// (offline grace); only a definite "invalid" answer removes it.
+    func revalidate(force: Bool) async {
+        guard let r = record else { return }
+        guard force || LicensePolicy.needsRevalidation(r) else { return }
+        switch await post("api/license/validate", LicenseAPI.validateBody(key: r.key, instanceID: r.instanceID), parse: LicenseAPI.parseValidation) {
+        case .success(true):
+            record?.lastValidAt = Date(); Self.save(record)
+            message = nil
+            onChange?()
+        case .success(false):
+            revoke("Your license is no longer active. If you just subscribed or renewed, try again in a minute.")
+        case .failure(let f) where f.revokesAccess:
+            revoke("Your license is no longer active.")
+        case .failure(let f):
+            Log.app.notice("License check skipped (\(String(describing: f), privacy: .public)); grace period still applies")
+            onChange?()   // grace may have run out
+        }
+    }
+
+    private func revoke(_ why: String) {
+        record = nil; Self.save(nil); message = why
+        Log.app.notice("Pro license revoked")
+        onChange?()
+    }
+
+    // MARK: Network
+
+    private func post<T>(_ path: String, _ body: Data, parse: (Int, Data) -> Result<T, LicenseFailure>) async -> Result<T, LicenseFailure> {
+        var req = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            return parse((resp as? HTTPURLResponse)?.statusCode ?? 0, data)
+        } catch {
+            return .failure(.network)
+        }
+    }
+
+    // MARK: Keychain
+
+    private static func query() -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    private static func load() -> LicenseRecord? {
+        var q = query(); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+        return try? dec.decode(LicenseRecord.self, from: d)
+    }
+
+    private static func save(_ r: LicenseRecord?) {
+        SecItemDelete(query() as CFDictionary)
+        guard let r else { return }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        guard let d = try? enc.encode(r) else { return }
+        var q = query(); q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        SecItemAdd(q as CFDictionary, nil)
+    }
+}

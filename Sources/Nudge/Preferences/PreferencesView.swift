@@ -6,6 +6,7 @@ struct PreferencesView: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
     @ObservedObject var pro: ProController
+    @ObservedObject var license: LicenseManager
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
 
@@ -29,7 +30,7 @@ struct PreferencesView: View {
                     case .activities: ActivitiesTab(prefs: prefs)
                     case .media: MediaTab(prefs: prefs).kikiForm()
                     case .assistant: AssistantTab(prefs: prefs).kikiForm()
-                    case .pro: ProTab(prefs: prefs, pro: pro)
+                    case .pro: ProTab(prefs: prefs, pro: pro, license: license)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

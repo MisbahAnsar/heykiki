@@ -1,4 +1,4 @@
-import { isEntitled } from '@/lib/entitlement'
+import { entitlementFor } from '@/lib/entitlement'
 
 // HeyKiki's voice server: the app sends text, this turns it into Kiki's voice with Cartesia.
 // The Cartesia key lives only in this server's environment (never in the app or the repo).
@@ -28,7 +28,8 @@ export async function POST(req: Request) {
   const apiKey = process.env.CARTESIA_API_KEY
   const voiceId = process.env.CARTESIA_VOICE_ID
   if (!apiKey || !voiceId) return json(503, 'voice is not configured')
-  if (!isEntitled(req)) return json(402, 'pro required')
+  const ent = await entitlementFor(req)
+  if (!ent.ok) return json(ent.status, ent.reason)
 
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
   if (limited(ip)) return json(429, 'slow down')

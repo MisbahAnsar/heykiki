@@ -3,7 +3,7 @@ import Foundation
 /// Runtime configuration. Values come from (highest priority first):
 /// 1. Environment variables (see .env.example; `scripts/run.sh` forwards them). `HEYKIKI_*` names win;
 ///    the pre-rename `NUDGE_*` names still work as a fallback,
-/// 2. ~/Library/Application Support/HeyKiki/config.json (see Config/config.example.json),
+/// 2. ~/Library/Application Support/HeyKiki/config.json (see Config/config.example.json; `voiceURL` points the app at a local voice server while testing),
 /// 3. Built-in defaults.
 /// No secrets are required for the current feature set.
 public struct NudgeConfig: Sendable, Equatable {
@@ -31,6 +31,7 @@ public struct NudgeConfig: Sendable, Equatable {
                 c.assistant.model = nonPlaceholder(a["model"] as? String) ?? c.assistant.model
                 if let e = nonPlaceholder(a["endpoint"] as? String) { c.assistant.endpoint = URL(string: e) }
             }
+            if let v = nonPlaceholder(o["voiceURL"] as? String), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
             if let d = o["developerMode"] as? Bool { c.developerMode = d }
         }
         func env(_ name: String) -> String? { environment["HEYKIKI_" + name] ?? environment["NUDGE_" + name] }

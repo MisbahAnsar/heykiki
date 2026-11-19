@@ -1,0 +1,207 @@
+import Foundation
+import CryptoKit
+
+// MARK: - Licence keys (Dodo Payments)
+//
+// The website takes the payment; the app only needs a licence key. The app talks to HeyKiki's own server
+// (/api/license/*), which forwards to Dodo's public licence endpoints. Everything here is pure and tested.
+
+/// What the app remembers about an activated licence (kept in the Keychain).
+public struct LicenseRecord: Codable, Equatable, Sendable {
+    public var key: String
+    /// Dodo's activation id ("lki_…"): proves this Mac is one of the key's activations.
+    public var instanceID: String
+    public var activatedAt: Date
+    /// Last time Dodo (via our server) said the key was valid.
+    public var lastValidAt: Date
+    public var email: String?
+
+    public init(key: String, instanceID: String, activatedAt: Date, lastValidAt: Date, email: String? = nil) {
+        self.key = key; self.instanceID = instanceID; self.activatedAt = activatedAt; self.lastValidAt = lastValidAt; self.email = email
+    }
+
+    /// A short fingerprint of the key (so local records never store the key itself).
+    public var keyID: String { TrialLedger.keyID(for: key) }
+
+    /// "••••3F9A" for display; the full key is never shown again.
+    public var masked: String { "••••" + key.suffix(4).uppercased() }
+}
+
+public enum LicensePolicy {
+    /// Check with the server at least this often while online.
+    public static let revalidateAfter: TimeInterval = 24 * 3600
+    /// Keep Pro working this long without being able to reach the server (planes, bad Wi-Fi).
+    public static let offlineGrace: TimeInterval = 7 * 24 * 3600
+
+    public static func needsRevalidation(_ r: LicenseRecord, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(r.lastValidAt) >= revalidateAfter
+    }
+
+    /// True while the last successful check is recent enough.
+    public static func isActive(_ r: LicenseRecord?, now: Date = Date()) -> Bool {
+        guard let r else { return false }
+        return now.timeIntervalSince(r.lastValidAt) < offlineGrace
+    }
+
+    /// Light clean-up for pasted keys: trims spaces, newlines and surrounding quotes. Case is kept (keys are case-sensitive).
+    public static func normalize(_ raw: String) -> String {
+        raw.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`")))
+    }
+
+    /// Cheap sanity check before hitting the network. Dodo decides what is really valid.
+    public static func looksLikeKey(_ key: String) -> Bool {
+        key.count >= 8 && key.count <= 128 && !key.contains(where: { $0.isWhitespace })
+    }
+}
+
+public enum LicenseFailure: Error, Equatable, Sendable, CustomStringConvertible {
+    case empty
+    case notFound
+    case inactive
+    case limitReached
+    case network
+    case server(Int)
+
+    public var description: String {
+        switch self {
+        case .empty: return "Paste your license key first."
+        case .notFound: return "That license key wasn't found. Check it and try again."
+        case .inactive: return "That license key isn't active (it may have been cancelled or refunded)."
+        case .limitReached: return "That key is already active on the maximum number of Macs. Deactivate it on another Mac first."
+        case .network: return "Couldn't reach the HeyKiki server. Check your connection and try again."
+        case .server(let c): return "The license server returned an error (\(c)). Try again in a minute."
+        }
+    }
+
+    /// Network trouble must not end Pro for someone who paid: only these results revoke.
+    public var revokesAccess: Bool { self == .notFound || self == .inactive }
+}
+
+public enum LicenseAPI {
+    public static func activateBody(key: String, deviceName: String) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["license_key": key, "name": deviceName])) ?? Data()
+    }
+    public static func validateBody(key: String, instanceID: String?) -> Data {
+        var o: [String: Any] = ["license_key": key]
+        if let instanceID, !instanceID.isEmpty { o["license_key_instance_id"] = instanceID }
+        return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
+    }
+    public static func deactivateBody(key: String, instanceID: String) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["license_key": key, "license_key_instance_id": instanceID])) ?? Data()
+    }
+
+    public struct Activation: Equatable, Sendable {
+        public var instanceID: String
+        public var email: String?
+        public init(instanceID: String, email: String? = nil) { self.instanceID = instanceID; self.email = email }
+    }
+
+    /// HeyKiki server reply to /api/license/activate.
+    public static func parseActivation(status: Int, data: Data) -> Result<Activation, LicenseFailure> {
+        if let f = failure(forStatus: status) { return .failure(f) }
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = o["instance_id"] as? String, !id.isEmpty else { return .failure(.server(status)) }
+        return .success(Activation(instanceID: id, email: o["email"] as? String))
+    }
+
+    /// HeyKiki server reply to /api/license/validate. `.success(false)` means "answered: not valid".
+    public static func parseValidation(status: Int, data: Data) -> Result<Bool, LicenseFailure> {
+        if status == 200 {
+            guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let v = o["valid"] as? Bool else { return .failure(.server(status)) }
+            return .success(v)
+        }
+        if let f = failure(forStatus: status) { return .failure(f) }
+        return .failure(.server(status))
+    }
+
+    static func failure(forStatus s: Int) -> LicenseFailure? {
+        switch s {
+        case 200, 201: return nil
+        case 404: return .notFound
+        case 403: return .inactive
+        case 422: return .limitReached
+        default: return .server(s)
+        }
+    }
+}
+
+// MARK: - Free-trial limits (Dodo's 7-day trial, 20,000 characters of natural voice)
+
+public enum TrialPolicy {
+    public static let days = 7
+    /// Natural-voice characters for someone in Dodo's trial (they entered their details and got a key).
+    public static let voiceLimit = 20_000
+
+    public static func endsAt(firstSeen: Date) -> Date { firstSeen.addingTimeInterval(TimeInterval(days) * 86_400) }
+    public static func isTrial(firstSeen: Date, now: Date = Date()) -> Bool { now < endsAt(firstSeen: firstSeen) }
+}
+
+/// What someone who only downloaded the free app gets.
+public enum FreeTier {
+    /// Natural-voice characters per calendar month (resets on the 1st).
+    public static let monthlyVoiceLimit = 5_000
+}
+
+public enum VoiceAllowance {
+    /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 20,000 for the trial. Paid key: unlimited.
+    /// (The line that crosses a limit may finish.) There is no other voice to fall back to: over the limit Kiki is quiet.
+    public static func canSpeak(licensed: Bool, inTrial: Bool, trialUsed: Int, freeUsedThisMonth: Int) -> Bool {
+        if licensed { return !inTrial || trialUsed < TrialPolicy.voiceLimit }
+        return freeUsedThisMonth < FreeTier.monthlyVoiceLimit
+    }
+}
+
+/// Free-app voice usage for the current calendar month.
+public struct FreeVoiceLedger: Codable, Equatable, Sendable {
+    public private(set) var month = ""
+    public private(set) var used = 0
+    public init() {}
+
+    public static func monthKey(_ d: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month], from: d)
+        return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
+    }
+
+    public func usedThisMonth(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        month == Self.monthKey(now, calendar: calendar) ? used : 0
+    }
+
+    public mutating func record(_ characters: Int, now: Date = Date(), calendar: Calendar = .current) {
+        let key = Self.monthKey(now, calendar: calendar)
+        if month != key { month = key; used = 0 }
+        used += max(0, characters)
+    }
+}
+
+/// Per-key record of when a key was first seen on this Mac and how much natural voice the trial has used.
+/// Keyed by a hash of the key, so deactivating and re-activating the same key does not restart the trial.
+/// It is a local, soft limit (real enforcement needs the server and accounts).
+public struct TrialLedger: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        public var firstSeen: Date
+        public var used: Int
+        public init(firstSeen: Date, used: Int) { self.firstSeen = firstSeen; self.used = used }
+    }
+    public private(set) var entries: [String: Entry] = [:]
+    public init() {}
+
+    public static func keyID(for key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The entry for a key, created on first sight. `activatedAt` (when the key was first activated here) is the start.
+    public mutating func touch(keyID: String, activatedAt: Date) -> Entry {
+        if let e = entries[keyID] { return e }
+        let e = Entry(firstSeen: activatedAt, used: 0)
+        entries[keyID] = e
+        return e
+    }
+
+    public mutating func record(keyID: String, characters: Int, activatedAt: Date) {
+        var e = touch(keyID: keyID, activatedAt: activatedAt)
+        e.used += max(0, characters)
+        entries[keyID] = e
+    }
+
+    public mutating func set(keyID: String, firstSeen: Date, used: Int) { entries[keyID] = Entry(firstSeen: firstSeen, used: used) }
+}

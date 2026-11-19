@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { GhostTile } from './GhostMark'
 import { AppleLogo } from './Icons'
+import { SmartLink } from './SmartLink'
 import { DOWNLOAD_URL } from '@/lib/site'
 
 export function Nav() {
@@ -12,17 +13,17 @@ export function Nav() {
           heykiki
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1 text-[14.5px] font-medium text-ink-2">
-          <a href="#features" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">features</a>
-          <a href="#kiki" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">kiki</a>
-          <a href="#pricing" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">pricing</a>
-          <a href="#faq" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">faq</a>
-          <a
+          <SmartLink href="#features" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">features</SmartLink>
+          <SmartLink href="#kiki" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">kiki</SmartLink>
+          <SmartLink href="#pricing" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">pricing</SmartLink>
+          <SmartLink href="#faq" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">faq</SmartLink>
+          <SmartLink
             href={DOWNLOAD_URL}
             className="ml-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-medium text-white transition hover:bg-black"
           >
             <AppleLogo className="size-3.5" />
             download
-          </a>
+          </SmartLink>
         </nav>
       </div>
     </header>

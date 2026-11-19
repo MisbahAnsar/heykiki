@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import { GhostMark, GhostTile } from './GhostMark'
 import { AppleLogo } from './Icons'
+import { SmartLink } from './SmartLink'
 import { CONTACT_EMAIL, DOWNLOAD_URL } from '@/lib/site'
 
 export function EndCta() {
@@ -12,9 +13,9 @@ export function EndCta() {
         <GhostMark className="mx-auto w-16 animate-float text-white drop-shadow-[0_14px_20px_rgb(20_50_90/0.3)]" eyes="#131316" />
         <h2 id="end-title" className="mt-6 text-[clamp(48px,9vw,112px)] font-medium leading-[0.95] tracking-[-0.055em]">meet kiki.</h2>
         <p className="mx-auto mt-4 max-w-[460px] text-[18px] text-ink-2">your notch has been waiting for a friend. free on your mac, in about a minute.</p>
-        <a href={DOWNLOAD_URL} className="mt-8 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black">
+        <SmartLink href={DOWNLOAD_URL} className="mt-8 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black">
           <AppleLogo className="size-4" /> download for mac
-        </a>
+        </SmartLink>
       </div>
     </section>
   )
@@ -22,9 +23,9 @@ export function EndCta() {
 
 export function Footer() {
   const cols: [string, [string, string][]][] = [
-    ['product', [['download', DOWNLOAD_URL], ['pricing', '#pricing'], ['kiki', '#kiki'], ['faq', '#faq']]],
-    ['heykiki', [['contact', `mailto:${CONTACT_EMAIL}`], ['x / twitter', '#'], ['credits', '#credits']]],
-    ['legal', [['privacy', '#'], ['terms', '#'], ['refunds', '#']]],
+    ['product', [['download', DOWNLOAD_URL], ['pricing', '/#pricing'], ['kiki', '/#kiki'], ['faq', '/#faq']]],
+    ['heykiki', [['contact', `mailto:${CONTACT_EMAIL}`], ['x / twitter', 'https://x.com/Misbahtwts'], ['credits', '#credits']]],
+    ['legal', [['privacy', '/privacy'], ['terms', '/terms'], ['refunds', '/refunds']]],
   ]
   return (
     <footer className="wrap pb-12 pt-14">
@@ -38,7 +39,7 @@ export function Footer() {
             <h2 className="text-[13px] font-medium text-ink-3">{title}</h2>
             <ul className="mt-3 grid gap-2 text-[14.5px]">
               {links.map(([l, href]) => (
-                <li key={l}><a className="text-ink-2 transition hover:text-ink" href={href}>{l}</a></li>
+                <li key={l}><SmartLink className="text-ink-2 transition hover:text-ink" href={href}>{l}</SmartLink></li>
               ))}
             </ul>
           </nav>

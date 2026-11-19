@@ -1,6 +1,35 @@
-// Who may use the voice server. Today every request is allowed (trial + dev). The Dodo licence check
-// plugs in here later: verify the licence key the app sends in `x-heykiki-license` and return false if invalid.
-export function isEntitled(req: Request): boolean {
-  void req
-  return true
+import { cleanKey, cleanText, dodoPost } from '@/lib/dodo'
+
+// Who may use the voice server.
+//  - A request with a licence key (x-heykiki-license + x-heykiki-instance) must validate with Dodo.
+//  - A request without one is a free user: the app uses it for Kiki's introduction and the "Hear Kiki" preview, so it
+//    stays allowed (rate limited, 600 characters). Set ALLOW_UNLICENSED_VOICE=0 to refuse it.
+const cache = new Map<string, { ok: boolean; at: number }>()
+const OK_TTL = 5 * 60_000
+const BAD_TTL = 60_000
+
+export type Entitlement = { ok: true } | { ok: false; status: number; reason: string }
+
+export async function entitlementFor(req: Request): Promise<Entitlement> {
+  const rawKey = req.headers.get('x-heykiki-license')
+  if (!rawKey) {
+    return process.env.ALLOW_UNLICENSED_VOICE === '0' ? { ok: false, status: 402, reason: 'pro required' } : { ok: true }
+  }
+  const key = cleanKey(rawKey)
+  const instance = cleanText(req.headers.get('x-heykiki-instance') ?? '', 80)
+  if (!key || !instance) return { ok: false, status: 402, reason: 'invalid license' }
+
+  const id = `${key}|${instance}`
+  const hit = cache.get(id)
+  if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit.ok ? { ok: true } : { ok: false, status: 402, reason: 'invalid license' }
+
+  const r = await dodoPost('/licenses/validate', { license_key: key, license_key_instance_id: instance })
+  if (!r || r.status >= 500 || (r.status !== 200 && r.status !== 403 && r.status !== 404)) {
+    // Dodo unreachable: do not punish a paying customer for our outage.
+    return { ok: true }
+  }
+  const ok = r.status === 200 && r.body?.valid === true
+  if (cache.size > 2000) cache.clear()
+  cache.set(id, { ok, at: Date.now() })
+  return ok ? { ok: true } : { ok: false, status: 402, reason: 'invalid license' }
 }

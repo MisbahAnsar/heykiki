@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { AppleLogo, IconCheck, IconMinus } from './Icons'
+import { SmartLink } from './SmartLink'
 import { DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
 
 type Row = [string, boolean]
@@ -11,11 +12,13 @@ const free: Row[] = [
   ['battery, downloads, clipboard', true],
   ['calendar with join button', true],
   ['bluetooth & volume', true],
-  ['kiki’s voice & memory', false],
+  ['kiki answers your questions, in her voice (5,000 characters a month)', true],
+  ['spoken alerts, briefs & memory', false],
 ]
 const pro: Row[] = [
   ['everything in free', true],
-  ['kiki’s natural, instant voice', true],
+  ['kiki’s voice with no monthly limit', true],
+  ['spoken alerts, briefs & recaps', true],
   ['morning brief & daily recap', true],
   ['deep work & wind-down modes', true],
   ['clipboard memory by voice', true],
@@ -39,14 +42,14 @@ function Card({ name, blurb, price, unit, image, cta, href, rows, featured = fal
           <span className="text-[46px] font-medium leading-none tracking-[-0.04em]">{price}</span>
           <span className={`text-[14px] ${featured ? 'text-white/70' : 'text-ink-2'}`}>{unit}</span>
         </p>
-        <a
+        <SmartLink
           href={href}
           className={`mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition ${
             featured ? 'bg-white text-ink hover:bg-white/90' : 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] hover:bg-[#fafaf8]'
           }`}
         >
           {cta}
-        </a>
+        </SmartLink>
         <ul className="mt-6 grid gap-2.5 text-[14.5px]">
           {rows.map(([label, on]) => (
             <li key={label} className={`flex items-center gap-2.5 ${on ? '' : featured ? 'text-white/45' : 'text-ink-3'}`}>
@@ -84,7 +87,7 @@ export function Pricing() {
           name="pro"
           blurb="kiki’s voice, memory and modes."
           price={`$${PRO_PRICE}`}
-          unit="a month · cancel anytime"
+          unit="a month · after a 7-day free trial"
           image="/sky/strip-gold.jpg"
           href={PRO_CHECKOUT_URL}
           cta="get pro"
@@ -93,7 +96,7 @@ export function Pricing() {
         />
       </div>
       <p className="mx-auto mt-6 max-w-[620px] text-center text-[13.5px] leading-[1.6] text-ink-3">
-        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email — paste it in HeyKiki › Settings and pro unlocks. prices in USD; taxes may apply.
+        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email — paste it in HeyKiki › Settings and pro unlocks. price: $9.99 a month, GST included. checkout may show it in your local currency.
       </p>
     </section>
   )

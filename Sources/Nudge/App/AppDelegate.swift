@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let bluetooth = BluetoothWatcher()
     private var onboarding: OnboardingWindowController!
     private(set) var pro: ProController!
+    private(set) var license: LicenseManager!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -40,6 +41,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai = AISessionController(prefs: prefs)
         pro = ProController(prefs: prefs, voiceEndpoint: config.voiceEndpoint)
         ai.pro = pro
+        license = LicenseManager(base: VoiceRequest.serverBase(from: config.voiceEndpoint))
+        pro.licenseActive = license.isActive
+        pro.licenseRecord = { [weak self] in self?.license.record }
+        license.onChange = { [weak self] in self?.pro.licenseActive = self?.license.isActive ?? false }
+        pro.voice.extraHeaders = { [weak self] in
+            guard let r = self?.license.record, self?.license.isActive == true else { return [:] }
+            return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
+        }
         pro.post = { [weak self] n in self?.activities.post(n) }
         pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
         pro.nextMeeting = { [weak self] in self?.calendar.next }
@@ -140,6 +149,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
         pro.scheduleAutoBrief()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            await self?.license.revalidate(force: false)
+        }
         Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
     }
 
@@ -378,7 +391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro,
+            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license,
                                        showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -419,7 +432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug,
+            "ai": aiDebug(), "pro": pro.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -454,7 +467,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var pasted: String?
             if let f = arg("pastefile") { pasted = try? String(contentsOfFile: f, encoding: .utf8) }
             if arg("expand") != "0" { island.model.expand(pinned: true, wantsKeyFocus: false) }
-            ai.submit(text: arg("text") ?? "", pasted: pasted)
+            ai.submit(text: arg("text") ?? "", pasted: pasted, spoken: arg("spoken") == "1")
         case "transcribe":
             guard let f = arg("file") else { return }
             ai.devProjectOverride = arg("project").map { URL(fileURLWithPath: $0) }
@@ -495,8 +508,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "speak": pro.say(arg("text") ?? "Hi, I'm Kiki.")
         case "intro": pro.hearKiki()
         case "lock": pro.devStatusOverride = .locked
+        case "free-used": pro.devSetFreeUsed(Int(arg("n") ?? "0") ?? 0)
+        case "trial-set": pro.devSetTrial(used: Int(arg("used") ?? "0") ?? 0, daysAgo: Double(arg("daysAgo") ?? "1") ?? 1)
+        case "license": if let k = arg("key") { Task { await license.activate(k); writeDebugState() } }
+        case "license-revalidate": Task { await license.revalidate(force: true); writeDebugState() }
+        case "license-clear": Task { await license.deactivate(); writeDebugState() }
         case "unlock": pro.devStatusOverride = nil
-        case "trial": pro.devStatusOverride = .trial(daysLeft: Int(arg("days") ?? "3") ?? 3)
         case "clip": if let t = arg("text") { pro.noteCopied(t) }
         case "focus":
             // A finished focus session (minutes) so streaks/coaching can be exercised.

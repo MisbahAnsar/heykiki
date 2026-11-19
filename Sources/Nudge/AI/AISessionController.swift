@@ -27,9 +27,12 @@ final class AISessionController: ObservableObject {
     private var data = TaskData(utterance: "")
     private var front: ContextReader.FrontApp?
     private var resetTask: Task<Void, Never>?
-    private let synth = AVSpeechSynthesizer()
     /// Kiki Pro (voice, memory, capture…). Set by the app; nil only in tools that build a bare controller.
     var pro: ProController?
+    /// Short rolling memory so follow-up questions work. In memory only.
+    private var chat = ConversationHistory()
+    /// True when the current request was spoken (not typed): chat answers are then spoken back.
+    private var requestWasSpoken = false
     private var lastCancellable = false
     private(set) var lastPlanSource = ""
 
@@ -121,13 +124,14 @@ final class AISessionController: ObservableObject {
     }
 
     /// Text request (keyboard fallback, or developer tests). `pasted` is extra text such as an error log.
-    func submit(text: String, pasted: String? = nil) {
+    func submit(text: String, pasted: String? = nil, spoken: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         resetTask?.cancel()
         voice.cancel()
         if front == nil { front = ContextReader.frontApp() }
         send(.submitText(t, activeApp: front?.name))
+        requestWasSpoken = spoken
         begin(utterance: t, pasted: pasted)
     }
 
@@ -138,6 +142,7 @@ final class AISessionController: ObservableObject {
             return
         }
         send(.finalTranscript(text))
+        requestWasSpoken = true
         begin(utterance: text, pasted: nil)
     }
 
@@ -153,7 +158,6 @@ final class AISessionController: ObservableObject {
         work?.cancel(); work = nil
         openPanel?.cancel(nil)
         resumeApproval(false)
-        synth.stopSpeaking(at: .immediate)
         pro?.voice.stop()
         if snapshot.stage.isActive && !snapshot.stage.isTerminal { send(.cancel) }
     }
@@ -239,6 +243,12 @@ final class AISessionController: ObservableObject {
             return
         }
         let routed = IntentRouter.route(data.utterance)
+        // Not one of the action requests: it's a question for Kiki to answer (and say out loud).
+        if routed == nil {
+            lastPlanSource = "chat"
+            await runChat(provider: provider, availability: availability)
+            return
+        }
         var proposal: ActionProposal?
         // Planning with the model only when it's local: the request never leaves the Mac to pick an action.
         if availability.isAvailable && provider.kind.isLocal {
@@ -306,10 +316,8 @@ final class AISessionController: ObservableObject {
     }
 
     private func speak(_ text: String) {
-        if let pro { pro.say(text); return }   // natural voice for Pro, the Mac voice otherwise (ProController decides)
-        let clean = text.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "#", with: "")
-        let u = AVSpeechUtterance(string: String(clean.prefix(500)))
-        synth.speak(u)
+        // Kiki's replies use her own voice and no other (limits are applied in ProController.say).
+        pro?.say(text)
     }
 
     // MARK: Steps per action
@@ -720,5 +728,39 @@ extension AISessionController {
             })
             return out
         }
+    }
+}
+
+
+// MARK: - Kiki answers questions
+
+extension AISessionController {
+    fileprivate func runChat(provider: LLMProvider, availability: ProviderAvailability) async {
+        guard availability.isAvailable else { send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return }
+        let question = data.utterance
+        let remote = !provider.kind.isLocal
+        let prompt: @MainActor (AISessionController) -> String = { s in Redactor.redact(s.chat.prompt(for: question)) }
+        var steps: [PlannedStep] = []
+        if remote {
+            steps.append(PlannedStep(step: TaskStep(id: "review", title: "Review what will be sent"), startDetail: "To \(provider.destination)") { s in
+                try await s.confirmSend(prompt(s), to: provider)
+            })
+        }
+        steps.append(PlannedStep(step: TaskStep(id: "answer", title: "Think it over with \(provider.displayName)"), startDetail: "Thinking…") { s in
+            var reply = try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt(s)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !reply.isEmpty else { throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true) }
+            if ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
+                reply += " I can't check live information, so double-check that."
+            }
+            s.chat.add(question: question, answer: reply)
+            s.data.result = AIResult(title: "Kiki", body: reply)
+            // Spoken answers: always when you spoke the question; for typed questions only if "Speak responses aloud" is on.
+            s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? reply : ""
+            return "Done"
+        })
+        plan = steps
+        send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: provider.displayName))
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        await runSteps()
     }
 }

@@ -81,12 +81,12 @@ public enum Prompts {
     """
 
     public static let explain = """
-    You are Kiki, a concise assistant. Explain the given text clearly for a developer in at most 6 short sentences or bullets. \
+    \(KikiPersona.voiceStyle) Explain the given text clearly for a developer in at most 6 short sentences or bullets. \
     If it is code, say what it does and point out anything risky. Do not repeat the text.
     """
 
     public static let summarize = """
-    You are Kiki. Summarize this project folder for a developer: what it is, the tech stack, how it is organised \
+    \(KikiPersona.voiceStyle) Summarize this project folder for a developer: what it is, the tech stack, how it is organised \
     (main folders and what they contain) and where to start reading. Use at most 8 short bullet points. Only use the facts given.
     """
 

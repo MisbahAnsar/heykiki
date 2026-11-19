@@ -1,0 +1,49 @@
+import type { Metadata } from 'next'
+import { LegalPage } from '@/components/LegalPage'
+
+export const metadata: Metadata = { title: 'Privacy', description: 'What HeyKiki collects, what stays on your Mac, and who else is involved.' }
+
+export default function Privacy() {
+  return (
+    <LegalPage
+      title="privacy."
+      updated="19 november 2026"
+      intro="the short version: the free app runs on your mac and doesn’t need an account. pro adds a few things that use our server, and this page says exactly what."
+    >
+      <section>
+        <h2>the free app</h2>
+        <ul>
+          <li>everything (music, timers, battery, downloads, calendar, clipboard clips, bluetooth, volume) is read and shown on your mac. none of it is sent to us.</li>
+          <li>there is no account, no analytics and no tracking in the app.</li>
+          <li>one optional network call: album artwork is looked up from Apple’s public iTunes Search API using the song title and artist. you can turn it off in settings › music.</li>
+          <li>if you choose to connect your own ollama or openai-compatible provider for kiki’s actions, the text you ask about goes to that provider. it is off by default and heykiki shows you what will be sent and asks first.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>heykiki pro</h2>
+        <ul>
+          <li><b>kiki’s voice.</b> when kiki speaks with the natural voice, the sentence she is about to say is sent to our server, which asks <a href="https://cartesia.ai">Cartesia</a> to turn it into audio and returns the audio to your mac. we don’t store the text or the audio. Cartesia handles the request under its own privacy policy.</li>
+          <li><b>your license key.</b> when you activate a key, the app sends the key and your mac’s name to our server, which checks it with Dodo Payments. the app re-checks about once a day so cancelled or refunded subscriptions stop working.</li>
+          <li><b>what kiki remembers</b> stays on your mac in <code>~/Library/Application Support/HeyKiki</code>: things you copied recently (up to 40 items for 3 days; passwords and api keys are skipped), your focus sessions and streak, promises you asked her to remember, and your first name from your mac account. “erase kiki’s memory” in settings › pro clears it.</li>
+          <li><b>reminders, notes and replies.</b> kiki adds a reminder or note only after you approve it, and drafts replies only to copy them. she never sends a message for you.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>payments</h2>
+        <p>payments are handled by <a href="https://dodopayments.com">Dodo Payments</a>, our merchant of record. we never see your card number. dodo shares the purchase details we need to give you a license key (such as your email) and sends the key to you by email.</p>
+      </section>
+      <section>
+        <h2>macOS permissions</h2>
+        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected), and automation for spotify and brave (music).</p>
+      </section>
+      <section>
+        <h2>this website</h2>
+        <p>heykiki.lol doesn’t use analytics or tracking cookies at the moment. our hosting provider keeps ordinary server logs (such as IP address and time of request) for security and reliability.</p>
+      </section>
+      <section>
+        <h2>changes and your rights</h2>
+        <p>if we add accounts or analytics later, we will update this page before they go live. you can ask us what we hold about you, or to delete it, at the email below. because most data stays on your mac, you can also remove it yourself by deleting the HeyKiki folder in Application Support.</p>
+      </section>
+    </LegalPage>
+  )
+}

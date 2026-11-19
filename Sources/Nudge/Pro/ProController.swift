@@ -8,13 +8,18 @@ import NudgeCore
 /// and Settings only observe it. Licence checking will plug into `licenseActive` later.
 @MainActor
 final class ProController: ObservableObject {
-    @Published private(set) var status: ProStatus = .trial(daysLeft: ProEntitlement.trialDays)
+    @Published private(set) var status: ProStatus = .locked
     @Published private(set) var mode: VoiceMode = .normal
     @Published private(set) var focus = FocusLog()
     @Published private(set) var clips = ClipMemory()
     @Published private(set) var promises: [Promise] = []
     @Published private(set) var memory = KikiMemory()
     let voice: KikiVoice
+    /// The activated licence (for trial limits). Set by the app.
+    var licenseRecord: () -> LicenseRecord? = { nil }
+    @Published private(set) var trialLedger = TrialLedger()
+    @Published private(set) var freeVoice = FreeVoiceLedger()
+    private var warnedVoiceLimit = false
 
     /// Posts a notice in the Island.
     var post: ((IslandNotice) -> Void)?
@@ -32,12 +37,12 @@ final class ProController: ObservableObject {
     private var autoBriefTask: Task<Void, Never>?
     /// Developer/testing override for the entitlement (nil = real).
     var devStatusOverride: ProStatus? { didSet { refreshStatus() } }
-    private(set) var licenseActive = false { didSet { refreshStatus() } }
+    /// Set by the licence manager (an activated Pro key).
+    var licenseActive = false { didSet { refreshStatus() } }
     private(set) var lastSpoken = ""
     private(set) var lastBrief: Brief?
 
-    private enum Key { static let trialStart = "ProTrialStart" }
-    private static let focusFile = "focus-log.json", clipsFile = "clips.json", promisesFile = "promises.json", memoryFile = "memory.json"
+    private static let freeVoiceFile = "free-voice.json", ledgerFile = "trial-ledger.json", focusFile = "focus-log.json", clipsFile = "clips.json", promisesFile = "promises.json", memoryFile = "memory.json"
 
     init(prefs: NudgePreferences, voiceEndpoint: URL) {
         self.prefs = prefs
@@ -46,6 +51,10 @@ final class ProController: ObservableObject {
         clips = ProStore.load(ClipMemory.self, Self.clipsFile) ?? ClipMemory()
         promises = ProStore.load([Promise].self, Self.promisesFile) ?? []
         memory = ProStore.load(KikiMemory.self, Self.memoryFile) ?? KikiMemory()
+        trialLedger = ProStore.load(TrialLedger.self, Self.ledgerFile) ?? TrialLedger()
+        freeVoice = ProStore.load(FreeVoiceLedger.self, Self.freeVoiceFile) ?? FreeVoiceLedger()
+        voice.onFailure = { [weak self] why in self?.voiceFailed(why) }
+        voice.onCloudCharacters = { [weak self] n in self?.cloudCharactersUsed(n) }
         memory.launches += 1
         if memory.firstName == nil { memory.firstName = Self.firstName() }
         clips.prune(now: Date())
@@ -61,14 +70,8 @@ final class ProController: ObservableObject {
 
     // MARK: Entitlement
 
-    private var trialStart: Date? {
-        get { defaults.object(forKey: Key.trialStart) as? Date }
-        set { defaults.set(newValue, forKey: Key.trialStart) }
-    }
-
     func refreshStatus() {
-        if trialStart == nil { trialStart = Date() }   // the 7-day trial starts the first time Pro is available
-        let s = devStatusOverride ?? ProEntitlement.status(trialStart: trialStart, licenseActive: licenseActive)
+        let s = devStatusOverride ?? ProEntitlement.status(licenseActive: licenseActive)
         if s != status { status = s }
     }
 
@@ -78,15 +81,68 @@ final class ProController: ObservableObject {
     func lockedMessage(for feature: ProFeature) -> String? {
         refreshStatus()
         guard !isUnlocked else { return nil }
-        return "\(feature.title) is part of HeyKiki Pro. Your 7-day trial has ended. Get Pro at heykiki.lol to bring it back."
+        return "\(feature.title) is part of HeyKiki Pro. Start your 7-day free trial at heykiki.lol, then paste your license key in Settings › Pro."
     }
 
     // MARK: Speaking
 
-    /// Kiki speaks `text`: natural voice when Pro is unlocked, otherwise the Mac voice.
+    /// Kiki speaks `text` in her own voice and no other. Limits: free app 5,000 characters a month; a trial key 20,000
+    /// for the trial; a paid key unlimited. Over a limit (or with her voice switched off) she stays quiet; the text is still shown.
     func say(_ text: String) {
         lastSpoken = text
-        voice.speak(text, cloud: isUnlocked && prefs.proVoice)
+        guard prefs.proVoice else { return }
+        let t = trialInfo()
+        let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
+                                              freeUsedThisMonth: freeVoice.usedThisMonth())
+        guard allowed else { announceVoiceLimit(licensed: isUnlocked); return }
+        voice.speak(text)
+    }
+
+    private func announceVoiceLimit(licensed: Bool) {
+        guard !warnedVoiceLimit else { return }
+        warnedVoiceLimit = true
+        post?(IslandNotice(id: "voice-limit", symbol: "waveform.slash",
+                           title: licensed ? "Trial voice limit reached" : "Kiki's voice allowance is used up",
+                           subtitle: licensed ? "She'll be back after your free trial." : "It resets next month. Pro has no limit.",
+                           tone: .warning, duration: 7, isTransient: false))
+    }
+
+    private var lastVoiceOfflineNotice = Date.distantPast
+    private func voiceFailed(_ why: String) {
+        guard Date().timeIntervalSince(lastVoiceOfflineNotice) > 300 else { return }
+        lastVoiceOfflineNotice = Date()
+        post?(IslandNotice(id: "voice-offline", symbol: "wifi.slash", title: "Kiki's voice is offline",
+                           subtitle: "I can't reach my voice. Check your connection.", tone: .warning, duration: 6, isTransient: false))
+    }
+
+    /// Trial state for the activated key: whether Dodo's 7-day trial is probably still running, how much natural voice is used.
+    func trialInfo(now: Date = Date()) -> (inTrial: Bool, used: Int, endsAt: Date)? {
+        guard isUnlocked, let r = licenseRecord() else { return nil }
+        let e = trialLedger.entries[r.keyID] ?? TrialLedger.Entry(firstSeen: r.activatedAt, used: 0)
+        let start = min(e.firstSeen, r.activatedAt)
+        return (TrialPolicy.isTrial(firstSeen: start, now: now), e.used, TrialPolicy.endsAt(firstSeen: start))
+    }
+
+    /// Counts natural-voice characters: against the key's trial when licensed, against the month's free allowance otherwise.
+    private func cloudCharactersUsed(_ n: Int) {
+        if isUnlocked, let r = licenseRecord() {
+            trialLedger.record(keyID: r.keyID, characters: n, activatedAt: r.activatedAt)
+            ProStore.save(trialLedger, Self.ledgerFile)
+        } else {
+            freeVoice.record(n)
+            ProStore.save(freeVoice, Self.freeVoiceFile)
+        }
+    }
+
+    /// Developer test hook: set this month's free-app usage.
+    func devSetFreeUsed(_ n: Int) { freeVoice = FreeVoiceLedger(); freeVoice.record(n); warnedVoiceLimit = false; ProStore.save(freeVoice, Self.freeVoiceFile) }
+
+    /// Developer test hook: pretend the trial started `daysAgo` days ago and `used` characters are spent.
+    func devSetTrial(used: Int, daysAgo: Double) {
+        guard let r = licenseRecord() else { return }
+        trialLedger.set(keyID: r.keyID, firstSeen: Date().addingTimeInterval(-daysAgo * 86_400), used: used)
+        warnedVoiceLimit = false
+        ProStore.save(trialLedger, Self.ledgerFile)
     }
 
     func hearKiki() {
@@ -96,7 +152,7 @@ final class ProController: ObservableObject {
 
     /// First time after the welcome tour: Kiki introduces itself once.
     func introduceIfNeeded() {
-        guard memory.introducedAt == nil, prefs.onboardingCompletedVersion > 0, !isOnboardingVisible(), isUnlocked, prefs.proVoice else { return }
+        guard memory.introducedAt == nil, prefs.onboardingCompletedVersion > 0, !isOnboardingVisible(), prefs.proVoice else { return }
         memory.introducedAt = Date(); save()
         post?(IslandNotice(id: "kiki-intro", symbol: "hand.wave.fill", title: "Hi, I'm Kiki", subtitle: "I live in your notch", tone: .positive, duration: 8, isTransient: false))
         say(KikiPersona.intro(name: memory.firstName))
@@ -300,9 +356,9 @@ final class ProController: ObservableObject {
     }
 
     var debug: [String: Any] {
-        ["status": status.label, "unlocked": isUnlocked, "mode": mode.rawValue, "voiceEngine": voice.lastEngine.rawValue, "voiceStatus": voice.lastStatus,
+        ["status": status.label, "unlocked": isUnlocked, "mode": mode.rawValue, "voiceEngine": voice.lastEngine.rawValue, "voiceStatus": voice.lastStatus, "freeVoiceUsed": freeVoice.usedThisMonth(),
          "voiceBytes": voice.lastBytes, "voiceSeconds": voice.lastDuration, "spokenCount": voice.spokenCount, "lastSpoken": lastSpoken,
          "clips": clips.entries.count, "promises": PromiseBook.open(promises).map(\.text), "streak": focus.streak(), "focusToday": focus.minutes(on: Date()),
-         "name": memory.firstName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
+         "inTrial": trialInfo()?.inTrial ?? false, "voiceUsed": trialInfo()?.used ?? 0, "name": memory.firstName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
     }
 }

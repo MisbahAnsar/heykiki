@@ -484,6 +484,85 @@ do {
     check(CalendarLogic.laterToday(all, after: nil, now: n0, calendar: cal) == 0, "calendar: none when no next")
 }
 
+// MARK: Licence
+do {
+    let now = Date()
+    let rec = LicenseRecord(key: "pro-abcd-1234-3f9a", instanceID: "lki_1", activatedAt: now.addingTimeInterval(-86400 * 30), lastValidAt: now.addingTimeInterval(-3600))
+    check(rec.masked == "••••3F9A", "licence: masked key")
+    check(LicensePolicy.isActive(rec, now: now) && !LicensePolicy.needsRevalidation(rec, now: now), "licence: fresh is active, no recheck")
+    var old = rec; old.lastValidAt = now.addingTimeInterval(-2 * 86400)
+    check(LicensePolicy.isActive(old, now: now) && LicensePolicy.needsRevalidation(old, now: now), "licence: 2 days old is active but due for a recheck")
+    old.lastValidAt = now.addingTimeInterval(-8 * 86400)
+    check(!LicensePolicy.isActive(old, now: now), "licence: offline grace ends after 7 days")
+    check(!LicensePolicy.isActive(nil), "licence: none is not active")
+    check(LicensePolicy.normalize("  \"AbC-123-xyz\"\n") == "AbC-123-xyz", "licence: normalize trims quotes and spaces, keeps case")
+    check(LicensePolicy.looksLikeKey("2b1f8e2d-c41e-4e8f-b2d3-d9fd61c38f43") && !LicensePolicy.looksLikeKey("abc") && !LicensePolicy.looksLikeKey("two words here"), "licence: format sanity")
+    check(!LicenseFailure.network.revokesAccess && !LicenseFailure.server(500).revokesAccess && LicenseFailure.notFound.revokesAccess && LicenseFailure.inactive.revokesAccess, "licence: only definite answers revoke")
+    let act = LicenseAPI.parseActivation(status: 201, data: Data(#"{"instance_id":"lki_9","email":"a@b.co"}"#.utf8))
+    check(act == .success(LicenseAPI.Activation(instanceID: "lki_9", email: "a@b.co")), "licence: parse activation")
+    check(LicenseAPI.parseActivation(status: 404, data: Data()) == .failure(.notFound), "licence: 404 not found")
+    check(LicenseAPI.parseActivation(status: 403, data: Data()) == .failure(.inactive), "licence: 403 inactive")
+    check(LicenseAPI.parseActivation(status: 422, data: Data()) == .failure(.limitReached), "licence: 422 limit")
+    check(LicenseAPI.parseActivation(status: 201, data: Data("junk".utf8)) == .failure(.server(201)), "licence: junk activation body")
+    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":true}"#.utf8)) == .success(true), "licence: valid true")
+    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":false}"#.utf8)) == .success(false), "licence: valid false")
+    check(LicenseAPI.parseValidation(status: 502, data: Data()) == .failure(.server(502)), "licence: server error is not a verdict")
+    let vb = try? JSONSerialization.jsonObject(with: LicenseAPI.validateBody(key: "K", instanceID: "lki_1")) as? [String: String]
+    check(vb?["license_key"] == "K" && vb?["license_key_instance_id"] == "lki_1", "licence: validate body")
+    let ab = try? JSONSerialization.jsonObject(with: LicenseAPI.activateBody(key: "K", deviceName: "Misbah's Mac")) as? [String: String]
+    check(ab?["name"] == "Misbah's Mac", "licence: activate body")
+}
+
+// MARK: Conversation
+do {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    var h = ConversationHistory()
+    check(h.recent(now: t0).isEmpty && h.prompt(for: "hi", now: t0).hasSuffix("User: hi") && !h.prompt(for: "hi", now: t0).contains("Earlier"), "chat: empty history")
+    h.add(question: "What is the capital of France?", answer: "Paris.", at: t0)
+    let p2 = h.prompt(for: "And Spain?", now: t0.addingTimeInterval(60))
+    check(p2.contains("User: What is the capital of France?") && p2.contains("Kiki: Paris.") && p2.hasSuffix("User: And Spain?"), "chat: follow-up carries context")
+    check(h.recent(now: t0.addingTimeInterval(11 * 60)).isEmpty && !h.prompt(for: "x", now: t0.addingTimeInterval(11 * 60)).contains("Earlier"), "chat: forgets after 10 minutes")
+    for i in 0..<9 { h.add(question: "q\(i)", answer: "a\(i)", at: t0.addingTimeInterval(Double(i))) }
+    check(h.turns.count == ConversationHistory.maxTurns && h.turns.last?.question == "q8", "chat: keeps only the last turns")
+    h.add(question: String(repeating: "x", count: 5_000), answer: "ok", at: t0)
+    check(h.turns.last!.question.count <= 600, "chat: long text is capped")
+    h.reset(); check(h.turns.isEmpty, "chat: reset")
+    check(ChatPrompt.needsLiveData("what's the weather in Delhi") && !ChatPrompt.needsLiveData("what is a monad"), "chat: live-data questions flagged")
+    check(ChatPrompt.instructions.contains("3 short sentences") && ChatPrompt.instructions.contains("Kiki") && ChatPrompt.instructions.contains("directly and confidently"), "chat: instructions")
+    check(IntentRouter.route("what is the capital of France") == nil && IntentRouter.route("how tall is mount everest") == nil, "chat: plain questions are not actions")
+}
+
+// MARK: Trial limits
+do {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    check(TrialPolicy.isTrial(firstSeen: start, now: start.addingTimeInterval(6 * 86400)) && !TrialPolicy.isTrial(firstSeen: start, now: start.addingTimeInterval(7 * 86400 + 1)), "trial: 7 days")
+    check(TrialPolicy.voiceLimit == 20_000, "trial: 20,000 characters")
+    check(VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 19_999, freeUsedThisMonth: 0) && !VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 20_000, freeUsedThisMonth: 0), "voice: trial stops at 20,000")
+    check(VoiceAllowance.canSpeak(licensed: true, inTrial: false, trialUsed: 5_000_000, freeUsedThisMonth: 0), "voice: paid is unlimited")
+    check(VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 4_999) && !VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 5_000), "voice: free stops at 5,000 a month")
+    check(FreeTier.monthlyVoiceLimit == 5_000, "voice: free limit is 5,000")
+    var cal2 = Calendar(identifier: .gregorian); cal2.timeZone = TimeZone(identifier: "UTC")!
+    let nov = cal2.date(from: DateComponents(timeZone: cal2.timeZone, year: 2026, month: 11, day: 30, hour: 23))!
+    let dec = cal2.date(from: DateComponents(timeZone: cal2.timeZone, year: 2026, month: 12, day: 1, hour: 1))!
+    var fl = FreeVoiceLedger()
+    fl.record(300, now: nov, calendar: cal2); fl.record(200, now: nov, calendar: cal2)
+    check(fl.usedThisMonth(now: nov, calendar: cal2) == 500 && fl.usedThisMonth(now: dec, calendar: cal2) == 0, "voice: free count resets next month")
+    fl.record(40, now: dec, calendar: cal2)
+    check(fl.usedThisMonth(now: dec, calendar: cal2) == 40 && FreeVoiceLedger.monthKey(dec, calendar: cal2) == "2026-12", "voice: new month starts fresh")
+    fl.record(-10, now: dec, calendar: cal2); check(fl.usedThisMonth(now: dec, calendar: cal2) == 40, "voice: negative ignored")
+    var l = TrialLedger()
+    let id = TrialLedger.keyID(for: "KEY-123456789")
+    check(id.count == 16 && id == TrialLedger.keyID(for: "KEY-123456789") && id != TrialLedger.keyID(for: "KEY-123456780"), "trial: key fingerprint")
+    let e0 = l.touch(keyID: id, activatedAt: start)
+    check(e0.firstSeen == start && e0.used == 0, "trial: first sight starts the clock")
+    l.record(keyID: id, characters: 120, activatedAt: start.addingTimeInterval(500)); l.record(keyID: id, characters: -5, activatedAt: start)
+    check(l.entries[id]?.used == 120 && l.entries[id]?.firstSeen == start, "trial: counts characters, keeps the first start")
+    let rec = LicenseRecord(key: "KEY-123456789", instanceID: "lki_1", activatedAt: start, lastValidAt: start)
+    check(rec.keyID == id, "trial: record fingerprint matches")
+    let data = try? JSONEncoder().encode(l)
+    check(data.flatMap { try? JSONDecoder().decode(TrialLedger.self, from: $0) } == l, "trial: ledger round-trips")
+}
+
 // MARK: Pro
 do {
     var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
@@ -492,17 +571,22 @@ do {
     }
     let now = d(2026, 11, 18, 10, 0)   // a Wednesday
 
-    // Entitlement
-    check(ProEntitlement.status(trialStart: nil, licenseActive: false, now: now) == .trial(daysLeft: 7), "pro: untouched trial is 7 days")
-    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-3 * 86400), licenseActive: false, now: now) == .trial(daysLeft: 4), "pro: day 3 -> 4 left")
-    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-7 * 86400 - 1), licenseActive: false, now: now) == .locked, "pro: trial ends after 7 days")
-    check(ProEntitlement.status(trialStart: now.addingTimeInterval(-90 * 86400), licenseActive: true, now: now) == .active, "pro: licence wins")
-    check(!ProStatus.locked.isUnlocked && ProStatus.trial(daysLeft: 1).isUnlocked && ProStatus.active.isUnlocked, "pro: unlocked states")
+    // Entitlement: only a licence unlocks Pro (the 7-day free trial is Dodo's, at checkout)
+    check(ProEntitlement.status(licenseActive: false) == .locked && ProEntitlement.status(licenseActive: true) == .active, "pro: licence decides")
+    check(!ProStatus.locked.isUnlocked && ProStatus.active.isUnlocked, "pro: unlocked states")
+    check(ProStatus.locked.label == "Free plan" && ProStatus.active.label == "Pro active", "pro: labels")
     check(ProFeature.allCases.count == 9 && ProFeature.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty }, "pro: 9 described features")
 
     // Voice text
     check(VoiceRequest.speakable("**Done.** See https://example.com/a?b=1 now") == "Done. See a link now", "voice: strips markdown and urls")
     check(VoiceRequest.speakable(String(repeating: "Hello there. ", count: 100)).count <= VoiceRequest.maxCharacters, "voice: capped")
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("hk-config-\(UUID().uuidString).json")
+    try? Data(#"{"voiceURL":"http://localhost:3000/api/speak"}"#.utf8).write(to: tmp)
+    check(NudgeConfig.load(environment: [:], fileURL: tmp).voiceEndpoint.absoluteString == "http://localhost:3000/api/speak", "config: voiceURL from config.json")
+    try? Data(#"{"voiceURL":"http://evil.example/api/speak"}"#.utf8).write(to: tmp)
+    check(NudgeConfig.load(environment: [:], fileURL: tmp).voiceEndpoint == VoiceRequest.defaultEndpoint, "config: unsafe voiceURL ignored")
+    try? FileManager.default.removeItem(at: tmp)
+    check(VoiceRequest.serverBase(from: URL(string: "http://localhost:3000/api/speak")!).absoluteString == "http://localhost:3000" && VoiceRequest.serverBase(from: VoiceRequest.defaultEndpoint).absoluteString == "https://heykiki.lol", "voice: server base")
     check(VoiceRequest.isAllowedEndpoint(URL(string: "https://heykiki.lol/api/speak")!) && VoiceRequest.isAllowedEndpoint(URL(string: "http://localhost:3000/api/speak")!)
           && !VoiceRequest.isAllowedEndpoint(URL(string: "http://evil.example/api/speak")!), "voice: endpoint rules")
 

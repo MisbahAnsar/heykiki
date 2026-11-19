@@ -1,19 +1,22 @@
 import SwiftUI
 import NudgeCore
 
-/// Settings › Pro: trial status, hear Kiki, the nine Pro features with their switches, and Kiki's memory.
+/// Settings › Pro: plan status, licence key, hear Kiki, the nine Pro features with their switches, and Kiki's memory.
 struct ProTab: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var pro: ProController
+    @ObservedObject var license: LicenseManager
+    @LocalState private var keyField = ""
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
                 header
+                licenseCard
                 row(.voice, tint: .purple, on: $prefs.proVoice) {
                     HStack(spacing: 8) {
                         Button { pro.hearKiki() } label: { Label("Hear Kiki", systemImage: "play.fill") }
-                            .buttonStyle(KikiSecondaryButton(compact: true)).disabled(!pro.isUnlocked)
+                            .buttonStyle(KikiSecondaryButton(compact: true))
                         if pro.voice.isSpeaking { Button("Stop") { pro.voice.stop() }.buttonStyle(KikiSecondaryButton(compact: true)) }
                     }
                     .padding(.top, 2)
@@ -58,6 +61,45 @@ struct ProTab: View {
         .scrollIndicators(.never)
     }
 
+    private var licenseCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let r = license.record, license.isActive {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(Kiki.green)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("License \(r.masked)").font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+                        Text(r.email.map { "Activated for \($0)" } ?? "Activated on this Mac").font(.system(size: 11.5)).foregroundStyle(Kiki.ink2)
+                    }
+                    Spacer()
+                    Button("Deactivate on this Mac") { Task { await license.deactivate() } }
+                        .buttonStyle(KikiSecondaryButton(compact: true)).disabled(license.busy)
+                }
+            } else {
+                Text("Have a license key?").font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+                HStack(spacing: 8) {
+                    TextField("Paste your license key", text: $keyField)
+                        .textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced))
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Kiki.line))
+                        .onSubmit { activate() }
+                    Button(license.busy ? "Checking…" : "Activate") { activate() }
+                        .buttonStyle(KikiPrimaryButton(compact: true)).disabled(license.busy || keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Text("You get the key by email after buying Pro on heykiki.lol.").font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
+            }
+            if let m = license.message {
+                Text(m).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.amber).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(15).kikiGlass(radius: 16, opacity: 0.72)
+    }
+
+    private func activate() {
+        let k = keyField
+        Task { await license.activate(k); if license.isActive { keyField = "" } }
+    }
+
     private var header: some View {
         HStack(spacing: 14) {
             KikiGhost(size: 44, style: .tile)
@@ -69,12 +111,24 @@ struct ProTab: View {
                         .padding(.horizontal, 9).frame(height: 20)
                         .background(Capsule().fill(pro.isUnlocked ? AnyShapeStyle(Kiki.green) : AnyShapeStyle(Kiki.amber)))
                 }
-                Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day." : "Your trial is over. Get Pro to bring Kiki's voice and helpers back.")
+                Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day." : "Start a 7-day free trial to unlock Kiki's voice and helpers.")
                     .font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+                if !pro.isUnlocked {
+                    let left = max(0, FreeTier.monthlyVoiceLimit - pro.freeVoice.usedThisMonth())
+                    Text(left > 0 ? "Kiki's voice this month: \(left.formatted()) of \(FreeTier.monthlyVoiceLimit.formatted()) characters left"
+                                  : "Kiki's voice allowance is used up. It resets next month.")
+                        .font(.system(size: 11.5, weight: .medium)).foregroundStyle(left > 0 ? Kiki.ink3 : Kiki.amber)
+                }
+                if let t = pro.trialInfo(), t.inTrial {
+                    let left = max(0, TrialPolicy.voiceLimit - t.used)
+                    Text(left > 0 ? "Free trial: \(left.formatted()) of \(TrialPolicy.voiceLimit.formatted()) natural-voice characters left · ends \(t.endsAt.formatted(date: .abbreviated, time: .omitted))"
+                                  : "Free trial: natural-voice characters used up (she is quiet until \(t.endsAt.formatted(date: .abbreviated, time: .omitted)))")
+                        .font(.system(size: 11.5, weight: .medium)).foregroundStyle(left > 0 ? Kiki.ink3 : Kiki.amber)
+                }
             }
             Spacer()
             if case .active = pro.status {} else {
-                Button("Get Pro") { NSWorkspace.shared.open(URL(string: "https://heykiki.lol/#pricing")!) }.buttonStyle(KikiPrimaryButton(compact: true))
+                Button("Start free trial") { NSWorkspace.shared.open(URL(string: "https://heykiki.lol/#pricing")!) }.buttonStyle(KikiPrimaryButton(compact: true))
             }
         }
         .padding(15).kikiGlass(radius: 16, opacity: 0.72)

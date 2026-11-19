@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift build && .build/debug/NudgeSelfTest    # self-tests (284 passing as of Nov 2026)
+swift run NudgeSelfTest                      # self-tests (400 passing as of 22 Nov 2026)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
@@ -68,7 +68,7 @@ grants survive rebuilds. Builds are **not notarized** yet. Optional settings go 
 
 ## Website (`website/`)
 
-Next.js 15 + Tailwind 4 landing page for heykiki.lol (hero, features, Kiki Pro, pricing, FAQ).
+Next.js 15 + Tailwind 4 landing page for heykiki.lol (hero, features, Kiki Pro, pricing, FAQ, privacy, terms, refunds) plus the small server the app talks to (`/api/speak` for Kiki's voice, `/api/license/*` for Pro licence keys). Server settings go in `website/.env.local` (see `website/.env.example`).
 
 ```bash
 cd website
@@ -77,7 +77,7 @@ npm run dev      # http://localhost:3000
 npm run build    # production build
 ```
 
-Download and "get pro" buttons are placeholders until payments and the notarized DMG exist.
+Download and "get pro" buttons are placeholders until the Dodo checkout link and the notarized DMG exist.
 
 ## Project layout
 
@@ -93,22 +93,37 @@ website/                Next.js site
 
 ## Privacy
 
-Everything runs on your Mac. No account, no analytics. The only network call in the free app is an
-optional album-artwork lookup (Apple's public iTunes Search API, title + artist only; can be turned
-off in Settings › Music). An optional OpenAI-compatible provider can be configured for Kiki actions; it
-is off by default, needs an explicit "allow sending task context" switch, and keeps its key in the
-Keychain. When cloud voice (below) ships, the "nothing leaves your Mac" wording will be updated.
+The free app runs on your Mac: no account, no analytics. Its only network call is an optional
+album-artwork lookup (Apple's public iTunes Search API, title + artist only; can be turned off in
+Settings › Music). An optional OpenAI-compatible provider can be configured for Kiki actions; it is off
+by default, needs an explicit "allow sending task context" switch, and keeps its key in the Keychain.
 
-## Planned: Pro ($9, not built yet)
+Pro adds two server calls, both to heykiki.lol: the sentence Kiki is about to say (to make her voice via
+Cartesia; not stored) and the licence key + Mac name (checked with Dodo Payments). Kiki's memory
+(recent clipboard text, focus log, promises) stays in `~/Library/Application Support/HeyKiki/pro`.
+The public wording is on the website's privacy page.
 
-- Kiki's voice with Cartesia (the app currently uses the system voice), behind a small server so no
-  API key ships in the app.
-- Morning brief and end-of-day recap, spoken alerts, clipboard memory by voice, quick capture to
-  Notes/Reminders, deep work / wind-down modes, focus streaks, meeting briefs, voice-drafted replies
-  (approve before sending), a 7-day trial.
-- Payments through **Dodo Payments**: buy on the website, get a license key by email, paste it into
-  Settings to unlock Pro (re-checked periodically). Not on the App Store.
-- Notarized DMG download and Sparkle auto-updates.
+## Pro ($9.99/month, 7-day free trial at checkout)
+
+Built and self-tested; see `docs/DODO.md` for payments and `docs/ACCOUNTS.md` for the sign-in plan.
+
+- **Kiki talks back:** ask her anything (spoken or typed) and she answers in a few sentences, out loud when you spoke the question,
+  and follow-ups work ("and Spain?"). Answers come from the on-device model and are spoken in Kiki's own voice for everyone (free users included). If the voice server can't be reached she stays quiet and says so; the app never switches to a different voice. Alerts, briefs and the rest of Pro use the same voice.
+- **Kiki's voice** (Cartesia, via our server so no key ships in the app; falls back to the Mac voice) and a
+  first-launch introduction.
+- **Spoken alerts** (meetings, finished timers, low battery, downloads), **morning brief and daily recap**,
+  **pre-meeting briefs and promise reminders**.
+- **Clipboard memory by voice**, **quick capture** to Reminders/Notes (asks first), **voice-drafted replies**
+  (approve to copy; nothing is ever sent), **deep work / wind-down modes**, **focus streaks and coaching**.
+- **Voice allowances** (Kiki's voice only: there is no Mac-voice fallback): free app 5,000 characters a month (resets monthly); during Dodo's
+  7-day trial a key gets 20,000; a paid key is unlimited. Over a limit she stays quiet and the answer is still shown as text. These are
+  soft local limits; real enforcement needs accounts.
+- **Licence keys:** buy on the website, get a key by email, paste it in Settings › Pro. The app re-checks it
+  about daily and works offline for 7 days. Without an active key Pro features stay locked. The 7-day free trial is
+  Dodo's (card required at checkout); the app has no trial of its own. Free users can still hear Kiki's introduction
+  and the "Hear Kiki" preview.
+
+Still to do: Dodo checkout link and webhooks, accounts/sign-in, notarized DMG, Sparkle auto-updates.
 
 ## Not yet verified by hand
 
