@@ -8,7 +8,7 @@ export default function Privacy() {
     <LegalPage
       title="privacy."
       updated="19 november 2026"
-      intro="the short version: the free app runs on your mac and doesn’t need an account. pro adds a few things that use our server, and this page says exactly what."
+      intro="the short version: the free app runs on your mac and doesn’t need an account. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
         <h2>the free app</h2>
@@ -37,8 +37,12 @@ export default function Privacy() {
         <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected), and automation for spotify and brave (music).</p>
       </section>
       <section>
+        <h2>your account (only if you sign in)</h2>
+        <p>you never need an account for the free app. if you choose “continue with google” on this website, google tells us your email address, name and profile picture. we store them in our database (hosted by Supabase) together with when you joined, when you last visited and your plan (free or pro). we use this to show you your account and to count how many people use heykiki and how many are pro. we don’t read your google mail, contacts or anything else, and we don’t sell your data. email us to delete your account and everything we hold about it.</p>
+      </section>
+      <section>
         <h2>this website</h2>
-        <p>heykiki.lol doesn’t use analytics or tracking cookies at the moment. our hosting provider keeps ordinary server logs (such as IP address and time of request) for security and reliability.</p>
+        <p>heykiki.lol doesn’t use analytics or advertising cookies. if you sign in, a cookie keeps you signed in (it is strictly necessary and is removed when you sign out). our hosting provider keeps ordinary server logs (such as IP address and time of request) for security and reliability.</p>
       </section>
       <section>
         <h2>changes and your rights</h2>

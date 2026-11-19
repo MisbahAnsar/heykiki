@@ -139,8 +139,11 @@ Supabase's SQL editor), Google sign-in on the website, the `/account` page, the 
 
 ## 8. Phases (each ends with tests I run and show you)
 
-1. Database + Google sign-in on the website, `/account` page, privacy/terms update.
+1. **Website sign-in (built 23 Nov, tested up to Google's page):** `/login`, Google button, `/auth/callback`, `/account`, sign out, session
+   middleware, `supabase/migrations/0001_profiles.sql` (profiles table + row-level security + auto-create trigger), privacy wording.
+   Verified: pages render, `/account` redirects to `/login` when signed out, the button reaches Google with your client (no client error).
+   **Not verified:** a real sign-in (I can't enter your Google password) and the SQL (you run it in Supabase's SQL editor).
 2. Dodo webhooks into the database; `/account` shows plan and key; `/thanks` page.
-3. App sign-in (PKCE hand-off), app shows signed-in email, token in Keychain.
+3. App sign-in (PKCE hand-off), app shows signed-in email, token in the private file store.
 4. Voice requests tied to the account/licence; turn on `ALLOW_UNLICENSED_VOICE=0` if wanted.
 5. Admin view, monitoring, rate limiter upgrade, launch checklist.

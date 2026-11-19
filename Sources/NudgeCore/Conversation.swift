@@ -52,12 +52,25 @@ public struct ConversationHistory: Equatable, Sendable {
 public enum ChatPrompt {
     public static let instructions = """
     \(KikiPersona.voiceStyle) You are talking with the user out loud, so reply the way you would speak: at most 3 short sentences, \
-    plain words, no lists, no markdown, no code blocks unless asked. Answer general-knowledge, how-to, math, writing and \
+    plain words, no lists, no markdown. If the user asks for code, a command or a regex, start with one short sentence, then give just the \
+    code in a fenced block. Answer general-knowledge, how-to, math, writing and \
     advice questions directly and confidently from what you know. Only say you can't help when the answer needs live, \
     real-time information (today's weather, news, prices, scores) or private things on the user's Mac that you were not given. \
     Give the actual answer first, with the key step or fact, and no filler: don't say how you know it or ask to be trusted. \
     Never claim to have done something on their Mac.
     """
+
+    /// What Kiki says out loud: code blocks stay on screen ("I put the code on screen"), inline code is read plainly.
+    public static func spoken(_ reply: String) -> String {
+        var t = reply
+        let hadBlock = t.contains("```")
+        while let open = t.range(of: "```"), let close = t.range(of: "```", range: open.upperBound..<t.endIndex) { t.removeSubrange(open.lowerBound..<close.upperBound) }
+        if hadBlock, let open = t.range(of: "```") { t.removeSubrange(open.lowerBound..<t.endIndex) }   // unterminated block
+        t = t.replacingOccurrences(of: "`", with: "")
+        t = t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        if hadBlock { t = (t.isEmpty ? "" : t + " ") + "I put the code on screen." }
+        return t
+    }
 
     /// Removes filler the small model likes to add ("I know this from basic facts. You can trust me.") but always keeps the first sentence.
     public static func clean(_ reply: String) -> String {

@@ -30,6 +30,7 @@ final class ProController: ObservableObject {
     var nextMeeting: () -> MeetingCandidate? = { nil }
     /// Starts a focus timer (deep work mode).
     var startFocus: (Int) -> Void = { _ in }
+    var stopFocus: () -> Void = {}
     var isOnboardingVisible: () -> Bool = { false }
 
     private let prefs: NudgePreferences

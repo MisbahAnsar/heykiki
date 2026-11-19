@@ -33,6 +33,8 @@ final class AISessionController: ObservableObject {
     private var chat = ConversationHistory()
     /// True when the current request was spoken (not typed): chat answers are then spoken back.
     private var requestWasSpoken = false
+    /// The last thing Kiki produced (answer, draft, rewrite): what "paste that", "copy that" and "make that shorter" refer to.
+    fileprivate var lastOutput: (text: String, at: Date)?
     private var lastCancellable = false
     private(set) var lastPlanSource = ""
     /// Developer diagnostics: what the intent classifier answered last.
@@ -59,6 +61,11 @@ final class AISessionController: ObservableObject {
         var spoken: String?
         var reply: String?
         var instruction: String?
+        /// Text this request produced, remembered for "that" follow-ups.
+        var output: String?
+        var keepLast = false
+        /// The text to transform was selected in the front app (so it can be replaced in place).
+        var fromSelection = false
         var provider: LLMProvider = AppleOnDeviceProvider()
         init(utterance: String, pasted: String? = nil) {
             self.utterance = utterance; self.pasted = pasted
@@ -325,6 +332,7 @@ final class AISessionController: ObservableObject {
         }
         guard !Task.isCancelled else { return }
         let result = data.result ?? AIResult(title: "Done", body: "")
+        if !data.keepLast, let o = data.output ?? data.reply ?? data.result?.body, !o.isEmpty { lastOutput = (o, Date()) }
         send(.complete(result))
         if let line = data.spoken { if !line.isEmpty { speak(line) } }
         else if prefs.aiSpeakResponses { speak(result.body) }
@@ -397,7 +405,8 @@ final class AISessionController: ObservableObject {
                 s.data.result = AIResult(title: "Diagnosis", body: body)
                 return "Done"
             })
-            if projectForDraft != nil {
+            // A fix note is only offered when asked for ("write up a fix", "save a note"); a plain "what does this error mean" just answers.
+            if projectForDraft != nil, ["fix", "write", "save", "note", "draft", "kiki_fix"].contains(where: { data.utterance.lowercased().contains($0) }) {
                 out.append(PlannedStep(step: TaskStep(id: "write", title: "Write a draft fix note (needs approval)"), startDetail: "Preparing diff") { s in
                     try await s.writeDraft()
                 })
@@ -631,7 +640,7 @@ enum FileWriter {
 extension AISessionController {
     fileprivate func runPro(_ intent: ProIntent, provider: LLMProvider, availability: ProviderAvailability) async {
         guard let pro else { send(.fail("Pro isn't available in this build.", recoverable: false)); return }
-        if let msg = pro.lockedMessage(for: intent.feature) { send(.fail(msg, recoverable: false)); return }
+        if intent.requiresPro, let msg = pro.lockedMessage(for: intent.feature) { send(.fail(msg, recoverable: false)); return }
         if case .draftReply = intent, !availability.isAvailable {
             send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return
         }
@@ -646,6 +655,112 @@ extension AISessionController {
             PlannedStep(step: TaskStep(id: id, title: title), startDetail: start, run: body)
         }
         switch intent {
+        case .timer(let minutes):
+            return [one("timer", minutes == 0 ? "Stop the timer" : "Start a \(minutes)-minute timer", "Focus timer") { s in
+                s.data.keepLast = true
+                if minutes == 0 {
+                    pro.stopFocus(); s.data.result = AIResult(title: "Timer stopped", body: "The focus timer is off."); s.data.spoken = "Okay, timer stopped."
+                } else {
+                    pro.startFocus(minutes); s.data.result = AIResult(title: "Timer started", body: "\(minutes) minutes. You've got this.")
+                    s.data.spoken = "Okay, \(minutes) minutes. Go."
+                }
+                return "Done"
+            }]
+        case .copyLast:
+            return [one("copy", "Copy what I just made", "Clipboard") { s in
+                s.data.keepLast = true
+                guard let last = s.lastOutput, Date().timeIntervalSince(last.at) < 30 * 60 else { throw StepFailure(message: "There's nothing from me to copy yet.", recoverable: false) }
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last.text, forType: .string)
+                s.data.result = AIResult(title: "Copied", body: last.text)
+                s.data.spoken = "Copied."
+                return "Copied"
+            }]
+        case .repeatLast:
+            return [one("repeat", "Say it again", "Kiki's voice") { s in
+                s.data.keepLast = true
+                // The last real answer (not a short "Done"/"Copied" acknowledgement).
+                var line = pro.lastSpoken
+                if let last = s.lastOutput, Date().timeIntervalSince(last.at) < 30 * 60 { line = ChatPrompt.spoken(last.text) }
+                guard !line.isEmpty else { throw StepFailure(message: "I haven't said anything yet.", recoverable: false) }
+                s.data.result = AIResult(title: "Kiki", body: line)
+                s.data.spoken = line
+                return "Done"
+            }]
+        case .paste(let source):
+            return [one("paste", "Type it into the field", "In the app you were using") { s in
+                s.data.keepLast = true
+                var text: String
+                switch source {
+                case .literal(let t): text = t
+                case .lastOutput:
+                    if let last = s.lastOutput, Date().timeIntervalSince(last.at) < 30 * 60 { text = last.text } else { text = ContextReader.clipboardText() ?? "" }
+                case .clipboard: text = ContextReader.clipboardText() ?? ""
+                }
+                text = text.trimmingCharacters(in: .newlines)
+                guard !text.isEmpty else { throw StepFailure(message: "I don't have anything to type yet. Ask me something first, or tell me what to type (“type hello world”).", recoverable: false) }
+                guard let front = s.front ?? ContextReader.frontApp() else { throw StepFailure(message: "I couldn't tell which app to type into. Click the field first, then ask again.", recoverable: true) }
+                guard TextInjector.paste(text, intoApp: front.pid) else {
+                    MediaKeys.requestPermissionOnce()
+                    throw StepFailure(message: "HeyKiki needs Accessibility access to type for you. Allow it in System Settings › Privacy & Security › Accessibility, then try again.", recoverable: true)
+                }
+                s.data.result = AIResult(title: "Typed into \(front.name)", body: text)
+                s.data.spoken = "Done."
+                return "Typed into \(front.name)"
+            }]
+        case .transform(let req):
+            let remote = !provider.kind.isLocal
+            let lowered = req.instruction.lowercased()
+            var out = [one("read", "Read your text", "Selected text, or what you copied") { s in
+                var text = ""
+                var fromSelection = false
+                if let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { text = t; fromSelection = true }
+                if text.isEmpty, ActionContext.mentionsClipboard(req.instruction) { text = ContextReader.clipboardText() ?? "" }
+                if text.isEmpty, ["that", " it", "your answer", "your reply", "the code"].contains(where: { lowered.contains($0) }), let last = s.lastOutput, Date().timeIntervalSince(last.at) < 30 * 60 { text = last.text }
+                guard !text.isEmpty else {
+                    throw StepFailure(message: "Select the text first (or copy it and say “…what I copied”), then ask again.", recoverable: true)
+                }
+                guard text.count <= ActionValidator.maxInputCharacters else { throw ActionValidationError.tooLarge(text.count) }
+                s.data.context.selectedText = text
+                s.data.fromSelection = fromSelection
+                return "\(text.count) characters"
+            }]
+            let prompt: @MainActor (AISessionController) -> String = { s in
+                "Instruction: " + Redactor.redact(req.instruction) + "\n\nText:\n" + Redactor.redact(s.data.context.selectedText ?? "")
+            }
+            if remote { out.append(one("review", "Review what will be sent", "To \(provider.destination)") { s in try await s.confirmSend(prompt(s), to: provider) }) }
+            out.append(one("write", "Do it with \(provider.displayName)", "Thinking…") { s in
+                let original = s.data.context.selectedText ?? ""
+                let r = TransformOutput.clean(try await provider.complete(instructions: Prompts.transform, prompt: prompt(s)), original: original)
+                guard !r.isEmpty else { throw StepFailure(message: "I couldn't produce a result. Press Retry.", recoverable: true) }
+                s.data.output = r; s.data.reply = r
+                return "Done"
+            })
+            out.append(one("apply", req.replace ? "Replace your text (needs approval)" : "Copy the result (needs approval)", "Nothing changes until you say so") { s in
+                let result = s.data.output ?? ""
+                let original = s.data.context.selectedText ?? ""
+                if req.replace && s.data.fromSelection {
+                    let appName = s.front?.name ?? "the app"
+                    let diff = LineDiff.diff(old: original, new: result)
+                    let ask = ApprovalRequest(kind: .replaceText, stepID: "apply", title: "Replace your text?", subject: appName,
+                                              explanation: "This replaces the selected text in \(appName) with the version below. ⌘Z undoes it.", diff: diff, payload: result)
+                    guard try await s.awaitApproval(ask) else { throw Aborted() }
+                    guard let front = s.front ?? ContextReader.frontApp(), TextInjector.paste(result, intoApp: front.pid) else {
+                        throw StepFailure(message: "HeyKiki needs Accessibility access to replace text. Allow it in System Settings › Privacy & Security › Accessibility, then try again.", recoverable: true)
+                    }
+                    s.data.result = AIResult(title: "Replaced in \(front.name)", body: result)
+                    s.data.spoken = "Done. ⌘Z undoes it."
+                    return "Replaced"
+                } else {
+                    let ask = ApprovalRequest(kind: .copyReply, stepID: "apply", title: "Copy this result?", subject: "Result",
+                                              explanation: "Approve to copy it to your clipboard.", diff: result.components(separatedBy: "\n").map { DiffLine(.added, $0) }, payload: result)
+                    guard try await s.awaitApproval(ask) else { throw Aborted() }
+                    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(result, forType: .string)
+                    s.data.result = AIResult(title: "Result copied", body: result)
+                    s.data.spoken = "Done. It's on your clipboard."
+                    return "Copied"
+                }
+            })
+            return out
         case .brief(let kind):
             return [one("brief", kind == .morning ? "Look at your day" : "Look back at your day", "Calendar, focus log, promises") { s in
                 let b = pro.brief(kind)
@@ -797,9 +912,10 @@ extension AISessionController {
                 reply += " I can't check live information, so double-check that."
             }
             s.chat.add(question: question, answer: reply)
+            s.data.output = reply
             s.data.result = AIResult(title: "Kiki", body: reply)
             // Spoken answers: always when you spoke the question; for typed questions only if "Speak responses aloud" is on.
-            s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? reply : ""
+            s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? ChatPrompt.spoken(reply) : ""
             return "Done"
         })
         plan = steps

@@ -76,12 +76,14 @@ public enum DraftGuard {
 public enum IntentClassifier {
     public static let instructions = """
     You route a spoken request for the assistant Kiki on a Mac. Reply with JSON only, no other text:
-    {"intent": "<one of: remind, note, promise, recall_clipboard, draft_reply, deep_work, wind_down, normal_mode, morning_brief, recap, streak, promises, chat>",
-     "task": "<for remind/note/promise: the thing, in the user's words without the time; else empty>",
-     "when": "<for remind: the time phrase exactly as said; else empty>",
+    {"intent": "<one of: remind, note, promise, recall_clipboard, draft_reply, paste, transform, timer, deep_work, wind_down, normal_mode, morning_brief, recap, streak, promises, chat>",
+     "task": "<remind/note/promise: the thing without the time; paste: the exact text to type (empty for \"that\"); transform: the instruction; else empty>",
+     "when": "<remind or timer: the time or duration phrase exactly as said; else empty>",
      "say": "<for draft_reply: what the message should say, in the user's words; else empty>"}
     Meanings: remind = set a reminder or alarm for later (call someone, ring, ping, wake, don't forget); note = save a note; promise = the user promised someone something;
     recall_clipboard = find something the user copied earlier; draft_reply = write a message, reply or email for the user;
+    paste = type or paste text into the field the user is working in; transform = rewrite, fix, shorten, translate or otherwise change the text the user selected;
+    timer = start a countdown timer;
     deep_work = start a focus / concentrate / no-interruptions work session; wind_down = end the day quietly with a recap;
     normal_mode = leave deep work or wind down; morning_brief = brief or rundown of today; recap = how the day went;
     streak = focus streak or how focused the user has been; promises = list what the user promised;
@@ -94,6 +96,9 @@ public enum IntentClassifier {
     "I'm done for today" -> {"intent":"wind_down","task":"","when":"","say":""}
     "give me a rundown of my day" -> {"intent":"morning_brief","task":"","when":"","say":""}
     "tell Sam I'm running late" -> {"intent":"draft_reply","task":"","when":"","say":"I'm running late"}
+    "put that in the box" -> {"intent":"paste","task":"","when":"","say":""}
+    "make this sound friendlier" -> {"intent":"transform","task":"make this sound friendlier","when":"","say":""}
+    "give me ten minutes of quiet timer" -> {"intent":"timer","task":"","when":"10 minutes","say":""}
     "what is the capital of Japan" -> {"intent":"chat","task":"","when":"","say":""}
     "tell me a joke" -> {"intent":"chat","task":"","when":"","say":""}
     """
@@ -102,7 +107,7 @@ public enum IntentClassifier {
     public static func mightBeCommand(_ utterance: String) -> Bool {
         let u = utterance.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let words = ["remind", "reminder", "note", "draft", "reply", "respond", "message", "email", "text ", "mode", "focus", "brief", "recap",
-                     "streak", "promise", "promised", "copied", "clipboard", "schedule", "write", "wind down", "deep", "quiet", "forget", "ping me",
+                     "streak", "promise", "promised", "copied", "clipboard", "schedule", "write", "paste", "type ", "box", "input", "timer", "translate", "rewrite", "shorter", "polite", "grammar", "wind down", "deep", "quiet", "forget", "ping me",
                      "alert me", "wake me", "later", "send", "answer", "heads down", "disturb", "how focused", "my day", "rundown", "concentrate",
                      "interrupt", "distract", "alarm", "tell sam", "tell him", "tell her", "tell them"]
         if words.contains(where: { u.contains($0) }) { return true }
@@ -141,6 +146,14 @@ public enum IntentClassifier {
         case "draft_reply":
             var say = str("say"); if say.isEmpty { say = str("task") }
             return .draftReply(say.isEmpty ? utterance : "draft a reply saying " + say)
+        case "paste":
+            let t = str("task"); return .paste(t.isEmpty ? .lastOutput : .literal(t))
+        case "transform":
+            let t = str("task")
+            return .transform(TransformRequest(instruction: t.isEmpty ? utterance : t, replace: TransformParser.parse(utterance)?.replace ?? TransformParser.parse(t)?.replace ?? true))
+        case "timer":
+            guard let m = TimerParser.minutes("set a timer for " + str("when")) ?? TimerParser.minutes(utterance), m > 0 else { return nil }
+            return .timer(minutes: m)
         case "deep_work": return .mode(.deepWork)
         case "wind_down": return .mode(.windDown)
         case "normal_mode": return .mode(.normal)

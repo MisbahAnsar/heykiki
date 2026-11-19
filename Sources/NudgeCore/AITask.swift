@@ -43,6 +43,8 @@ public struct ApprovalRequest: Equatable, Sendable {
         case capture
         /// Pro: a drafted reply the user may copy (HeyKiki never sends messages).
         case copyReply
+        /// Pro: replace the user's selected text in another app with a rewritten version (⌘Z undoes it).
+        case replaceText
     }
     public var kind: Kind
     public var stepID: String

@@ -67,7 +67,7 @@ final class ClipboardWatcher {
         let count = pb.changeCount
         guard count != lastCount else { return }
         lastCount = count
-        guard armed else { return }
+        guard armed, !TextInjector.isSuppressingClipboard else { return }
         if let text = Self.copiedText(from: pb) { onText?(text) }
         guard let notice = Self.notice(from: pb) else { return }
         let fp = "\(notice.title)|\(notice.subtitle)|\(notice.accessory)"

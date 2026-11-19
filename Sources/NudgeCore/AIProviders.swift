@@ -74,6 +74,13 @@ public enum Prompts {
     questions the user did not ask for. Output ONLY the message text: no preamble, no quotes, no subject line.
     """
 
+    public static let transform = """
+    \(KikiPersona.voiceStyle) You edit and write text exactly as the user asks, for a busy developer. Apply the instruction to the given text. \
+    Output ONLY the resulting text: no preamble, no explanation, no surrounding quotes. Keep names, numbers, URLs, file paths and code \
+    identifiers unchanged unless asked to change them, and keep code as code. For translations output only the translation. For a commit \
+    message use conventional-commit style: an imperative subject of at most 72 characters, then an optional short body.
+    """
+
     public static let planner = """
     You are Kiki, the careful macOS assistant inside the HeyKiki app. Pick exactly ONE action for the user's request from this list:
     \(ActionKind.catalog)

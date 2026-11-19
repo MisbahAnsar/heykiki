@@ -188,7 +188,8 @@ struct AISessionView: View {
         switch a?.kind {
         case .sendContext?: return "Send"
         case .capture?: return "Add"
-        case .copyReply?: return "Copy reply"
+        case .copyReply?: return a?.title.hasPrefix("Copy this result") == true ? "Copy" : "Copy reply"
+        case .replaceText?: return "Replace"
         default: return a?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"
         }
     }
@@ -316,7 +317,7 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : "doc.text"))).font(.system(size: 11))
+                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : (a.kind == .replaceText ? "arrow.left.arrow.right" : "doc.text")))).font(.system(size: 11))
                 Text(a.subject).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Color.white.opacity(0.85))

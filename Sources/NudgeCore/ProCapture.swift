@@ -356,9 +356,25 @@ public enum ProIntent: Equatable, Sendable {
     case brief(BriefKind)
     case streak
     case promises
+    case paste(PasteSource)
+    case transform(TransformRequest)
+    case copyLast
+    case repeatLast
+    /// Start a focus timer for N minutes (0 = stop). Part of the free app.
+    case timer(minutes: Int)
+
+    /// Timers and "copy/say that again" belong to the free app; the rest is Pro.
+    public var requiresPro: Bool {
+        switch self {
+        case .timer, .copyLast, .repeatLast: return false
+        default: return true
+        }
+    }
 
     public var feature: ProFeature {
         switch self {
+        case .paste, .transform, .copyLast, .repeatLast: return .replies
+        case .timer: return .modes
         case .capture: return .capture
         case .recallClipboard: return .clipboardMemory
         case .draftReply: return .replies
@@ -378,6 +394,11 @@ public enum ProIntent: Equatable, Sendable {
         case .brief(let k): return k == .morning ? "Morning brief" : "Daily recap"
         case .streak: return "Focus check-in"
         case .promises: return "Your promises"
+        case .paste: return "Type it for you"
+        case .transform(let t): return t.replace ? "Rewrite your text" : "Work on your text"
+        case .copyLast: return "Copy that"
+        case .repeatLast: return "Say that again"
+        case .timer(let m): return m == 0 ? "Stop the timer" : "Start a \(m)-minute timer"
         }
     }
 }
@@ -386,6 +407,10 @@ public enum ProIntentRouter {
     public static func route(_ utterance: String, now: Date = Date(), calendar: Calendar = .current) -> ProIntent? {
         let u = utterance.lowercased()
         func has(_ w: [String]) -> Bool { w.contains { u.contains($0) } }
+        if let m = TimerParser.minutes(utterance) { return .timer(minutes: m) }
+        if LastOutputIntent.isCopyThat(utterance) { return .copyLast }
+        if LastOutputIntent.isRepeat(utterance) { return .repeatLast }
+        if let p = PasteParser.parse(utterance) { return .paste(p) }
         if let m = VoiceMode.match(u) { return .mode(m) }
         if has(["morning brief", "daily brief", "brief me", "what's my day", "whats my day", "what is my day", "plan my day"]) { return .brief(.morning) }
         if has(["recap", "end of day", "end-of-day", "how was my day", "wrap up my day"]) { return .brief(.recap) }
@@ -397,6 +422,7 @@ public enum ProIntentRouter {
         let recallish = has(["earlier", "before", "yesterday", "this morning", " ago", "last hour", "what did i", "what was", "that link", "that thing",
                              "what link", "which link", "history", "memory", "find ", "remember", "just copied"])
         if copyish && recallish && !has(["explain", "diagnose", "summar", "what does", "mean", "error"]) { return .recallClipboard(utterance) }
+        if let t = TransformParser.parse(utterance) { return .transform(t) }
         if ReplyRequest.isDraftRequest(utterance) { return .draftReply(utterance) }
         return nil
     }

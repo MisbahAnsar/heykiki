@@ -32,7 +32,7 @@ public enum ProFeature: String, CaseIterable, Sendable, Identifiable {
         case .modes: return "Voice modes"
         case .coaching: return "Focus coaching & streaks"
         case .meetingBriefs: return "Meeting briefs & promises"
-        case .replies: return "Drafted replies"
+        case .replies: return "Drafts, rewrites & typing"
         }
     }
 
@@ -46,7 +46,7 @@ public enum ProFeature: String, CaseIterable, Sendable, Identifiable {
         case .modes: return "“Deep work” starts a focus block and quiets alerts. “Wind down” gives your recap and goes quiet."
         case .coaching: return "Tracks completed focus sessions, your streak and what a good day looks like for you."
         case .meetingBriefs: return "A heads-up before each meeting, plus reminders for things you promised."
-        case .replies: return "Say “draft a reply” and Kiki writes one. Nothing is sent: you approve it and paste it."
+        case .replies: return "Say “draft a reply”, “make this more polite”, “translate this to Hindi” or “type that into the box”. Rewrites ask before replacing your text. Nothing is ever sent."
         }
     }
 

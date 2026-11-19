@@ -303,7 +303,10 @@ public enum IntentRouter {
         if has(["folder", "project", "repo", "directory", "codebase", "structure"]) {
             return ActionProposal(action: ActionKind.summarizeFolder.rawValue, summary: "Summarize the project's structure", source: "router")
         }
-        if has(["explain", "selected", "selection", "highlighted", "what does this", "what is this", "mean"]) {
+        // "explain what a race condition is" is a question for Kiki, not a request about selected text:
+        // only route to the selection when the request points at something ("this", "that", "selected"…).
+        let pointsAtSomething = has(["selected", "selection", "highlighted", "this ", "that ", "these", "those", "what does this", "what is this"]) || u.hasSuffix("this") || u.hasSuffix("that")
+        if pointsAtSomething && has(["explain", "selected", "selection", "highlighted", "what does this", "what is this", "mean"]) {
             return ActionProposal(action: ActionKind.explainSelection.rawValue, summary: "Explain the selected text", source: "router")
         }
         return nil

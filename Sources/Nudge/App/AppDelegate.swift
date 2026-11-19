@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
+        ContextReader.startTracking()
         // AI: no live provider yet. Developer mode uses the scripted mock to exercise the UI states.
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
         activities = ActivityCenter(media: media, assistant: assistant, timer: focusTimer)
@@ -58,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
         pro.nextMeeting = { [weak self] in self?.calendar.next }
         pro.startFocus = { [weak self] mins in self?.startTimer(.focus, minutes: mins) }
+        pro.stopFocus = { [weak self] in self?.focusTimer.stop() }
         pro.isOnboardingVisible = { [weak self] in self?.onboarding.isVisible ?? false }
         activities.onNoticePosted = { [weak self] n in self?.pro.noticePosted(n) }
         ai.onChange = { [weak self] snap in self?.activities.setSession(snap) }
@@ -454,7 +456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return ["stage": sn.stage.rawValue, "typing": sn.typing, "transcript": sn.transcript, "plan": sn.plan, "provider": sn.provider,
                 "planSource": ai.lastPlanSource, "classifier": ai.lastClassifierReply, "app": sn.activeApp ?? "",
                 "steps": sn.steps.map { ["id": $0.id, "title": $0.title, "status": $0.status.rawValue, "detail": $0.detail] },
-                "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count] as [String: Any] } ?? NSNull(),
+                "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count, "payload": String($0.payload.prefix(240))] as [String: Any] } ?? NSNull(),
                 "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? ""] as [String: Any] } ?? NSNull(),
                 "error": sn.errorMessage ?? "", "retryable": sn.retryable,
                 "appleModel": AppleOnDeviceProvider.statusText, "escHotKey": escHotKey != nil, "voiceHotKey": voiceHotKey != nil, "voiceShortcut": prefs.voiceShortcutLabel,

@@ -6,9 +6,29 @@ import ApplicationServices
 enum ContextReader {
     struct FrontApp { let name: String; let pid: pid_t; let bundleID: String? }
 
+    private static var lastExternal: FrontApp?
+    private static var tracker: NSObjectProtocol?
+
+    /// Remembers the last app that wasn't HeyKiki, so "type that" still knows where to type even if HeyKiki was
+    /// briefly active (a URL or notification activated it) when you asked.
+    static func startTracking() {
+        guard tracker == nil else { return }
+        if let a = NSWorkspace.shared.frontmostApplication, a.bundleIdentifier != Bundle.main.bundleIdentifier {
+            lastExternal = FrontApp(name: a.localizedName ?? "App", pid: a.processIdentifier, bundleID: a.bundleIdentifier)
+        }
+        tracker = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+            guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+            MainActor.assumeIsolated { lastExternal = FrontApp(name: a.localizedName ?? "App", pid: a.processIdentifier, bundleID: a.bundleIdentifier) }
+        }
+    }
+
     static func frontApp() -> FrontApp? {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier else { return nil }
-        return FrontApp(name: app.localizedName ?? "App", pid: app.processIdentifier, bundleID: app.bundleIdentifier)
+        if let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier {
+            return FrontApp(name: app.localizedName ?? "App", pid: app.processIdentifier, bundleID: app.bundleIdentifier)
+        }
+        // HeyKiki itself is in front for a moment: use the app you were in.
+        if let l = lastExternal, NSRunningApplication(processIdentifier: l.pid) != nil { return l }
+        return nil
     }
 
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }

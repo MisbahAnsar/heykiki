@@ -264,6 +264,8 @@ do {
     check(IntentRouter.route("summarize this project folder")?.action == "summarize_folder", "route: folder")
     check(IntentRouter.route("explain the selected text")?.action == "explain_selection", "route: selection")
     check(IntentRouter.route("explain what I copied")?.action == "explain_clipboard", "route: clipboard")
+    check(IntentRouter.route("explain what a race condition is like I am five") == nil && IntentRouter.route("what does recursion mean") == nil, "route: general explain questions go to chat")
+    check(IntentRouter.route("explain this")?.action == "explain_selection" && IntentRouter.route("what does this mean")?.action == "explain_selection", "route: explain this stays on the selection")
     check(IntentRouter.route("why does my build fail with this error")?.action == "diagnose_error", "route: error")
     check(IntentRouter.route("delete the readme")?.action == "delete_file", "route: delete is routed then rejected")
     let d = DiagnosisReply.parse("{\"diagnosis\": \"x is nil\", \"fix\": \"guard it\", \"draft_path\": \"\"}")
@@ -626,6 +628,45 @@ do {
     check(IntentClassifier.mightBeCommand("could you set something for later") && !IntentClassifier.mightBeCommand("what is the capital of France") && !IntentClassifier.mightBeCommand("how do I boil an egg"), "smarts: cheap pre-filter")
     check(IntentClassifier.mightBeCommand("I need to concentrate for an hour, no interruptions") && IntentClassifier.mightBeCommand("can you put me in focus mode") && IntentClassifier.mightBeCommand("tell me a joke"), "smarts: statements and commands are classified")
     check(IntentClassifier.mightBeCommand("ring my mother in 5 minutes") && IntentClassifier.mightBeCommand("call dad tomorrow at 9"), "smarts: a time in the request counts")
+}
+
+// MARK: Acting on text
+do {
+    func paste(_ u: String) -> PasteSource? { PasteParser.parse(u) }
+    check(paste("paste that into the input") == .lastOutput && paste("paste this") == .lastOutput && paste("paste it where my cursor is") == .lastOutput, "paste: anaphors mean the last output")
+    check(paste("type hello world") == .literal("hello world") && paste("Type: LGTM, shipping now") == .literal("LGTM, shipping now"), "paste: literal text")
+    check(paste("type \"npm run build\" in the terminal") == .literal("npm run build"), "paste: quoted literal")
+    check(paste("paste what I copied") == .clipboard && paste("paste the clipboard into the box") == .clipboard, "paste: clipboard")
+    check(paste("can you paste that for me") == .lastOutput && paste("please type this in the box") == .lastOutput, "paste: polite forms")
+    check(paste("write a commit message for what I copied") == nil && paste("write a function that adds two numbers") == nil, "paste: write is not paste")
+    check(TransformParser.parse("make what I copied more polite and professional")?.replace == true && TransformParser.parse("write a commit message for what I copied")?.replace == false, "transform: what I copied")
+    check(paste("write a message to my boss") == nil && paste("what is a paste") == nil && paste("put on some music") == nil, "paste: not triggered by other requests")
+    check(paste("put this in the input") == .lastOutput && paste("insert the code into the editor") == .lastOutput, "paste: put/insert with a target")
+    // Transform
+    for u in ["make this more polite", "rewrite this to sound friendlier", "translate this to Hindi", "fix the grammar", "shorten this", "proofread this", "make it shorter"] {
+        check(TransformParser.parse(u)?.replace == true, "transform: replace \(u)")
+    }
+    for u in ["write a commit message for this", "summarize this", "tldr", "write tests for this function"] { check(TransformParser.parse(u)?.replace == false, "transform: show only \(u)") }
+    check(TransformParser.parse("make this work") == nil && TransformParser.parse("summarize this folder") == nil && TransformParser.parse("what is the capital of France") == nil, "transform: not triggered by other requests")
+    check(ProIntentRouter.route("make this more polite") == .transform(TransformRequest(instruction: "make this more polite", replace: true)), "transform: routed")
+    check(ProIntentRouter.route("type hello world") == .paste(.literal("hello world")) && ProIntentRouter.route("paste that") == .paste(.lastOutput), "paste: routed")
+    // "that" follow-ups and timers
+    check(LastOutputIntent.isCopyThat("copy that") && LastOutputIntent.isCopyThat("Can you copy the code?") && !LastOutputIntent.isCopyThat("copy the file to the desktop"), "last: copy that")
+    check(LastOutputIntent.isRepeat("say that again") && LastOutputIntent.isRepeat("Repeat that.") && !LastOutputIntent.isRepeat("say hello"), "last: repeat")
+    check(ProIntentRouter.route("copy that") == .copyLast && ProIntentRouter.route("what did you say") == .repeatLast, "last: routed")
+    check(TimerParser.minutes("set a timer for 10 minutes") == 10 && TimerParser.minutes("start a 25 minute focus timer") == 25 && TimerParser.minutes("timer for half an hour") == 30, "timer: durations")
+    check(TimerParser.minutes("set a timer for one hour") == 60 && TimerParser.minutes("start a pomodoro") == 25 && TimerParser.minutes("stop the timer") == 0, "timer: hour, pomodoro, stop")
+    check(TimerParser.minutes("what is a timer") == nil && TimerParser.minutes("set an alarm") == nil, "timer: not triggered by other requests")
+    check(ProIntentRouter.route("set a timer for 15 minutes") == .timer(minutes: 15) && !ProIntent.timer(minutes: 5).requiresPro && ProIntent.paste(.lastOutput).requiresPro, "timer: routed, free")
+    // Output cleaning
+    check(TransformOutput.clean("Here is the rewritten text:\nHello there.", original: "hi") == "Hello there.", "output: intro removed")
+    check(TransformOutput.clean("```\nlet a = 1\n```", original: "a = 1") == "let a = 1" && TransformOutput.clean("```swift\nx\n```", original: "```swift\nx\n```") == "```swift\nx\n```", "output: fence unwrapped unless the original was code")
+    check(TransformOutput.clean("\"Quoted answer.\"", original: "plain") == "Quoted answer.", "output: wrapping quotes removed")
+    // Chat spoken form
+    check(ChatPrompt.spoken("Use this regex.\n```\n^\\S+@\\S+$\n```") == "Use this regex. I put the code on screen.", "chat: code stays on screen")
+    check(ChatPrompt.spoken("Use `[::-1]` to reverse it.") == "Use [::-1] to reverse it.", "chat: inline code read plainly")
+    check(IntentClassifier.parse(#"{"intent":"paste","task":""}"#, utterance: "x") == .paste(.lastOutput) && IntentClassifier.parse(#"{"intent":"paste","task":"hello"}"#, utterance: "x") == .paste(.literal("hello")), "classifier: paste")
+    check(IntentClassifier.parse(#"{"intent":"timer","when":"10 minutes"}"#, utterance: "x") == .timer(minutes: 10), "classifier: timer")
 }
 
 // MARK: Pro

@@ -17,6 +17,7 @@ export function Nav() {
           <SmartLink href="#kiki" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">kiki</SmartLink>
           <SmartLink href="#pricing" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">pricing</SmartLink>
           <SmartLink href="#faq" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">faq</SmartLink>
+          <a href="/account" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">sign in</a>
           <SmartLink
             href={DOWNLOAD_URL}
             className="ml-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-medium text-white transition hover:bg-black"
