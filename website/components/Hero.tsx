@@ -141,8 +141,44 @@ function HeroStage() {
             <IslandShot src="/island/battery.png" w={700} h={156} alt="Charging at 76%" />
           </div>
 
-          {/* the Mac */}
-          <div className="relative mx-auto w-full max-w-[720px] lg:w-[54%]">
+          {/* phones: a clean stack (island, Kiki, then swipeable moments) instead of a cramped miniature Mac */}
+          <div className="pb-6 sm:hidden">
+            <div className="mx-auto w-[92%] max-w-[360px]">
+              <IslandShot src="/island/music.png" w={840} h={344} alt="HeyKiki's Island playing Midnight City by M83, with play controls" className="drop-shadow-[0_20px_30px_rgb(10_30_60/0.45)]" />
+            </div>
+            <div className="mx-auto mt-5 w-full max-w-[360px] rounded-2xl bg-[#121318]/90 p-4 text-left text-white shadow-[0_20px_40px_-12px_rgb(0_0_0/0.5)] backdrop-blur">
+              <div className="flex items-center justify-between text-[11px] text-white/60">
+                <span className="inline-flex items-center gap-1.5 font-medium text-white"><GhostMark className="size-3.5 text-white" />kiki <span className="rounded bg-sun px-1.5 py-px font-mono text-[9.5px] font-semibold text-white">pro</span></span>
+                <span className="font-mono">just now</span>
+              </div>
+              <p className="mt-2 text-[14px] leading-snug">“morning! design sync is at 11:55. want a 50‑minute focus block before it?”</p>
+              <div className="mt-3 flex items-center gap-[3px]" aria-hidden="true">
+                {[6, 12, 18, 10, 22, 14, 8, 16, 20, 9, 13, 6].map((h, i) => (
+                  <span key={i} className="w-[3px] rounded-full bg-gradient-to-b from-[#ffc46b] to-sun" style={{ height: h }} />
+                ))}
+                <span className="ml-auto flex gap-1.5">
+                  <span className="whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-ink">start focus</span>
+                  <span className="rounded-full bg-white/10 px-3 py-1.5 text-[12px] font-medium">later</span>
+                </span>
+              </div>
+            </div>
+            <ul className="-mx-4 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {[
+                { t: '9:41', l: 'focus', src: '/island/timer.png', w: 800, h: 278, alt: 'Focus timer in the Island: 24:58 left' },
+                { t: '11:50', l: 'meeting', src: '/island/calendar.png', w: 700, h: 156, alt: 'Meeting in 5 minutes with a Join button' },
+                { t: '2:20', l: 'downloads', src: '/island/download.png', w: 700, h: 156, alt: 'A finished download notice' },
+                { t: '5:30', l: 'battery', src: '/island/battery.png', w: 700, h: 156, alt: 'Charging at 76%' },
+              ].map((m) => (
+                <li key={m.l} className="w-[78%] shrink-0 snap-center">
+                  <Tag time={m.t}>{m.l}</Tag>
+                  <IslandShot src={m.src} w={m.w} h={m.h} alt={m.alt} />
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* the Mac (tablet and desktop) */}
+          <div className="relative mx-auto hidden w-full max-w-[720px] sm:block lg:w-[54%]">
             <div className="relative overflow-hidden rounded-t-[22px] border-[9px] border-b-0 border-[#0c0d10] bg-[#0c0d10] shadow-[0_30px_80px_-20px_rgb(10_30_60/0.55)] sm:rounded-t-[28px] sm:border-[12px] sm:border-b-0">
               <div className="relative aspect-[16/10.5] overflow-hidden rounded-t-[12px] sm:rounded-t-[16px]">
                 <Image src="/sky/soft.jpg" alt="" fill sizes="(min-width: 1024px) 720px, 92vw" className="object-cover" />
@@ -179,7 +215,7 @@ function HeroStage() {
           </div>
 
           {/* small screens: a couple of moments under the Mac */}
-          <div className="relative -mx-4 grid gap-3 bg-white/30 px-6 py-6 backdrop-blur-sm sm:-mx-8 lg:hidden">
+          <div className="relative -mx-4 hidden gap-3 bg-white/30 px-6 py-6 backdrop-blur-sm sm:-mx-8 sm:grid lg:hidden">
             <div className="mx-auto w-full max-w-[340px]"><Tag time="9:41">focus</Tag><IslandShot src="/island/timer.png" w={800} h={278} alt="Focus timer in the Island" /></div>
             <div className="mx-auto w-full max-w-[300px]"><Tag time="11:50">meeting</Tag><IslandShot src="/island/calendar.png" w={700} h={156} alt="Meeting with a Join button" /></div>
           </div>
