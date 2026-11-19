@@ -4,7 +4,7 @@ import NudgeCore
 
 /// Pro licence: activate a key from the website purchase, remember it in the Keychain, re-check it with the
 /// server about once a day, and keep Pro working offline for a week. Talks only to HeyKiki's server, which
-/// forwards to Dodo Payments.
+/// forwards to Dodo Payments. The licence is stored in a private file (see Storage below).
 @MainActor
 final class LicenseManager: ObservableObject {
     @Published private(set) var record: LicenseRecord?
@@ -21,7 +21,8 @@ final class LicenseManager: ObservableObject {
 
     init(base: URL) {
         self.base = base
-        record = Self.load()
+        record = Self.loadFile()
+        migrateFromKeychainIfNeeded()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.revalidate(force: false) }
         }
@@ -114,26 +115,55 @@ final class LicenseManager: ObservableObject {
         }
     }
 
-    // MARK: Keychain
+    // MARK: Storage
+    //
+    // The licence is kept in a private file (mode 600) in Application Support, not the Keychain: a Keychain read
+    // blocks the main thread behind a macOS "allow access?" dialog whenever the app's code signature changes
+    // (every update or rebuild), which froze the app at launch. A licence key is not a password, and Dodo can
+    // revoke it. Earlier builds used the Keychain: that item is migrated once, in the background.
 
-    private static func query() -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    private static var fileURL: URL? {
+        NudgeConfig.defaultFileURL?.deletingLastPathComponent().appendingPathComponent("license.json")
     }
 
-    private static func load() -> LicenseRecord? {
-        var q = query(); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+    private static func loadFile() -> LicenseRecord? {
+        guard let url = fileURL, let d = try? Data(contentsOf: url) else { return nil }
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
         return try? dec.decode(LicenseRecord.self, from: d)
     }
 
     private static func save(_ r: LicenseRecord?) {
-        SecItemDelete(query() as CFDictionary)
-        guard let r else { return }
+        guard let url = fileURL else { return }
+        guard let r else { try? FileManager.default.removeItem(at: url); return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
         guard let d = try? enc.encode(r) else { return }
-        var q = query(); q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-        SecItemAdd(q as CFDictionary, nil)
+        try? d.write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    /// One-time move of a licence saved by an older build in the Keychain. Runs off the main thread, so a macOS
+    /// permission dialog can never freeze the app; if you never answer it, nothing happens.
+    private func migrateFromKeychainIfNeeded() {
+        guard record == nil else { return }
+        let service = Self.service, account = Self.account
+        Task.detached(priority: .utility) { [weak self] in
+            var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+            // Existence check first (no data, no prompt).
+            q[kSecMatchLimit as String] = kSecMatchLimitOne
+            guard SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess else { return }
+            q[kSecReturnData as String] = true
+            var out: CFTypeRef?
+            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return }
+            let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+            guard let r = try? dec.decode(LicenseRecord.self, from: d) else { return }
+            await MainActor.run {
+                guard let self, self.record == nil else { return }
+                self.record = r
+                Self.save(r)
+                self.onChange?()
+            }
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account] as CFDictionary)
+        }
     }
 }

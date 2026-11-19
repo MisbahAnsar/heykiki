@@ -221,7 +221,9 @@ public enum VoiceMode: String, Codable, CaseIterable, Sendable {
     /// Phrases that switch modes.
     public static func match(_ utterance: String) -> VoiceMode? {
         let u = utterance.lowercased()
-        if ["deep work", "focus mode", "do not disturb", "don't disturb", "heads down"].contains(where: u.contains) { return .deepWork }
+        let squashed = u.filter { $0.isLetter }   // "deep-work", "deep  work" and speech-to-text variants like "deepwork"
+        if ["deep work", "focus mode", "do not disturb", "don't disturb", "dont disturb", "heads down", "quiet mode", "work mode"].contains(where: u.contains)
+            || ["deepwork", "focusmode", "donotdisturb"].contains(where: squashed.contains) { return .deepWork }
         if ["wind down", "winding down", "wrap up the day", "i'm done for the day", "call it a day"].contains(where: u.contains) { return .windDown }
         if ["normal mode", "back to normal", "end deep work", "stop deep work", "exit focus"].contains(where: u.contains) { return .normal }
         return nil

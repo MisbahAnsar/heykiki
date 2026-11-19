@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift run NudgeSelfTest                      # self-tests (400 passing as of 22 Nov 2026)
+swift run NudgeSelfTest                      # self-tests (453 passing as of 22 Nov 2026)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
@@ -113,11 +113,12 @@ Built and self-tested; see `docs/DODO.md` for payments and `docs/ACCOUNTS.md` fo
   first-launch introduction.
 - **Spoken alerts** (meetings, finished timers, low battery, downloads), **morning brief and daily recap**,
   **pre-meeting briefs and promise reminders**.
-- **Clipboard memory by voice**, **quick capture** to Reminders/Notes (asks first), **voice-drafted replies**
+- **Clipboard memory by voice**, **quick capture** to Reminders/Notes (done right away; reminders pop up in the notch when due; optional confirmation), **voice-drafted replies**
   (approve to copy; nothing is ever sent), **deep work / wind-down modes**, **focus streaks and coaching**.
 - **Voice allowances** (Kiki's voice only: there is no Mac-voice fallback): free app 5,000 characters a month (resets monthly); during Dodo's
   7-day trial a key gets 20,000; a paid key is unlimited. Over a limit she stays quiet and the answer is still shown as text. These are
   soft local limits; real enforcement needs accounts.
+- **Smarter understanding:** typed or spoken, Kiki understands number words ("in one minute"), many phrasings, and rephrased requests via an on-device classifier that picks from a fixed list of intents (we validate its answer). Drafts are built from what you say, and keep your times exact ("3 p.m." never becomes "3 a.m.").
 - **Licence keys:** buy on the website, get a key by email, paste it in Settings › Pro. The app re-checks it
   about daily and works offline for 7 days. Without an active key Pro features stay locked. The 7-day free trial is
   Dodo's (card required at checkout); the app has no trial of its own. Free users can still hear Kiki's introduction

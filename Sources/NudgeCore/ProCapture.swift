@@ -3,8 +3,37 @@ import Foundation
 // MARK: - Natural dates ("tomorrow at 9", "in 30 minutes", "friday")
 
 public enum NaturalDate {
+    static let numberWords: [String: Int] = [
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45, "forty five": 45,
+        "sixty": 60, "a": 1, "an": 1, "couple of": 2, "a couple of": 2, "few": 3, "a few": 3,
+    ]
+
+    /// Speech recognition often writes numbers as words: "in one minute", "in an hour", "in half an hour".
+    /// Rewrites only these relative phrases into digits ("in 1 minute"), leaving the rest of the sentence alone.
+    public static func normalizeRelative(_ text: String) -> String {
+        var t = text
+        func rep(_ pattern: String, _ template: String) {
+            t = t.replacingOccurrences(of: pattern, with: template, options: [.regularExpression, .caseInsensitive])
+        }
+        rep("\\bin half an hour\\b", "in 30 minutes")
+        rep("\\bin half a hour\\b", "in 30 minutes")
+        rep("\\bin an hour and a half\\b", "in 90 minutes")
+        rep("\\bin (?:a|one) quarter of an hour\\b", "in 15 minutes")
+        guard let re = try? NSRegularExpression(pattern: "\\bin (a couple of|a few|couple of|few|forty-five|forty five|eleven|twelve|fifteen|twenty|thirty|forty|sixty|one|two|three|four|five|six|seven|eight|nine|ten|an|a) (seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b",
+                                                options: [.caseInsensitive]) else { return t }
+        var out = t
+        for m in re.matches(in: t, range: NSRange(t.startIndex..., in: t)).reversed() {
+            guard let wr = Range(m.range(at: 1), in: t), let n = numberWords[String(t[wr]).lowercased()],
+                  let full = Range(m.range, in: out), let ur = Range(m.range(at: 2), in: t) else { continue }
+            out.replaceSubrange(full, with: "in \(n) \(t[ur])")
+        }
+        return out
+    }
+
     /// Finds one date phrase in `text`. Returns the date and the text with the phrase removed.
-    public static func extract(from text: String, now: Date, calendar: Calendar = .current) -> (date: Date?, rest: String) {
+    public static func extract(from raw: String, now: Date, calendar: Calendar = .current) -> (date: Date?, rest: String) {
+        let text = normalizeRelative(raw)
         let lower = text.lowercased()
 
         func clean(_ s: String) -> String {
@@ -39,9 +68,9 @@ public enum NaturalDate {
             return (hour, minute)
         }
 
-        // in 30 minutes / in 2 hours
-        if let m = match("\\bin (\\d{1,3}) ?(minutes?|mins?|hours?|hrs?)\\b"), let n = group(m, 1).flatMap(Int.init), let u = group(m, 2) {
-            let secs = u.hasPrefix("h") ? n * 3600 : n * 60
+        // in 30 seconds / in 30 minutes / in 2 hours
+        if let m = match("\\bin (\\d{1,3}) ?(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b"), let n = group(m, 1).flatMap(Int.init), let u = group(m, 2) {
+            let secs = u.hasPrefix("h") ? n * 3600 : (u.hasPrefix("s") ? n : n * 60)
             return (now.addingTimeInterval(TimeInterval(secs)), remove(m.range))
         }
         // day word + optional time
@@ -111,6 +140,29 @@ public struct QuickCapture: Equatable, Sendable {
         switch kind { case .reminder: return "Reminders"; case .note: return "Notes"; case .promise: return "Kiki's promise list" }
     }
 
+    /// What Kiki says after saving: "Okay, I'll remind you to call your mom in 1 minute."
+    public func spokenConfirmation(now: Date = Date(), calendar: Calendar = .current) -> String {
+        func you(_ s: String) -> String {
+            var t = s.prefix(1).lowercased() + s.dropFirst()
+            for (a, b) in [(" my ", " your "), ("my ", "your "), (" me ", " you ")] { t = t.replacingOccurrences(of: a, with: b) }
+            if t.hasPrefix("my ") { t = "your " + t.dropFirst(3) }
+            return t
+        }
+        switch kind {
+        case .reminder:
+            guard let due else { return "Okay, I added a reminder to \(you(title))." }
+            let secs = due.timeIntervalSince(now)
+            var when: String
+            if secs < 90 { let n = max(1, Int(secs.rounded())); when = secs < 55 ? "in \(n) second\(n == 1 ? "" : "s")" : "in 1 minute" }
+            else if secs < 3600 { let n = Int((secs / 60).rounded()); when = "in \(n) minutes" }
+            else if calendar.isDate(due, inSameDayAs: now) { when = "at " + due.formatted(date: .omitted, time: .shortened) }
+            else { when = due.formatted(.dateTime.weekday(.wide)) + " at " + due.formatted(date: .omitted, time: .shortened) }
+            return "Okay, I'll remind you to \(you(title)) \(when)."
+        case .note: return "Okay, I saved that note."
+        case .promise: return "Okay, I'll remember that."
+        }
+    }
+
     public var dueText: String? {
         due.map { $0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened) }
     }
@@ -132,15 +184,36 @@ public struct QuickCapture: Equatable, Sendable {
             let (d, rest) = NaturalDate.extract(from: tail, now: now, calendar: calendar)
             return QuickCapture(kind: .promise, title: rest.isEmpty ? tail : rest, due: d)
         }
-        if let tail = after(["remind me to ", "remind me about ", "remind me ", "add a reminder to ", "add a reminder ", "reminder to ", "reminder: "]) {
+        if let tail = after(["remind me to ", "remind me about ", "remind me ", "set a reminder to ", "set a reminder for me to ", "set me a reminder to ", "set a reminder ", "set reminder ", "create a reminder to ", "create a reminder ",
+                             "add a reminder to ", "add a reminder ", "make a reminder to ", "reminder to ", "reminder: ", "ping me to ", "ping me ", "don't let me forget to ", "dont let me forget to ", "don't forget to ", "alert me to ", "nudge me to "]) {
             let (d, rest) = NaturalDate.extract(from: tail, now: now, calendar: calendar)
             let title = rest.isEmpty ? tail : rest
             return QuickCapture(kind: .reminder, title: title.prefix(1).uppercased() + title.dropFirst(), due: d)
         }
-        if let tail = after(["note that ", "take a note ", "make a note ", "jot down ", "jot this down ", "save a note ", "note: ", "write down "]) {
+        if let tail = after(["note that ", "take a note ", "make a note ", "note down ", "jot down ", "jot this down ", "save a note ", "save this note ", "add a note ", "create a note ", "note: ", "write down ", "write this down "]) {
             return QuickCapture(kind: .note, title: tail.prefix(1).uppercased() + tail.dropFirst())
         }
         return nil
+    }
+}
+
+/// A reminder Kiki will show in the notch (and say) when it is due.
+public struct ScheduledReminder: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public var due: Date
+    public var fired: Bool
+    public init(id: String = UUID().uuidString, title: String, due: Date, fired: Bool = false) { self.id = id; self.title = title; self.due = due; self.fired = fired }
+
+    /// The next one still waiting, plus the ones that came due while the app was closed (within `lateLimit`).
+    public static func next(_ all: [ScheduledReminder]) -> ScheduledReminder? { all.filter { !$0.fired }.min { $0.due < $1.due } }
+    public static let lateLimit: TimeInterval = 30 * 60
+    /// Spoken form of a due reminder: "Reminder. Call your mom."
+    public var spoken: String {
+        var t = title.prefix(1).lowercased() + title.dropFirst()
+        for (a, b) in [(" my ", " your "), (" me ", " you ")] { t = t.replacingOccurrences(of: a, with: b) }
+        if t.hasPrefix("my ") { t = "your " + t.dropFirst(3) }
+        return "Reminder. " + t.prefix(1).uppercased() + t.dropFirst() + "."
     }
 }
 
@@ -324,9 +397,7 @@ public enum ProIntentRouter {
         let recallish = has(["earlier", "before", "yesterday", "this morning", " ago", "last hour", "what did i", "what was", "that link", "that thing",
                              "what link", "which link", "history", "memory", "find ", "remember", "just copied"])
         if copyish && recallish && !has(["explain", "diagnose", "summar", "what does", "mean", "error"]) { return .recallClipboard(utterance) }
-        if has(["draft a reply", "draft a response", "write a reply", "write a response", "reply to this", "reply to that", "help me reply", "respond to this", "draft an email reply"]) {
-            return .draftReply(utterance)
-        }
+        if ReplyRequest.isDraftRequest(utterance) { return .draftReply(utterance) }
         return nil
     }
 }

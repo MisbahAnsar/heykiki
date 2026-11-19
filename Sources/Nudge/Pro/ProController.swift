@@ -13,6 +13,8 @@ final class ProController: ObservableObject {
     @Published private(set) var focus = FocusLog()
     @Published private(set) var clips = ClipMemory()
     @Published private(set) var promises: [Promise] = []
+    @Published private(set) var reminders: [ScheduledReminder] = []
+    private var reminderTimer: Timer?
     @Published private(set) var memory = KikiMemory()
     let voice: KikiVoice
     /// The activated licence (for trial limits). Set by the app.
@@ -42,7 +44,7 @@ final class ProController: ObservableObject {
     private(set) var lastSpoken = ""
     private(set) var lastBrief: Brief?
 
-    private static let freeVoiceFile = "free-voice.json", ledgerFile = "trial-ledger.json", focusFile = "focus-log.json", clipsFile = "clips.json", promisesFile = "promises.json", memoryFile = "memory.json"
+    private static let remindersFile = "reminders.json", freeVoiceFile = "free-voice.json", ledgerFile = "trial-ledger.json", focusFile = "focus-log.json", clipsFile = "clips.json", promisesFile = "promises.json", memoryFile = "memory.json"
 
     init(prefs: NudgePreferences, voiceEndpoint: URL) {
         self.prefs = prefs
@@ -50,6 +52,7 @@ final class ProController: ObservableObject {
         focus = ProStore.load(FocusLog.self, Self.focusFile) ?? FocusLog()
         clips = ProStore.load(ClipMemory.self, Self.clipsFile) ?? ClipMemory()
         promises = ProStore.load([Promise].self, Self.promisesFile) ?? []
+        reminders = ProStore.load([ScheduledReminder].self, Self.remindersFile) ?? []
         memory = ProStore.load(KikiMemory.self, Self.memoryFile) ?? KikiMemory()
         trialLedger = ProStore.load(TrialLedger.self, Self.ledgerFile) ?? TrialLedger()
         freeVoice = ProStore.load(FreeVoiceLedger.self, Self.freeVoiceFile) ?? FreeVoiceLedger()
@@ -61,6 +64,7 @@ final class ProController: ObservableObject {
         save()
         refreshStatus()
         scheduleNextPromise()
+        scheduleNextReminder(catchUp: true)
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleAutoBrief(delay: 8) }
         }
@@ -283,6 +287,40 @@ final class ProController: ObservableObject {
         if prefs.proVoice, mode != .windDown { say("Reminder. You promised: \(p.text).") }
     }
 
+    // MARK: Reminders (shown in the notch when due)
+
+    func addReminder(_ title: String, due: Date) {
+        reminders.append(ScheduledReminder(title: title, due: due))
+        if reminders.count > 100 { reminders.removeFirst(reminders.count - 100) }
+        ProStore.save(reminders, Self.remindersFile)
+        scheduleNextReminder(catchUp: false)
+    }
+
+    /// One timer for the next reminder. `catchUp`: at launch, reminders that came due while the app was closed
+    /// (up to 30 minutes ago) still fire; older ones are dropped quietly.
+    private func scheduleNextReminder(catchUp: Bool) {
+        reminderTimer?.invalidate(); reminderTimer = nil
+        let now = Date()
+        for i in reminders.indices where !reminders[i].fired && now.timeIntervalSince(reminders[i].due) > ScheduledReminder.lateLimit { reminders[i].fired = true }
+        guard let next = ScheduledReminder.next(reminders) else { ProStore.save(reminders, Self.remindersFile); return }
+        let fireAt = max(next.due, catchUp ? now.addingTimeInterval(4) : now.addingTimeInterval(0.2))
+        let t = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.reminderDue(next.id) } }
+        t.tolerance = 0.5
+        RunLoop.main.add(t, forMode: .common)
+        reminderTimer = t
+    }
+
+    private func reminderDue(_ id: String) {
+        defer { scheduleNextReminder(catchUp: false) }
+        guard let i = reminders.firstIndex(where: { $0.id == id }), !reminders[i].fired else { return }
+        reminders[i].fired = true
+        ProStore.save(reminders, Self.remindersFile)
+        let r = reminders[i]
+        post?(IslandNotice(id: "reminder.\(id)", symbol: "bell.fill", title: "Reminder", subtitle: r.title, tone: .warning, duration: 20, isTransient: false))
+        if mode != .windDown { say(r.spoken) }
+        NSSound(named: "Glass")?.play()
+    }
+
     // MARK: Capture (Reminders / Notes)
 
     enum CaptureError: Error, CustomStringConvertible {
@@ -298,19 +336,27 @@ final class ProController: ObservableObject {
             addPromise(c.title, due: c.due)
             return "Saved to Kiki's promise list"
         case .reminder:
-            let store = EKEventStore()
-            let granted = (try? await store.requestFullAccessToReminders()) ?? false
-            guard granted else { throw CaptureError.denied("Reminders access is off. Allow HeyKiki in System Settings › Privacy & Security › Reminders, then try again.") }
-            guard let list = store.defaultCalendarForNewReminders() else { throw CaptureError.failed("No default Reminders list found.") }
-            let r = EKReminder(eventStore: store)
-            r.title = c.title
-            r.calendar = list
-            if let due = c.due {
-                r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-                r.addAlarm(EKAlarm(absoluteDate: due))
+            // Kiki's own reminder (shown in the notch and spoken when due) works without any macOS permission;
+            // the Apple Reminders copy is added too when Reminders access is allowed.
+            var note = ""
+            do {
+                let store = EKEventStore()
+                let granted = (try? await store.requestFullAccessToReminders()) ?? false
+                guard granted else { throw CaptureError.denied("Apple Reminders access is off") }
+                guard let list = store.defaultCalendarForNewReminders() else { throw CaptureError.failed("No default Reminders list found.") }
+                let r = EKReminder(eventStore: store)
+                r.title = c.title
+                r.calendar = list
+                if let due = c.due {
+                    r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
+                    r.addAlarm(EKAlarm(absoluteDate: due))
+                }
+                try store.save(r, commit: true)
+            } catch CaptureError.denied {
+                note = " (Apple Reminders access is off, so it lives in Kiki only)"
             }
-            try store.save(r, commit: true)
-            return "Added to Reminders" + (c.dueText.map { " for \($0)" } ?? "")
+            if let due = c.due { addReminder(c.title, due: due) }
+            return (c.due == nil ? "Reminder added" : "Reminder set for \(c.dueText ?? "later")") + note
         case .note:
             let title = c.title.count > 60 ? String(c.title.prefix(57)) + "…" : c.title
             let src = """
@@ -338,7 +384,7 @@ final class ProController: ObservableObject {
 
     func eraseMemory() {
         clips.forget(); ProStore.wipe(Self.clipsFile)
-        focus = FocusLog(); promises = []
+        focus = FocusLog(); promises = []; reminders = []; ProStore.wipe(Self.remindersFile)
         var m = KikiMemory(); m.introducedAt = memory.introducedAt; m.firstName = memory.firstName; memory = m
         save()
         scheduleNextPromise()
@@ -358,7 +404,7 @@ final class ProController: ObservableObject {
     var debug: [String: Any] {
         ["status": status.label, "unlocked": isUnlocked, "mode": mode.rawValue, "voiceEngine": voice.lastEngine.rawValue, "voiceStatus": voice.lastStatus, "freeVoiceUsed": freeVoice.usedThisMonth(),
          "voiceBytes": voice.lastBytes, "voiceSeconds": voice.lastDuration, "spokenCount": voice.spokenCount, "lastSpoken": lastSpoken,
-         "clips": clips.entries.count, "promises": PromiseBook.open(promises).map(\.text), "streak": focus.streak(), "focusToday": focus.minutes(on: Date()),
+         "clips": clips.entries.count, "promises": PromiseBook.open(promises).map(\.text), "reminders": reminders.filter { !$0.fired }.map { $0.title }, "streak": focus.streak(), "focusToday": focus.minutes(on: Date()),
          "inTrial": trialInfo()?.inTrial ?? false, "voiceUsed": trialInfo()?.used ?? 0, "name": memory.firstName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
     }
 }

@@ -68,9 +68,10 @@ public protocol LLMProvider: Sendable {
 
 public enum Prompts {
     public static let reply = """
-    \(KikiPersona.voiceStyle) Write a reply to the message below on the user's behalf. Keep it short, polite and in the user's voice \
-    (first person). Match the message's tone and language. Output ONLY the reply text: no preamble, no quotes, no subject line. \
-    If the user gave extra instructions (for example "say I'm free after 3"), follow them.
+    \(KikiPersona.voiceStyle) Write a short message for the user to send, in the user's own voice (first person). If a message to \
+    reply to is given, reply to it and match its tone and language; otherwise write the message from what the user wants it to say. \
+    Keep every time, day, date, name and number exactly as the user said it ("3 p.m." stays "3 p.m."). Do not add facts, plans or \
+    questions the user did not ask for. Output ONLY the message text: no preamble, no quotes, no subject line.
     """
 
     public static let planner = """

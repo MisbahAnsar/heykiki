@@ -35,6 +35,8 @@ final class AISessionController: ObservableObject {
     private var requestWasSpoken = false
     private var lastCancellable = false
     private(set) var lastPlanSource = ""
+    /// Developer diagnostics: what the intent classifier answered last.
+    private(set) var lastClassifierReply = ""
 
     struct PlannedStep {
         let step: TaskStep
@@ -56,6 +58,7 @@ final class AISessionController: ObservableObject {
         /// What Kiki says after a Pro request ("" = already spoken elsewhere). nil = normal behaviour.
         var spoken: String?
         var reply: String?
+        var instruction: String?
         var provider: LLMProvider = AppleOnDeviceProvider()
         init(utterance: String, pasted: String? = nil) {
             self.utterance = utterance; self.pasted = pasted
@@ -245,6 +248,18 @@ final class AISessionController: ObservableObject {
         let routed = IntentRouter.route(data.utterance)
         // Not one of the action requests: it's a question for Kiki to answer (and say out loud).
         if routed == nil {
+            // Rephrased commands ("ring my mom in a minute", "could you put me in focus mode") the keyword rules don't catch:
+            // let the on-device model classify them into a fixed set of intents (validated by us), otherwise just chat.
+            lastClassifierReply = ""
+            if IntentClassifier.mightBeCommand(data.utterance), provider.kind.isLocal, availability.isAvailable,
+               let reply = try? await provider.complete(instructions: IntentClassifier.instructions, prompt: IntentClassifier.prompt(utterance: data.utterance)),
+               { lastClassifierReply = reply; return true }(),
+               let intent = IntentClassifier.parse(reply, utterance: data.utterance) {
+                lastPlanSource = "pro-model"
+                await runPro(intent, provider: provider, availability: availability)
+                return
+            }
+            guard !Task.isCancelled else { return }
             lastPlanSource = "chat"
             await runChat(provider: provider, availability: availability)
             return
@@ -671,45 +686,74 @@ extension AISessionController {
                 return pro.clips.recall(q).isEmpty ? "No match" : "Found"
             }]
         case .capture(let c):
-            return [
-                one("understand", "Understand the request", "On this Mac") { _ in c.dueText.map { "\(c.kind.rawValue) · \($0)" } ?? c.kind.rawValue },
-                one("approve", "Add to \(c.destination) (needs approval)", "Waiting for you") { s in
+            // Do it, then tell the user. A reminder/note you asked for by voice is added right away unless you turned
+            // on "Confirm before adding reminders and notes" in Settings › Pro.
+            let save: @MainActor (AISessionController) async throws -> String = { s in
+                do {
+                    let done = try await pro.perform(c)
+                    s.data.result = AIResult(title: done, body: c.title + (c.dueText.map { "\nWhen: \($0)" } ?? ""))
+                    s.data.spoken = c.spokenConfirmation()
+                    return done
+                } catch let e as ProController.CaptureError {
+                    throw StepFailure(message: e.description, recoverable: true)
+                }
+            }
+            var steps = [one("understand", "Understand the request", "On this Mac") { _ in c.dueText.map { "\(c.kind.rawValue) · \($0)" } ?? c.kind.rawValue }]
+            if prefs.proConfirmCapture {
+                steps.append(one("approve", "Add to \(c.destination) (needs approval)", "Waiting for you") { s in
                     var diff = [DiffLine(.added, "\(c.kind == .note ? "Note" : (c.kind == .promise ? "Promise" : "Reminder")): \(c.title)")]
                     if let d = c.dueText { diff.append(DiffLine(.added, "When: \(d)")) }
                     let req = ApprovalRequest(kind: .capture, stepID: "approve", title: "Add to \(c.destination)?", subject: c.destination,
                                               explanation: "Kiki understood this. Nothing is saved until you approve.", diff: diff, payload: c.title)
                     guard try await s.awaitApproval(req) else { throw Aborted() }
-                    do {
-                        let done = try await pro.perform(c)
-                        s.data.result = AIResult(title: done, body: c.title + (c.dueText.map { "\nWhen: \($0)" } ?? ""))
-                        s.data.spoken = KikiPersona.confirm(done + ".")
-                        return done
-                    } catch let e as ProController.CaptureError {
-                        throw StepFailure(message: e.description, recoverable: true)
-                    }
-                },
-            ]
+                    return try await save(s)
+                })
+            } else {
+                steps.append(one("approve", "Save to \(c.destination)", "On this Mac") { s in try await save(s) })
+            }
+            return steps
         case .draftReply(let utterance):
             let remote = !provider.kind.isLocal
-            var out = [one("read", "Read the message", "Selected text, or what you copied") { s in
-                var message = s.data.pasted?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if message.isEmpty, let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { message = t }
-                if message.isEmpty, ActionContext.mentionsClipboard(utterance) { message = ContextReader.clipboardText() ?? "" }
-                guard !message.isEmpty else {
-                    throw StepFailure(message: "I need the message to reply to. Select it, or copy it and say “draft a reply to what I copied”, then press Retry.", recoverable: true)
+            let instruction = ReplyRequest.instruction(from: utterance)
+            let lowered = utterance.lowercased()
+            // Read a message only when the request is about one ("reply to this", "what I copied"), or says nothing to write from.
+            let wantsSource = instruction == nil || ["reply to", "respond to", "to this", "to that", "selected", "copied", "clipboard", "help me reply", "answer this"].contains { lowered.contains($0) }
+            var out = [one("read", wantsSource ? "Read the message" : "Understand what to say", wantsSource ? "Selected text, or what you copied" : "From what you said") { s in
+                s.data.instruction = instruction
+                var message = ""
+                if wantsSource {
+                    message = s.data.pasted?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if message.isEmpty, let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { message = t }
+                    if message.isEmpty, ActionContext.mentionsClipboard(utterance) { message = ContextReader.clipboardText() ?? "" }
+                    if message.isEmpty && instruction == nil {
+                        throw StepFailure(message: "Tell me what to say (“draft a reply saying I'm free after 3”), or select the message you want to answer, then press Retry.", recoverable: true)
+                    }
                 }
                 guard message.count <= ActionValidator.maxInputCharacters else { throw ActionValidationError.tooLarge(message.count) }
-                s.data.context.selectedText = message
-                return "\(message.count) characters"
+                s.data.context.selectedText = message.isEmpty ? nil : message
+                return message.isEmpty ? (instruction ?? "") : "\(message.count) characters"
             }]
-            let prompt: @MainActor (AISessionController) -> String = { s in
-                "Message to reply to:\n" + Redactor.redact(s.data.context.selectedText ?? "") + "\n\nUser's request: " + Redactor.redact(utterance)
+            let prompt: @MainActor (AISessionController, String) -> String = { s, extra in
+                let want = Redactor.redact(s.data.instruction ?? utterance)
+                var p: String
+                if let msg = s.data.context.selectedText, !msg.isEmpty {
+                    p = "Message to reply to:\n" + Redactor.redact(msg) + "\n\nWhat the reply should say / the user's request: " + want
+                } else {
+                    p = "Write a message for the user to send. What it should say: " + want
+                }
+                return p + extra
             }
             if remote {
-                out.append(one("review", "Review what will be sent", "To \(provider.destination)") { s in try await s.confirmSend(prompt(s), to: provider) })
+                out.append(one("review", "Review what will be sent", "To \(provider.destination)") { s in try await s.confirmSend(prompt(s, ""), to: provider) })
             }
             out.append(one("write", "Write a reply with \(provider.displayName)", "Thinking…") { s in
-                let r = try await provider.complete(instructions: Prompts.reply, prompt: prompt(s)).trimmingCharacters(in: .whitespacesAndNewlines)
+                var r = try await provider.complete(instructions: Prompts.reply, prompt: prompt(s, "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                // The draft must keep your times and days ("3 p.m." never becomes "3 a.m."). One retry, then your own words.
+                if let ins = s.data.instruction, !ins.isEmpty, !DraftGuard.preserves(instruction: ins, draft: r) {
+                    let facts = DraftGuard.facts(ins).sorted().joined(separator: ", ")
+                    r = try await provider.complete(instructions: Prompts.reply, prompt: prompt(s, "\n\nIMPORTANT: your last draft changed a time or day. The message must contain exactly: \(facts).")).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !DraftGuard.preserves(instruction: ins, draft: r) { r = ReplyRequest.literal(ins) }
+                }
                 guard !r.isEmpty else { throw StepFailure(message: "The model returned an empty reply. Press Retry.", recoverable: true) }
                 s.data.reply = r
                 return "Drafted"
@@ -747,7 +791,7 @@ extension AISessionController {
             })
         }
         steps.append(PlannedStep(step: TaskStep(id: "answer", title: "Think it over with \(provider.displayName)"), startDetail: "Thinking…") { s in
-            var reply = try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt(s)).trimmingCharacters(in: .whitespacesAndNewlines)
+            var reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt(s)))
             guard !reply.isEmpty else { throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true) }
             if ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
                 reply += " I can't check live information, so double-check that."

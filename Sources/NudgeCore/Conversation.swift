@@ -59,6 +59,17 @@ public enum ChatPrompt {
     Never claim to have done something on their Mac.
     """
 
+    /// Removes filler the small model likes to add ("I know this from basic facts. You can trust me.") but always keeps the first sentence.
+    public static func clean(_ reply: String) -> String {
+        let t = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sentences: [String] = []
+        t.enumerateSubstrings(in: t.startIndex..., options: .bySentences) { s, _, _, _ in if let s { sentences.append(s.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+        guard sentences.count > 1 else { return t }
+        let filler = ["i know this", "i know that", "you can trust", "trust me", "you can check", "you can verify", "i hope this", "let me know if", "feel free", "i'm confident", "i am confident", "as an ai"]
+        let kept = [sentences[0]] + sentences.dropFirst().filter { s in !filler.contains(where: { s.lowercased().hasPrefix($0) }) }
+        return kept.joined(separator: " ")
+    }
+
     /// Questions about the weather, news or prices need live data the on-device model doesn't have.
     public static func needsLiveData(_ q: String) -> Bool {
         let u = q.lowercased()

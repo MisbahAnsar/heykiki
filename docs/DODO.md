@@ -33,7 +33,7 @@ The website takes the payment. The app only ever needs a **licence key**.
 | Piece | Where | Status |
 |---|---|---|
 | Licence logic (record, 24 h re-check, 7-day offline grace, error mapping) | `Sources/NudgeCore/ProLicense.swift` | **(tested)** self-test checks |
-| Activate / re-check / deactivate in the app, key kept in the Keychain | `Sources/Nudge/Pro/LicenseManager.swift` | **(tested)** against the mock: good key, wrong key (404), inactive (403), limit reached (422), revoked on re-check, offline grace, deactivate frees the slot |
+| Activate / re-check / deactivate in the app, key kept in a private file (`~/Library/Application Support/HeyKiki/license.json`, mode 600; not the Keychain, whose permission dialog froze the app at launch after rebuilds) | `Sources/Nudge/Pro/LicenseManager.swift` | **(tested)** against the mock: good key, wrong key (404), inactive (403), limit reached (422), revoked on re-check, offline grace, deactivate frees the slot |
 | Settings › Pro licence card | `Sources/Nudge/Pro/ProTab.swift` | **(tested)**, screenshots taken |
 | Server routes `/api/license/activate`, `/validate`, `/deactivate` | `website/app/api/license/*`, `website/lib/dodo.ts` | **(tested)** against the mock and against `test.dodopayments.com` with a fake key (it answers 404 for activate, `valid:false` for validate) |
 | Voice server checks the key | `website/lib/entitlement.ts` | **(tested)**: bad key ⇒ 402, no key ⇒ allowed (free-user previews only) |
@@ -176,7 +176,7 @@ and expect out-of-order events (use `timestamp`). Retries run up to 8 times over
 - **Revocation is not instant:** up to 24 h after a cancel/refund (the app asks once a day). Voice stops earlier,
   because the server re-validates every 5 minutes.
 - **Offline grace 7 days; server outage never punishes a payer** (the server accepts the request if Dodo can't be reached).
-- **Keys are case-sensitive and sit in the Keychain**; the app never shows the full key again.
+- **Keys are case-sensitive and sit in a private file (mode 600)**; the app never shows the full key again. An older build kept it in the Keychain; that item is migrated once, in the background.
 - **The key appears in the return URL** (that is how Dodo delivers it **(docs)**), so it can end up in browser history.
 - **In-memory rate limits** reset on every serverless restart. Fine for launch; move to a shared store (Upstash) before real traffic.
 - **Refund policy wording is mine:** "email within 7 days of a payment and we refund it" (cancel and refund both by email to

@@ -36,7 +36,10 @@ struct ProTab: View {
                     }
                     .padding(.top, 2)
                 }
-                info(.capture, tint: .green, hint: "Say “remind me to call Sam tomorrow at 9”, “take a note that…” or “I promised Priya the deck by Friday”. Kiki always asks first.")
+                Toggle("Confirm before adding reminders and notes", isOn: $prefs.proConfirmCapture)
+                    .toggleStyle(.switch).tint(Kiki.sun).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2)
+                    .padding(.horizontal, 4)
+                info(.capture, tint: .green, hint: "Say “remind me to call Sam tomorrow at 9”, “take a note that…” or “I promised Priya the deck by Friday”. Kiki does it right away (turn on confirmation above if you prefer).")
                 info(.modes, tint: .teal, hint: "Say “start deep work” or “wind down”. Now: \(pro.mode.title).")
                 row(.coaching, tint: .red, on: $prefs.proCoaching) {
                     Text("Streak: \(pro.focus.streak()) day\(pro.focus.streak() == 1 ? "" : "s") · best \(pro.focus.bestStreak()) · today \(pro.focus.minutes(on: Date())) min")

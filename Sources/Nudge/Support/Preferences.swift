@@ -82,11 +82,13 @@ final class NudgePreferences: ObservableObject {
     @Published var proClipboardMemory: Bool { didSet { defaults.set(proClipboardMemory, forKey: Keys.proClipMemory) } }
     @Published var proMeetingBriefs: Bool { didSet { defaults.set(proMeetingBriefs, forKey: Keys.proMeetingBriefs) } }
     @Published var proCoaching: Bool { didSet { defaults.set(proCoaching, forKey: Keys.proCoaching) } }
+    /// Ask before saving a reminder or note you asked for by voice. Off: she just does it (file writes and reply copies always ask).
+    @Published var proConfirmCapture: Bool { didSet { defaults.set(proConfirmCapture, forKey: Keys.proConfirmCapture) } }
     let developerMode: Bool
 
     enum Keys {
         static let proVoice = "ProVoice", proSpokenAlerts = "ProSpokenAlerts", proBriefs = "ProBriefs"
-        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching"
+        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture"
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
@@ -114,7 +116,7 @@ final class NudgePreferences: ObservableObject {
             Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
             Keys.aiSpeak: false, Keys.aiVoiceShortcut: true,
             Keys.proVoice: true, Keys.proSpokenAlerts: true, Keys.proBriefs: true, Keys.proClipMemory: true,
-            Keys.proMeetingBriefs: true, Keys.proCoaching: true,
+            Keys.proMeetingBriefs: true, Keys.proCoaching: true, Keys.proConfirmCapture: false,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -151,6 +153,7 @@ final class NudgePreferences: ObservableObject {
         proClipboardMemory = defaults.bool(forKey: Keys.proClipMemory)
         proMeetingBriefs = defaults.bool(forKey: Keys.proMeetingBriefs)
         proCoaching = defaults.bool(forKey: Keys.proCoaching)
+        proConfirmCapture = defaults.bool(forKey: Keys.proConfirmCapture)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }

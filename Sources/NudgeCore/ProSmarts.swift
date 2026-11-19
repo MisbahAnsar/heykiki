@@ -1,0 +1,154 @@
+import Foundation
+
+// MARK: - Drafting messages from what you say
+
+public enum ReplyRequest {
+    /// "draft a reply saying I'm free after 3", "can you draft me a message which says …", "text mom that I'll be late".
+    public static func isDraftRequest(_ utterance: String) -> Bool {
+        let u = utterance.lowercased()
+        // Questions about messages, or the free "explain/summarize" actions, are not drafting requests.
+        if ["explain", "what does", "what is", "what's", "mean", "summar", "diagnose", "how do", "how does", "tell me what", "read "].contains(where: u.contains) { return false }
+        let nouns = ["reply", "response", "message", "email", "e-mail", "text message", "a text", "an sms"]
+        let verbs = ["draft", "write", "compose", "create", "make", "prepare", "put together", "type"]
+        if u.hasPrefix("reply") || u.hasPrefix("respond") { return true }
+        if ["reply to ", "respond to ", "answer this", "write back", "write him back", "write her back", "help me reply", "help me respond"].contains(where: u.contains) { return true }
+        if nouns.contains(where: u.contains) && verbs.contains(where: u.contains) { return true }
+        // "send a message saying …", "text mom that I'll be late"
+        if (u.contains("send ") && nouns.contains(where: u.contains) && (u.contains("saying") || u.contains(" says") || u.contains(" that "))) { return true }
+        if u.hasPrefix("text ") && (u.contains(" that ") || u.contains(" saying ")) { return true }
+        return false
+    }
+
+    /// What the message should say, taken from the request: the part after "saying", "that says", "telling her that"…
+    public static func instruction(from utterance: String) -> String? {
+        let patterns = [
+            "(?:saying|that says|which says|who says|and says|that say|which say|telling (?:him|her|them|you)(?: that)?|tell (?:him|her|them)(?: that)?|to say|and say|with the message|with)\\s+(.+)$",
+            "(?:reply|respond|answer|write back|text)\\s+(?:(?:to\\s+)?\\w+\\s+)?(?:that|with)\\s+(.+)$",
+            ":\\s*(.+)$",
+        ]
+        for p in patterns {
+            guard let re = try? NSRegularExpression(pattern: p, options: [.caseInsensitive]),
+                  let m = re.firstMatch(in: utterance, range: NSRange(utterance.startIndex..., in: utterance)),
+                  m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: utterance) else { continue }
+            let t = String(utterance[r]).trimmingCharacters(in: CharacterSet(charactersIn: " \"“”'?.!,"))
+            if t.count >= 3 { return t }
+        }
+        return nil
+    }
+
+    /// The instruction written as a first-person sentence, used when the model's draft changes the facts.
+    public static func literal(_ instruction: String) -> String {
+        var t = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return t }
+        t = t.prefix(1).uppercased() + t.dropFirst()
+        if !".!?".contains(t.last!) { t += "." }
+        return t
+    }
+}
+
+public enum DraftGuard {
+    /// Times and weekdays that must survive drafting ("3 p.m." must not become "3 a.m.").
+    public static func facts(_ text: String) -> Set<String> {
+        var out = Set<String>()
+        let lower = text.lowercased()
+        if let re = try? NSRegularExpression(pattern: "\\b(\\d{1,2})(?::(\\d{2}))?\\s?(a\\.?\\s?m\\.?|p\\.?\\s?m\\.?)", options: []) {
+            for m in re.matches(in: lower, range: NSRange(lower.startIndex..., in: lower)) {
+                guard let h = Range(m.range(at: 1), in: lower), let ap = Range(m.range(at: 3), in: lower) else { continue }
+                var mins = ""
+                if m.range(at: 2).location != NSNotFound, let mr = Range(m.range(at: 2), in: lower) { mins = ":" + lower[mr] }
+                out.insert("\(lower[h])\(mins)\(lower[ap].hasPrefix("a") ? "am" : "pm")")
+            }
+        }
+        for d in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "tomorrow", "tonight"] where lower.contains(d) { out.insert(d) }
+        return out
+    }
+
+    /// True when every time/day mentioned in the instruction also appears in the draft.
+    public static func preserves(instruction: String, draft: String) -> Bool {
+        facts(instruction).isSubset(of: facts(draft))
+    }
+}
+
+// MARK: - Understanding what you meant (model-assisted)
+
+/// The on-device model classifies a request into one of a fixed set of intents. Its answer is untrusted JSON:
+/// we validate it and build the typed `ProIntent` ourselves (dates come from our own parser, not the model).
+public enum IntentClassifier {
+    public static let instructions = """
+    You route a spoken request for the assistant Kiki on a Mac. Reply with JSON only, no other text:
+    {"intent": "<one of: remind, note, promise, recall_clipboard, draft_reply, deep_work, wind_down, normal_mode, morning_brief, recap, streak, promises, chat>",
+     "task": "<for remind/note/promise: the thing, in the user's words without the time; else empty>",
+     "when": "<for remind: the time phrase exactly as said; else empty>",
+     "say": "<for draft_reply: what the message should say, in the user's words; else empty>"}
+    Meanings: remind = set a reminder or alarm for later (call someone, ring, ping, wake, don't forget); note = save a note; promise = the user promised someone something;
+    recall_clipboard = find something the user copied earlier; draft_reply = write a message, reply or email for the user;
+    deep_work = start a focus / concentrate / no-interruptions work session; wind_down = end the day quietly with a recap;
+    normal_mode = leave deep work or wind down; morning_brief = brief or rundown of today; recap = how the day went;
+    streak = focus streak or how focused the user has been; promises = list what the user promised;
+    chat = questions, facts, advice, jokes, small talk. When unsure choose chat.
+    Examples:
+    "ring my mother in 2 minutes" -> {"intent":"remind","task":"ring my mother","when":"in 2 minutes","say":""}
+    "wake me up at 7 tomorrow" -> {"intent":"remind","task":"wake up","when":"tomorrow at 7","say":""}
+    "I need to concentrate for an hour, no interruptions" -> {"intent":"deep_work","task":"","when":"","say":""}
+    "please don't disturb me for a while" -> {"intent":"deep_work","task":"","when":"","say":""}
+    "I'm done for today" -> {"intent":"wind_down","task":"","when":"","say":""}
+    "give me a rundown of my day" -> {"intent":"morning_brief","task":"","when":"","say":""}
+    "tell Sam I'm running late" -> {"intent":"draft_reply","task":"","when":"","say":"I'm running late"}
+    "what is the capital of Japan" -> {"intent":"chat","task":"","when":"","say":""}
+    "tell me a joke" -> {"intent":"chat","task":"","when":"","say":""}
+    """
+
+    /// Cheap check so plain factual questions skip the extra model call. Statements and commands always go to the classifier.
+    public static func mightBeCommand(_ utterance: String) -> Bool {
+        let u = utterance.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = ["remind", "reminder", "note", "draft", "reply", "respond", "message", "email", "text ", "mode", "focus", "brief", "recap",
+                     "streak", "promise", "promised", "copied", "clipboard", "schedule", "write", "wind down", "deep", "quiet", "forget", "ping me",
+                     "alert me", "wake me", "later", "send", "answer", "heads down", "disturb", "how focused", "my day", "rundown", "concentrate",
+                     "interrupt", "distract", "alarm", "tell sam", "tell him", "tell her", "tell them"]
+        if words.contains(where: { u.contains($0) }) { return true }
+        // A time in the request ("ring my mother in 5 minutes", "tomorrow at 9") usually means a reminder.
+        if NaturalDate.extract(from: utterance, now: Date()).date != nil { return true }
+        // Plain questions ("what is…", "how do…", "is it…") are chat. "can/could/would you …" stays a possible command.
+        let starters = ["what ", "what's", "whats ", "who ", "who's", "when ", "where ", "why ", "how ", "which ", "whose ", "is ", "are ", "was ", "were ",
+                        "do ", "does ", "did ", "will ", "should "]
+        return !starters.contains(where: { u.hasPrefix($0) })
+    }
+
+    public static func prompt(utterance: String, now: Date = Date()) -> String {
+        "Now: " + now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()) + "\nRequest: " + utterance
+    }
+
+    public static func parse(_ reply: String, utterance: String, now: Date = Date(), calendar: Calendar = .current) -> ProIntent? {
+        guard let o = JSONExtract.object(in: reply), let intent = (o["intent"] as? String)?.lowercased() else { return nil }
+        func str(_ k: String) -> String { ((o[k] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        func cap(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+        switch intent {
+        case "remind", "reminder":
+            let task = str("task")
+            guard task.count >= 2, task.count <= 140 else { return nil }
+            let whenText = str("when")
+            var due = whenText.isEmpty ? nil : NaturalDate.extract(from: whenText, now: now, calendar: calendar).date
+            if due == nil { due = NaturalDate.extract(from: utterance, now: now, calendar: calendar).date }
+            return .capture(QuickCapture(kind: .reminder, title: cap(NaturalDate.extract(from: task, now: now, calendar: calendar).rest.isEmpty ? task : NaturalDate.extract(from: task, now: now, calendar: calendar).rest), due: due))
+        case "note":
+            let task = str("task"); guard task.count >= 2, task.count <= 600 else { return nil }
+            return .capture(QuickCapture(kind: .note, title: cap(task)))
+        case "promise":
+            let task = str("task"); guard task.count >= 2, task.count <= 140 else { return nil }
+            let due = NaturalDate.extract(from: str("when").isEmpty ? utterance : str("when"), now: now, calendar: calendar).date
+            return .capture(QuickCapture(kind: .promise, title: task, due: due))
+        case "recall_clipboard": return .recallClipboard(utterance)
+        case "draft_reply":
+            var say = str("say"); if say.isEmpty { say = str("task") }
+            return .draftReply(say.isEmpty ? utterance : "draft a reply saying " + say)
+        case "deep_work": return .mode(.deepWork)
+        case "wind_down": return .mode(.windDown)
+        case "normal_mode": return .mode(.normal)
+        case "morning_brief": return .brief(.morning)
+        case "recap": return .brief(.recap)
+        case "streak": return .streak
+        case "promises": return .promises
+        default: return nil
+        }
+    }
+}

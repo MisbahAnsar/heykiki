@@ -25,7 +25,7 @@ export default function Privacy() {
           <li><b>kiki’s voice.</b> when kiki speaks with the natural voice, the sentence she is about to say is sent to our server, which asks <a href="https://cartesia.ai">Cartesia</a> to turn it into audio and returns the audio to your mac. we don’t store the text or the audio. Cartesia handles the request under its own privacy policy.</li>
           <li><b>your license key.</b> when you activate a key, the app sends the key and your mac’s name to our server, which checks it with Dodo Payments. the app re-checks about once a day so cancelled or refunded subscriptions stop working.</li>
           <li><b>what kiki remembers</b> stays on your mac in <code>~/Library/Application Support/HeyKiki</code>: things you copied recently (up to 40 items for 3 days; passwords and api keys are skipped), your focus sessions and streak, promises you asked her to remember, and your first name from your mac account. “erase kiki’s memory” in settings › pro clears it.</li>
-          <li><b>reminders, notes and replies.</b> kiki adds a reminder or note only after you approve it, and drafts replies only to copy them. she never sends a message for you.</li>
+          <li><b>reminders, notes and replies.</b> kiki adds a reminder or note only when you ask her to (with an optional confirmation in settings), shows reminders in the notch when they are due, and drafts replies only to copy them after you approve. she never sends a message for you.</li>
         </ul>
       </section>
       <section>

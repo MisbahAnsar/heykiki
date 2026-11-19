@@ -527,6 +527,9 @@ do {
     h.add(question: String(repeating: "x", count: 5_000), answer: "ok", at: t0)
     check(h.turns.last!.question.count <= 600, "chat: long text is capped")
     h.reset(); check(h.turns.isEmpty, "chat: reset")
+    check(ChatPrompt.clean("Tokyo is the capital of Japan. I know this from basic facts. You can check a map.") == "Tokyo is the capital of Japan.", "chat: filler removed")
+    check(ChatPrompt.clean("Use the slice [::-1]. It reverses the string.") == "Use the slice [::-1]. It reverses the string." && ChatPrompt.clean("I know this one.") == "I know this one.", "chat: real sentences and single sentences kept")
+    check(IntentClassifier.parse(#"{"intent":"draft_reply","task":"I'm running late"}"#, utterance: "tell Sam I'm running late") == .draftReply("draft a reply saying I'm running late"), "smarts: classifier reply from task")
     check(ChatPrompt.needsLiveData("what's the weather in Delhi") && !ChatPrompt.needsLiveData("what is a monad"), "chat: live-data questions flagged")
     check(ChatPrompt.instructions.contains("3 short sentences") && ChatPrompt.instructions.contains("Kiki") && ChatPrompt.instructions.contains("directly and confidently"), "chat: instructions")
     check(IntentRouter.route("what is the capital of France") == nil && IntentRouter.route("how tall is mount everest") == nil, "chat: plain questions are not actions")
@@ -561,6 +564,68 @@ do {
     check(rec.keyID == id, "trial: record fingerprint matches")
     let data = try? JSONEncoder().encode(l)
     check(data.flatMap { try? JSONDecoder().decode(TrialLedger.self, from: $0) } == l, "trial: ledger round-trips")
+}
+
+// MARK: Smarts
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 22, hour: 10, minute: 0))!   // Sunday
+    // Number words and seconds
+    check(NaturalDate.normalizeRelative("call mom in one minute") == "call mom in 1 minute", "smarts: one minute")
+    check(NaturalDate.normalizeRelative("stretch in an hour") == "stretch in 1 hour" && NaturalDate.normalizeRelative("stretch in half an hour") == "stretch in 30 minutes", "smarts: an hour / half an hour")
+    check(NaturalDate.normalizeRelative("in a couple of minutes") == "in 2 minutes" && NaturalDate.normalizeRelative("in forty five minutes") == "in 45 minutes", "smarts: couple / forty five")
+    check(NaturalDate.normalizeRelative("call one friend") == "call one friend", "smarts: leaves other sentences alone")
+    let r1 = NaturalDate.extract(from: "call my mom in one minute", now: now, calendar: cal)
+    check(r1.date == now.addingTimeInterval(60) && r1.rest == "call my mom", "smarts: reminder in one minute")
+    check(NaturalDate.extract(from: "check the oven in 30 seconds", now: now, calendar: cal).date == now.addingTimeInterval(30), "smarts: seconds")
+    check(NaturalDate.extract(from: "ring dad in a minute", now: now, calendar: cal).date == now.addingTimeInterval(60), "smarts: in a minute")
+    if case .capture(let c)? = ProIntentRouter.route("Remind me to call my mom in one minute.", now: now, calendar: cal) {
+        check(c.kind == .reminder && c.title == "Call my mom" && c.due == now.addingTimeInterval(60), "smarts: spoken reminder end to end")
+    } else { check(false, "smarts: spoken reminder end to end") }
+    for phrase in ["set a reminder to drink water in 10 minutes", "ping me to stand up in 20 minutes", "don't let me forget to call Sam in an hour"] {
+        if case .capture(let c)? = ProIntentRouter.route(phrase, now: now, calendar: cal) { check(c.kind == .reminder && c.due != nil, "smarts: reminder phrasing \(phrase)") } else { check(false, "smarts: reminder phrasing \(phrase)") }
+    }
+    // Drafting
+    for u in ["draft a reply saying I am free after 3 p.m.", "Can you draft me a message or a reply which says I am free after 3 p.m.?", "write a response saying thanks",
+              "reply saying I'll be late", "compose an email that says the report is done", "text mom that I'm on my way", "send a message saying I'm outside", "help me reply to this"] {
+        check(ProIntentRouter.route(u, now: now, calendar: cal) == .draftReply(u), "smarts: draft request \(u)")
+    }
+    check(ProIntentRouter.route("explain this message", now: now, calendar: cal) == nil && ProIntentRouter.route("what is an email", now: now, calendar: cal) == nil, "smarts: questions about messages are not drafts")
+    check(ReplyRequest.instruction(from: "draft a reply saying I am free after 3 p.m.") == "I am free after 3 p.m", "smarts: instruction after saying")
+    check(ReplyRequest.instruction(from: "Can you draft me a message or a reply which says I am free after 3 p.m.?") == "I am free after 3 p.m", "smarts: instruction after which says")
+    check(ReplyRequest.instruction(from: "text mom that I'm on my way") == "I'm on my way", "smarts: instruction after that")
+    check(ReplyRequest.instruction(from: "help me reply to this") == nil, "smarts: no instruction")
+    check(ReplyRequest.literal("i am free after 3 p.m") == "I am free after 3 p.m.", "smarts: literal sentence")
+    check(DraftGuard.preserves(instruction: "I am free after 3 p.m.", draft: "Hey! I'm free after 3 PM, does that work?") && !DraftGuard.preserves(instruction: "I am free after 3 p.m.", draft: "Oh, you are free after 3 a.m."), "smarts: guard keeps 3 p.m.")
+    check(DraftGuard.preserves(instruction: "meet on friday at 10:30am", draft: "See you Friday at 10:30 AM") && !DraftGuard.preserves(instruction: "meet on friday", draft: "See you Monday"), "smarts: guard keeps days and minutes")
+    check(DraftGuard.preserves(instruction: "I'll be late", draft: "Running late, sorry!"), "smarts: nothing to preserve")
+    // Spoken confirmations and reminder scheduling
+    let rem = QuickCapture(kind: .reminder, title: "Call my mom", due: now.addingTimeInterval(60))
+    check(rem.spokenConfirmation(now: now, calendar: cal) == "Okay, I'll remind you to call your mom in 1 minute.", "smarts: spoken confirmation 1 minute")
+    check(QuickCapture(kind: .reminder, title: "Stretch", due: now.addingTimeInterval(30)).spokenConfirmation(now: now, calendar: cal) == "Okay, I'll remind you to stretch in 30 seconds.", "smarts: confirmation seconds")
+    check(QuickCapture(kind: .reminder, title: "Drink water", due: now.addingTimeInterval(600)).spokenConfirmation(now: now, calendar: cal).hasSuffix("in 10 minutes."), "smarts: confirmation minutes")
+    check(QuickCapture(kind: .reminder, title: "Call Sam", due: nil).spokenConfirmation(now: now, calendar: cal) == "Okay, I added a reminder to call Sam.", "smarts: confirmation without a time")
+    check(QuickCapture(kind: .note, title: "x").spokenConfirmation() == "Okay, I saved that note.", "smarts: note confirmation")
+    var sr = ScheduledReminder(title: "Call my mom", due: now.addingTimeInterval(60))
+    check(sr.spoken == "Reminder. Call your mom.", "smarts: reminder spoken form")
+    let later = ScheduledReminder(title: "b", due: now.addingTimeInterval(300))
+    check(ScheduledReminder.next([later, sr])?.title == "Call my mom", "smarts: next reminder is the earliest")
+    sr.fired = true
+    check(ScheduledReminder.next([later, sr])?.title == "b" && ScheduledReminder.next([sr]) == nil, "smarts: fired reminders are skipped")
+    // Deep work variants
+    for u in ["start deep work", "Start deep work mode", "start deepwork", "go into deep-work", "focus mode please", "heads down for a bit"] { check(VoiceMode.match(u) == .deepWork, "smarts: deep work \(u)") }
+    // Model classifier (validated JSON)
+    let cj = #"{"intent":"remind","task":"call my mom","when":"in 5 minutes","say":""}"#
+    if case .capture(let c)? = IntentClassifier.parse(cj, utterance: "ring my mother in 5 minutes", now: now, calendar: cal) {
+        check(c.kind == .reminder && c.title == "Call my mom" && c.due == now.addingTimeInterval(300), "smarts: classifier reminder")
+    } else { check(false, "smarts: classifier reminder") }
+    check(IntentClassifier.parse("Sure! ```json\n{\"intent\":\"deep_work\"}\n```", utterance: "x") == .mode(.deepWork), "smarts: classifier tolerates chatter and fences")
+    check(IntentClassifier.parse(#"{"intent":"draft_reply","say":"I am free after 3 pm"}"#, utterance: "x") == .draftReply("draft a reply saying I am free after 3 pm"), "smarts: classifier reply")
+    check(IntentClassifier.parse(#"{"intent":"chat"}"#, utterance: "x") == nil && IntentClassifier.parse(#"{"intent":"launch_missiles"}"#, utterance: "x") == nil && IntentClassifier.parse("not json", utterance: "x") == nil, "smarts: classifier rejects chat/unknown/garbage")
+    check(IntentClassifier.parse(#"{"intent":"remind","task":"","when":"in 5 minutes"}"#, utterance: "x") == nil, "smarts: classifier needs a task")
+    check(IntentClassifier.mightBeCommand("could you set something for later") && !IntentClassifier.mightBeCommand("what is the capital of France") && !IntentClassifier.mightBeCommand("how do I boil an egg"), "smarts: cheap pre-filter")
+    check(IntentClassifier.mightBeCommand("I need to concentrate for an hour, no interruptions") && IntentClassifier.mightBeCommand("can you put me in focus mode") && IntentClassifier.mightBeCommand("tell me a joke"), "smarts: statements and commands are classified")
+    check(IntentClassifier.mightBeCommand("ring my mother in 5 minutes") && IntentClassifier.mightBeCommand("call dad tomorrow at 9"), "smarts: a time in the request counts")
 }
 
 // MARK: Pro

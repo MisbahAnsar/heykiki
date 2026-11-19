@@ -49,7 +49,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let r = self?.license.record, self?.license.isActive == true else { return [:] }
             return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
         }
-        pro.post = { [weak self] n in self?.activities.post(n) }
+        pro.post = { [weak self] n in
+            guard let self else { return }
+            // A reminder that comes due must be seen: clear a finished Kiki card that would otherwise hide it.
+            if n.id.hasPrefix("reminder.") || n.id.hasPrefix("promise."), self.ai.snapshot.stage.isTerminal { self.ai.dismiss() }
+            self.activities.post(n)
+        }
         pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
         pro.nextMeeting = { [weak self] in self?.calendar.next }
         pro.startFocus = { [weak self] mins in self?.startTimer(.focus, minutes: mins) }
@@ -447,7 +452,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func aiDebug() -> [String: Any] {
         let sn = ai.snapshot
         return ["stage": sn.stage.rawValue, "typing": sn.typing, "transcript": sn.transcript, "plan": sn.plan, "provider": sn.provider,
-                "planSource": ai.lastPlanSource, "app": sn.activeApp ?? "",
+                "planSource": ai.lastPlanSource, "classifier": ai.lastClassifierReply, "app": sn.activeApp ?? "",
                 "steps": sn.steps.map { ["id": $0.id, "title": $0.title, "status": $0.status.rawValue, "detail": $0.detail] },
                 "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count] as [String: Any] } ?? NSNull(),
                 "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? ""] as [String: Any] } ?? NSNull(),
@@ -514,6 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "license-revalidate": Task { await license.revalidate(force: true); writeDebugState() }
         case "license-clear": Task { await license.deactivate(); writeDebugState() }
         case "unlock": pro.devStatusOverride = nil
+        case "force-pro": pro.devStatusOverride = .active   // testing only: behave as Pro without a licence
         case "clip": if let t = arg("text") { pro.noteCopied(t) }
         case "focus":
             // A finished focus session (minutes) so streaks/coaching can be exercised.
