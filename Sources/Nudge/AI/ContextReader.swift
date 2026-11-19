@@ -1,7 +1,9 @@
 import AppKit
 import ApplicationServices
 
-/// Reads context the user pointed at. Never simulates key presses (no silent ⌘C).
+/// Reads context the user pointed at. Selected text comes from Accessibility; only when an app does not expose it
+/// (browsers, Electron apps) and the user explicitly asked to act on their selection, a single ⌘C is sent and the
+/// clipboard is put back (see `selection(pid:bundleID:)`).
 @MainActor
 enum ContextReader {
     struct FrontApp { let name: String; let pid: pid_t; let bundleID: String? }
@@ -41,11 +43,41 @@ enum ContextReader {
 
     enum SelectionResult { case text(String), empty, notTrusted, unsupported }
 
+    /// Developer testing: pretend Accessibility can't see the selection, to exercise the copy fallback.
+    static var devSkipAX = false
+    private static var webAXEnabled: Set<pid_t> = []
+
+    /// Chromium browsers and Electron apps build their accessibility tree only when asked ("AXManualAccessibility").
+    private static func enableWebAccessibility(_ app: AXUIElement, pid: pid_t) {
+        guard !webAXEnabled.contains(pid) else { return }
+        webAXEnabled.insert(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+
+    /// Code editors copy the whole line on ⌘C with nothing selected, which would be mistaken for a selection.
+    private static func copyFallbackExcluded(_ bundleID: String?) -> Bool {
+        guard let b = bundleID else { return false }
+        return b.hasPrefix("com.jetbrains") || b.hasPrefix("com.microsoft.VSCode") || b.hasPrefix("com.todesktop") || b.hasPrefix("com.sublimetext") || b == "com.apple.dt.Xcode"
+    }
+
+    /// The user's selection in the app they were using: Accessibility first, then (browsers/Electron) a safe ⌘C.
+    static func selection(pid: pid_t, bundleID: String?) async -> SelectionResult {
+        let first = selectedText(pid: pid)
+        switch first {
+        case .text, .notTrusted: return first
+        case .empty, .unsupported:
+            guard !copyFallbackExcluded(bundleID), let t = await TextInjector.copySelection(fromApp: pid) else { return first }
+            return .text(t)
+        }
+    }
+
     /// AXSelectedText of the focused element in `pid` (the app that was in front when HeyKiki was invoked).
     static func selectedText(pid: pid_t) -> SelectionResult {
         guard AXIsProcessTrusted() else { return .notTrusted }
+        if devSkipAX { return .unsupported }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1.0)
+        enableWebAccessibility(app, pid: pid)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let f = focused, CFGetTypeID(f) == AXUIElementGetTypeID() else { return .unsupported }

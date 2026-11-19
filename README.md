@@ -42,7 +42,7 @@ implemented; a validator rejects it.
 |---|---|
 | Automation › Spotify | Read what's playing and send play/pause/skip. |
 | Automation › Brave Browser | Read the open.spotify.com tab title (and click the player buttons if Brave's JS setting is on). |
-| Accessibility (optional) | Media keys for the web player, and reading selected text for "explain this". |
+| Accessibility (optional) | Media keys for the web player, reading selected text, and typing/replacing text when you ask. Apps that don't expose their selection (browsers, Electron) get one ⌘C, only when you ask Kiki to work on your selection, and your clipboard is put back. |
 | Microphone + Speech Recognition (optional) | Only while listening after ⌃⌥Space. Transcribed on the Mac, never recorded. |
 | Downloads folder | File names of finished downloads. |
 | Calendars | Only when the Calendar activity is on. |
@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift run NudgeSelfTest                      # self-tests (492 passing as of 23 Nov 2026)
+swift run NudgeSelfTest                      # self-tests (496 passing as of 24 Nov 2026)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 

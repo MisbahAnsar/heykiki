@@ -42,6 +42,50 @@ enum TextInjector {
         return true
     }
 
+    /// Reads the selection of apps that don't expose it to Accessibility: ⌘C, read, put the clipboard back.
+    /// Only called when the user asked Kiki to act on their selection. Returns nil if nothing was selected/copied.
+    static func copySelection(fromApp pid: pid_t) async -> String? {
+        guard hasPermission else { return nil }
+        let pb = NSPasteboard.general
+        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (pb.pasteboardItems ?? []).map { item in
+            item.types.compactMap { t in item.data(forType: t).map { (t, $0) } }
+        }
+        let before = pb.changeCount
+        suppressClipboardUntil = Date().addingTimeInterval(3)
+        if let app = NSRunningApplication(processIdentifier: pid), !app.isActive { app.activate() }
+        sendKey(8, command: true)   // 8 = C
+        var text: String?
+        for _ in 0..<12 {   // up to ~0.6 s for the app to answer
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            if pb.changeCount != before { text = pb.string(forType: .string); break }
+        }
+        if pb.changeCount != before {
+            pb.clearContents()
+            for item in saved {
+                let it = NSPasteboardItem()
+                for (t, d) in item { it.setData(d, forType: t) }
+                pb.writeObjects([it])
+            }
+        }
+        let t = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (t?.isEmpty == false) ? t : nil
+    }
+
+    /// Developer testing only: ⌘A in the front app (to make a selection from a script).
+    static func devSelectAll() {
+        if let f = ContextReader.frontApp(), let app = NSRunningApplication(processIdentifier: f.pid) { app.activate() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sendKey(0, command: true) }
+    }
+
+    private static func sendKey(_ key: CGKeyCode, command: Bool) {
+        let src = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down)
+            if command { e?.flags = .maskCommand }
+            e?.post(tap: .cghidEventTap)
+        }
+    }
+
     private static func sendCommandV() {
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {

@@ -155,3 +155,27 @@ public enum TransformOutput {
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+public enum TransformGuard {
+    static func normalized(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    /// True when the model handed the text back unchanged (ignoring case, spacing and punctuation).
+    public static func isUnchanged(original: String, result: String) -> Bool {
+        let a = normalized(original)
+        return !a.isEmpty && a == normalized(result)
+    }
+
+    /// Extra guidance for requests the small model tends to answer with the same text ("make it trendier").
+    public static func hints(for instruction: String) -> String {
+        let u = instruction.lowercased()
+        var out: [String] = []
+        if ["trend", "viral", "catchy", "engaging", "punchy", "hook", "attention", "spicy", "bold", "exciting"].contains(where: u.contains) {
+            out.append("Make it noticeably more engaging: open with a stronger hook, use a modern casual tone and a punchier rhythm. You may add at most 2 relevant hashtags and at most 2 emoji. Keep the meaning and facts. If the original is under 280 characters, stay under 280.")
+        }
+        if ["tweet", "post", "caption", "thread"].contains(where: u.contains) { out.append("It is a social media post: keep it short and natural, not corporate.") }
+        out.append("The result must be clearly different in wording from the original text.")
+        return out.joined(separator: " ")
+    }
+
+    public static let retryNote = "Your last answer was identical to the text. Rewrite it so the wording is clearly different while keeping the meaning."
+}

@@ -613,6 +613,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     (media.source(named: "Spotify Web") as? SpotifyWebSource)?.devInject(title: t, artist: a)
                 }
             case "state": writeDebugState()
+            case "skip-ax": ContextReader.devSkipAX = parts.dropFirst().first != "off"
+            case "select-all": TextInjector.devSelectAll()
             case "onboarding":
                 let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
                 if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }

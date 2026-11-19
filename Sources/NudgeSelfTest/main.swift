@@ -662,6 +662,11 @@ do {
     check(TransformOutput.clean("Here is the rewritten text:\nHello there.", original: "hi") == "Hello there.", "output: intro removed")
     check(TransformOutput.clean("```\nlet a = 1\n```", original: "a = 1") == "let a = 1" && TransformOutput.clean("```swift\nx\n```", original: "```swift\nx\n```") == "```swift\nx\n```", "output: fence unwrapped unless the original was code")
     check(TransformOutput.clean("\"Quoted answer.\"", original: "plain") == "Quoted answer.", "output: wrapping quotes removed")
+    // Unchanged-output guard and hints
+    check(TransformGuard.isUnchanged(original: "Shipping HeyKiki today!", result: "shipping heykiki today") && !TransformGuard.isUnchanged(original: "Shipping HeyKiki today!", result: "Big news: HeyKiki ships today 🚀"), "guard: unchanged text detected")
+    check(TransformGuard.hints(for: "make this post a bit trendier").contains("hashtags") && TransformGuard.hints(for: "make this post a bit trendier").contains("social media post"), "guard: trendier gets engagement hints")
+    check(TransformGuard.hints(for: "fix the grammar").contains("clearly different") && !TransformGuard.hints(for: "fix the grammar").contains("hashtags"), "guard: other requests get the difference reminder only")
+    check(!TransformGuard.isUnchanged(original: "", result: ""), "guard: empty is not 'unchanged'")
     // Chat spoken form
     check(ChatPrompt.spoken("Use this regex.\n```\n^\\S+@\\S+$\n```") == "Use this regex. I put the code on screen.", "chat: code stays on screen")
     check(ChatPrompt.spoken("Use `[::-1]` to reverse it.") == "Use [::-1] to reverse it.", "chat: inline code read plainly")

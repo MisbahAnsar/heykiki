@@ -96,10 +96,23 @@ final class AISessionController: ObservableObject {
         }
         snapshot = machine.snapshot
         onChange?(snapshot)
+        // Say failures out loud when you spoke the request, so a silent card isn't mistaken for "she didn't reply".
+        switch e {
+        case .fail(let m, _), .stepFailed(_, let m, _): if requestWasSpoken { pro?.say(Self.spokenFailure(m)) }
+        default: break
+        }
         let cancellable = snapshot.stage.isActive && !snapshot.stage.isTerminal
         if cancellable != lastCancellable { lastCancellable = cancellable; onCancellableChange?(cancellable) }
         if snapshot.stage.isTerminal { scheduleAutoReset() }
         if case .level = e {} else { Log.app.info("AI stage=\(self.snapshot.stage.rawValue, privacy: .public)") }
+    }
+
+    /// First sentence of an error message, short enough to say.
+    static func spokenFailure(_ message: String) -> String {
+        var t = message.components(separatedBy: " — ")[0].replacingOccurrences(of: "\\s*\\([^)]*\\)", with: "", options: .regularExpression)
+        if let r = t.range(of: ". ") { t = String(t[..<r.lowerBound]) + "." }
+        t = t.replacingOccurrences(of: ", then press Retry", with: "").replacingOccurrences(of: " and press Retry", with: "").replacingOccurrences(of: ", then try again", with: "")
+        return String(t.prefix(160))
     }
 
     // MARK: Entry points
@@ -358,7 +371,7 @@ final class AISessionController: ObservableObject {
         case .explainSelection, .explainClipboard:
             let fromClipboard = kind == .explainClipboard
             out.append(PlannedStep(step: TaskStep(id: "read", title: fromClipboard ? "Read copied text" : "Read selected text"),
-                                   startDetail: fromClipboard ? "Clipboard (you asked)" : "From \(app)") { s in try s.readInput(kind) })
+                                   startDetail: fromClipboard ? "Clipboard (you asked)" : "From \(app)") { s in try await s.readInput(kind) })
             let prompt: @MainActor (AISessionController) -> String = { s in "Text:\n" + Redactor.redact(s.data.action?.input ?? "") }
             if remote { out.append(review(prompt)) }
             out.append(PlannedStep(step: TaskStep(id: "ask", title: "Explain with \(provider.displayName)"), startDetail: "Thinking…") { s in
@@ -387,7 +400,7 @@ final class AISessionController: ObservableObject {
                 return "Done"
             })
         case .diagnoseError:
-            out.append(PlannedStep(step: TaskStep(id: "read", title: "Read the error"), startDetail: "Text you provided") { s in try s.readInput(kind) })
+            out.append(PlannedStep(step: TaskStep(id: "read", title: "Read the error"), startDetail: "Text you provided") { s in try await s.readInput(kind) })
             let prompt: @MainActor (AISessionController) -> String = { s in
                 var p = "Error:\n" + Redactor.redact(s.data.action?.input ?? "")
                 if let root = s.projectForDraft, let sum = try? FolderScanner.scan(root, maxDepth: 2) {
@@ -427,7 +440,7 @@ final class AISessionController: ObservableObject {
 
     // MARK: Step bodies
 
-    private func readInput(_ kind: ActionKind) throws -> String {
+    private func readInput(_ kind: ActionKind) async throws -> String {
         var ctx = data.context
         let app = front?.name ?? "the front app"
         if kind == .explainClipboard || (kind == .diagnoseError && ctx.clipboardConsent) {
@@ -435,7 +448,7 @@ final class AISessionController: ObservableObject {
         }
         if kind == .explainSelection || (kind == .diagnoseError && ctx.pastedText == nil && !ErrorText.looksLikeError(ctx.utterance) && ctx.clipboardText == nil) {
             if let pid = front?.pid {
-                switch ContextReader.selectedText(pid: pid) {
+                switch await ContextReader.selection(pid: pid, bundleID: front?.bundleID) {
                 case .text(let t): ctx.selectedText = t
                 case .notTrusted:
                     if kind == .explainSelection {
@@ -713,7 +726,7 @@ extension AISessionController {
             var out = [one("read", "Read your text", "Selected text, or what you copied") { s in
                 var text = ""
                 var fromSelection = false
-                if let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { text = t; fromSelection = true }
+                if let pid = s.front?.pid, case .text(let t) = await ContextReader.selection(pid: pid, bundleID: s.front?.bundleID) { text = t; fromSelection = true }
                 if text.isEmpty, ActionContext.mentionsClipboard(req.instruction) { text = ContextReader.clipboardText() ?? "" }
                 if text.isEmpty, ["that", " it", "your answer", "your reply", "the code"].contains(where: { lowered.contains($0) }), let last = s.lastOutput, Date().timeIntervalSince(last.at) < 30 * 60 { text = last.text }
                 guard !text.isEmpty else {
@@ -725,12 +738,19 @@ extension AISessionController {
                 return "\(text.count) characters"
             }]
             let prompt: @MainActor (AISessionController) -> String = { s in
-                "Instruction: " + Redactor.redact(req.instruction) + "\n\nText:\n" + Redactor.redact(s.data.context.selectedText ?? "")
+                "Instruction: " + Redactor.redact(req.instruction) + "\n" + TransformGuard.hints(for: req.instruction) + "\n\nText:\n" + Redactor.redact(s.data.context.selectedText ?? "")
             }
             if remote { out.append(one("review", "Review what will be sent", "To \(provider.destination)") { s in try await s.confirmSend(prompt(s), to: provider) }) }
             out.append(one("write", "Do it with \(provider.displayName)", "Thinking…") { s in
                 let original = s.data.context.selectedText ?? ""
-                let r = TransformOutput.clean(try await provider.complete(instructions: Prompts.transform, prompt: prompt(s)), original: original)
+                var r = TransformOutput.clean(try await provider.complete(instructions: Prompts.transform, prompt: prompt(s)), original: original)
+                // The small model sometimes hands the text back unchanged. Try once more, then say so honestly.
+                if TransformGuard.isUnchanged(original: original, result: r) {
+                    r = TransformOutput.clean(try await provider.complete(instructions: Prompts.transform, prompt: prompt(s) + "\n\n" + TransformGuard.retryNote), original: original)
+                    if TransformGuard.isUnchanged(original: original, result: r) {
+                        throw StepFailure(message: "I couldn't make that any different. Tell me what to change, like “add a hook and one hashtag”.", recoverable: false)
+                    }
+                }
                 guard !r.isEmpty else { throw StepFailure(message: "I couldn't produce a result. Press Retry.", recoverable: true) }
                 s.data.output = r; s.data.reply = r
                 return "Done"
@@ -738,7 +758,9 @@ extension AISessionController {
             out.append(one("apply", req.replace ? "Replace your text (needs approval)" : "Copy the result (needs approval)", "Nothing changes until you say so") { s in
                 let result = s.data.output ?? ""
                 let original = s.data.context.selectedText ?? ""
-                if req.replace && s.data.fromSelection {
+                // Replace in place when the text was selected, or when you said to change it right there (the selection is usually still active).
+                let replaceHint = ["replace", " there", "in place", "directly", "in the post", "in the box", "right here", "make the changes"].contains { lowered.contains($0) }
+                if req.replace && (s.data.fromSelection || replaceHint) {
                     let appName = s.front?.name ?? "the app"
                     let diff = LineDiff.diff(old: original, new: result)
                     let ask = ApprovalRequest(kind: .replaceText, stepID: "apply", title: "Replace your text?", subject: appName,
@@ -838,7 +860,7 @@ extension AISessionController {
                 var message = ""
                 if wantsSource {
                     message = s.data.pasted?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    if message.isEmpty, let pid = s.front?.pid, case .text(let t) = ContextReader.selectedText(pid: pid) { message = t }
+                    if message.isEmpty, let pid = s.front?.pid, case .text(let t) = await ContextReader.selection(pid: pid, bundleID: s.front?.bundleID) { message = t }
                     if message.isEmpty, ActionContext.mentionsClipboard(utterance) { message = ContextReader.clipboardText() ?? "" }
                     if message.isEmpty && instruction == nil {
                         throw StepFailure(message: "Tell me what to say (“draft a reply saying I'm free after 3”), or select the message you want to answer, then press Retry.", recoverable: true)

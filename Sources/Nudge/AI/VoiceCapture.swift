@@ -49,6 +49,9 @@ final class VoiceCapture {
         return mic ? nil : .micDenied
     }
 
+    /// Words speech recognition tends to mishear ("MCP" for "Kiki").
+    static let vocabulary = ["Kiki", "HeyKiki", "Hey Kiki", "commit message", "deep work", "wind down", "reminder", "tweet", "hashtag", "trendier", "rewrite", "translate"]
+
     func start() async {
         guard !isRunning else { return }
         if let f = await Self.requestPermissions() { onError?(f); return }
@@ -59,6 +62,7 @@ final class VoiceCapture {
         req.requiresOnDeviceRecognition = true
         req.shouldReportPartialResults = true
         req.addsPunctuation = true
+        req.contextualStrings = VoiceCapture.vocabulary
         request = req
         latest = ""; finished = false; heardSpeech = false; lastSpeech = Date()
 
