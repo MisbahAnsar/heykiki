@@ -24,6 +24,8 @@ function json(status: number, error: string) {
   return new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } })
 }
 
+const SPEECH_SPEED = 1.25
+
 export async function POST(req: Request) {
   const apiKey = process.env.CARTESIA_API_KEY
   const voiceId = process.env.CARTESIA_VOICE_ID
@@ -51,6 +53,8 @@ export async function POST(req: Request) {
       model_id: 'sonic-3',
       transcript: text,
       voice: { mode: 'id', id: voiceId },
+      // 25% faster than the voice's natural pace (1.0). Kept at 1.25 on purpose: faster starts to sound rushed.
+      generation_config: { speed: SPEECH_SPEED },
       output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 24000 },
     }),
   }).catch(() => null)

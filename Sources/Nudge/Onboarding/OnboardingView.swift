@@ -122,7 +122,7 @@ private struct WelcomePage: View {
                 Feature(symbol: "music.note", tint: .green, title: "Music", text: "Spotify app or web")
                 Feature(symbol: "timer", tint: .orange, title: "Focus", text: "Timers in the notch")
                 Feature(symbol: "bell.badge.fill", tint: .blue, title: "Notices", text: "Downloads, battery, clips")
-                Feature(symbol: "waveform", tint: .purple, title: "Kiki", text: "Talk with ⌃⌥Space")
+                Feature(symbol: "waveform", tint: .purple, title: "Kiki", text: "Hold ⌃Space to talk")
             }
             .padding(.top, 6)
             Text("Hover the notch to open the Island. Everything runs on this Mac.")

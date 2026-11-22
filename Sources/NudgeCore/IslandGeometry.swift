@@ -68,15 +68,16 @@ public enum IslandGeometry {
     public static let windowSize = CGSize(width: 760, height: 320)
     public static let wing: CGFloat = 40
 
+    /// `ai`: what Kiki is showing, so the expanded card is only as big as it needs to be.
     public static func layout(presentation: IslandPresentation, content: IslandContentKind, notch: NotchInfo,
-                              style: IslandStyle, floatingTopOffset: CGFloat) -> IslandLayout {
+                              style: IslandStyle, floatingTopOffset: CGFloat, ai: AISizeHint? = nil) -> IslandLayout {
         switch style {
-        case .attached: return attached(presentation, content, notch)
-        case .floating: return floating(presentation, content, floatingTopOffset)
+        case .attached: return attached(presentation, content, notch, ai)
+        case .floating: return floating(presentation, content, floatingTopOffset, ai)
         }
     }
 
-    private static func attached(_ p: IslandPresentation, _ c: IslandContentKind, _ notch: NotchInfo) -> IslandLayout {
+    private static func attached(_ p: IslandPresentation, _ c: IslandContentKind, _ notch: NotchInfo, _ ai: AISizeHint? = nil) -> IslandLayout {
         let nw = notch.hasNotch ? notch.width : 184
         let nh = notch.hasNotch ? notch.height : max(notch.height, 30)
         // Compact ears stay tight to the hardware cut-out; expanded ears open into a smoother bezel blend.
@@ -90,10 +91,9 @@ public enum IslandGeometry {
             return make(max(nw + 210, 420), nh + 140, r: 32, ear: bigEar)
         case (.expanded, .assistant):
             return make(max(nw + 210, 420), nh + 116, r: 32, ear: bigEar)
-        case (.expanded, .aiSession):
-            return make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar)
-        case (.expanded, .aiApproval):
-            return make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
+        case (.expanded, .aiSession), (.expanded, .aiApproval):
+            if let ai { return make(max(nw + 190, ai.width), nh + AISizing.chrome + ai.contentHeight, r: 30, ear: bigEar) }
+            return c == .aiSession ? make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar) : make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
         case (.expanded, .timer):
             return make(max(nw + 210, 400), nh + 108, r: 30, ear: bigEar)
         case (.expanded, .idle):
@@ -113,7 +113,7 @@ public enum IslandGeometry {
         }
     }
 
-    private static func floating(_ p: IslandPresentation, _ c: IslandContentKind, _ top: CGFloat) -> IslandLayout {
+    private static func floating(_ p: IslandPresentation, _ c: IslandContentKind, _ top: CGFloat, _ ai: AISizeHint? = nil) -> IslandLayout {
         func make(_ w: CGFloat, _ h: CGFloat, r: CGFloat? = nil) -> IslandLayout {
             IslandLayout(size: CGSize(width: w, height: h), bottomRadius: r ?? h / 2, earRadius: 0,
                          topOffset: top, notchInset: 0, wingWidth: wing)
@@ -121,8 +121,9 @@ public enum IslandGeometry {
         switch (p, c) {
         case (.expanded, .media): return make(400, 150, r: 34)
         case (.expanded, .assistant): return make(420, 132, r: 34)
-        case (.expanded, .aiSession): return make(470, 196, r: 32)
-        case (.expanded, .aiApproval): return make(490, 278, r: 32)
+        case (.expanded, .aiSession), (.expanded, .aiApproval):
+            if let ai { return make(ai.width, AISizing.chrome + 20 + ai.contentHeight, r: 30) }
+            return c == .aiSession ? make(470, 196, r: 32) : make(490, 278, r: 32)
         case (.expanded, .timer): return make(380, 124, r: 32)
         case (.expanded, .idle): return make(340, 92, r: 32)
         case (.expanded, .notice), (_, .notice): return make(350, 66)

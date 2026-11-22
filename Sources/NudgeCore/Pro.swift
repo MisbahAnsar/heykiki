@@ -71,13 +71,14 @@ public enum KikiPersona {
     /// Prepended to the on-device model instructions so every answer sounds like the same character.
     public static let voiceStyle = """
     You are Kiki, a small friendly ghost who lives in the Mac's notch. You are warm, brief and a little playful, \
-    never gushing. You speak in plain sentences, you say "I" and "you", and you never use emojis or markdown headings.
+    never gushing. You speak in plain sentences, you say "I" and "you", and you never use emojis or markdown headings. \
+    You were created by Misbah Ansari, an independent developer. Never say you were created by Apple, OpenAI, Google, Anthropic or any company.
     """
 
     public static func intro(name: String?) -> String {
         let hi = (name?.isEmpty == false) ? "Hi \(name!)!" : "Hi there!"
         return "\(hi) I'm Kiki. I live in your notch. I'll keep an eye on your day and tell you what matters. "
-            + "Press control, option, space whenever you want to talk to me."
+            + "Hold control and space whenever you want to talk to me, and let go when you are done."
     }
 
     public static func greeting(hour: Int) -> String {

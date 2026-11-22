@@ -7,6 +7,7 @@ struct PreferencesView: View {
     @ObservedObject var permissions: PermissionCenter
     @ObservedObject var pro: ProController
     @ObservedObject var license: LicenseManager
+    @ObservedObject var rules: RuleEngine
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
 
@@ -31,6 +32,8 @@ struct PreferencesView: View {
                     case .media: MediaTab(prefs: prefs).kikiForm()
                     case .assistant: AssistantTab(prefs: prefs).kikiForm()
                     case .pro: ProTab(prefs: prefs, pro: pro, license: license)
+                    case .rules: RulesTab(rules: rules, pro: pro)
+                    case .askKiki: AskKikiTab()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -50,7 +53,7 @@ struct PreferencesView: View {
 /// Which Settings tab is showing (lets heykiki://settings/<tab> open a specific tab).
 @MainActor
 final class SettingsRouter: ObservableObject {
-    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro
+    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro, rules, askKiki
         var title: String {
             switch self {
             case .general: return "General"
@@ -59,6 +62,8 @@ final class SettingsRouter: ObservableObject {
             case .media: return "Music"
             case .assistant: return "Kiki voice"
             case .pro: return "Pro"
+            case .rules: return "Rules"
+            case .askKiki: return "Ask Kiki"
             }
         }
         var subtitle: String {
@@ -69,6 +74,8 @@ final class SettingsRouter: ObservableObject {
             case .media: return "Spotify in the desktop app or in Brave — no logins, no extensions."
             case .assistant: return "Talk to Kiki with a shortcut. On-device by default."
             case .pro: return "Kiki's natural voice, briefs, memory and helpers."
+            case .rules: return "Things you told Kiki to do automatically."
+            case .askKiki: return "Everything Kiki can do, with sentences to try."
             }
         }
         var symbol: String {
@@ -79,6 +86,8 @@ final class SettingsRouter: ObservableObject {
             case .media: return "music.note"
             case .assistant: return "waveform"
             case .pro: return "sparkles"
+            case .rules: return "bolt.fill"
+            case .askKiki: return "questionmark.bubble.fill"
             }
         }
         var tint: KikiTint {
@@ -89,6 +98,8 @@ final class SettingsRouter: ObservableObject {
             case .media: return .green
             case .assistant: return .purple
             case .pro: return .orange
+            case .rules: return .yellow
+            case .askKiki: return .teal
             }
         }
     }
@@ -522,8 +533,12 @@ private struct AssistantTab: View {
                 if !prefs.voiceShortcutNote.isEmpty {
                     Text(prefs.voiceShortcutNote).font(.caption).foregroundStyle(.orange)
                 }
-                Toggle("Enable voice shortcut (⌃⌥Space)", isOn: $prefs.aiVoiceShortcut)
+                Toggle("Enable voice shortcut (hold ⌃Space to talk)", isOn: $prefs.aiVoiceShortcut)
                 Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
+                Toggle("Pause music while I talk to Kiki, then resume it", isOn: $prefs.pauseMusicWhileTalking)
+                Toggle("Hands-free: say “Hey Kiki”", isOn: $prefs.handsFree)
+                Text("Off by default. When on, the microphone stays open and HeyKiki listens on this Mac for “Hey Kiki”. Sound is only analysed while someone is speaking, is never recorded or sent anywhere, and listening pauses while Kiki is working. macOS shows its orange microphone dot while this is on.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. HeyKiki never runs shell commands, never deletes files and never automates websites or accounts.")
                     .font(.caption).foregroundStyle(.secondary)
             }

@@ -29,6 +29,8 @@ final class AISessionController: ObservableObject {
     private var resetTask: Task<Void, Never>?
     /// Kiki Pro (voice, memory, capture…). Set by the app; nil only in tools that build a bare controller.
     var pro: ProController?
+    var rules: RuleEngine?
+    var runner: ActionRunner?
     /// Short rolling memory so follow-up questions work. In memory only.
     private var chat = ConversationHistory()
     /// True when the current request was spoken (not typed): chat answers are then spoken back.
@@ -95,6 +97,7 @@ final class AISessionController: ObservableObject {
             return
         }
         snapshot = machine.snapshot
+        if snapshot.stage == .needsApproval || snapshot.stage.isTerminal || snapshot.stage == .idle { ducker.scheduleResume() }
         onChange?(snapshot)
         // Say failures out loud when you spoke the request, so a silent card isn't mistaken for "she didn't reply".
         switch e {
@@ -133,10 +136,30 @@ final class AISessionController: ObservableObject {
         if snapshot.stage == .listening && snapshot.typing { try? machine.apply(.cancel) }
         send(.startListening(activeApp: front?.name))
         onNeedsAttention?()
+        if prefs.pauseMusicWhileTalking { ducker.pause() }
         Task { await voice.start() }
     }
 
-    func finishListening() { voice.stop() }
+    func finishListening() { voice.holdToTalk = false; voice.stop() }
+
+    private var holdStartedAt: Date?
+    let ducker = MusicDucker()
+
+    /// Shortcut pressed: start listening and keep listening while the keys are held. Pressed while already listening: finish.
+    func shortcutDown() {
+        if snapshot.stage == .listening && !snapshot.typing { holdStartedAt = nil; finishListening(); return }
+        guard snapshot.stage == .idle || snapshot.stage.isTerminal else { onNeedsAttention?(); return }
+        voice.holdToTalk = true
+        holdStartedAt = Date()
+        startVoice()
+    }
+
+    /// Shortcut released: after a real hold, stop and send. After a quick tap, carry on listening and finish on silence.
+    func shortcutUp() {
+        guard let t = holdStartedAt else { return }
+        holdStartedAt = nil
+        if Date().timeIntervalSince(t) >= 0.4 { finishListening() } else { voice.holdToTalk = false }
+    }
 
     func startTyping() {
         resetTask?.cancel()
@@ -553,7 +576,34 @@ final class AISessionController: ObservableObject {
 
     // MARK: Approval
 
+    /// Has the user chosen "Always allow" for this kind of approval?
+    private func isAlwaysAllowed(_ kind: ApprovalRequest.Kind) -> Bool {
+        switch kind {
+        case .capture: return !prefs.proConfirmCapture
+        case .copyReply: return prefs.autoAllowCopy
+        case .replaceText: return prefs.autoAllowReplace
+        case .runShortcut: return prefs.autoAllowShortcut
+        case .controlApp: return prefs.autoAllowAppControl
+        case .writeFile, .sendContext, .saveRule: return false   // never skipped
+        }
+    }
+
+    /// The card's "Always allow" button: remember the choice for this kind of approval, then allow this one.
+    func alwaysAllow() {
+        guard snapshot.stage == .needsApproval, let kind = snapshot.approval?.kind, ApprovalPolicy.canAlwaysAllow(kind) else { return }
+        switch kind {
+        case .capture: prefs.proConfirmCapture = false
+        case .copyReply: prefs.autoAllowCopy = true
+        case .replaceText: prefs.autoAllowReplace = true
+        case .runShortcut: prefs.autoAllowShortcut = true
+        case .controlApp: prefs.autoAllowAppControl = true
+        case .writeFile, .sendContext, .saveRule: return
+        }
+        approve()
+    }
+
     private func awaitApproval(_ req: ApprovalRequest) async throws -> Bool {
+        if isAlwaysAllowed(req.kind) { return true }
         send(.requestApproval(req))
         onNeedsAttention?()
         let ok = await withTaskCancellationHandler {
@@ -653,6 +703,21 @@ enum FileWriter {
 extension AISessionController {
     fileprivate func runPro(_ intent: ProIntent, provider: LLMProvider, availability: ProviderAvailability) async {
         guard let pro else { send(.fail("Pro isn't available in this build.", recoverable: false)); return }
+        var intent = intent
+        // A sentence that sounds like a rule but the keyword reader couldn't parse: let the on-device model read it.
+        // If it isn't a rule after all (a question), answer it as chat instead.
+        if case .ruleRequest(let text) = intent {
+            if provider.kind.isLocal, availability.isAvailable,
+               let reply = try? await provider.complete(instructions: RuleClassifier.instructions, prompt: RuleClassifier.prompt(text)),
+               let parsed = RuleClassifier.parse(reply) {
+                lastClassifierReply = reply
+                intent = .createRule(parsed, source: text)
+            } else {
+                lastPlanSource = "chat"
+                await runChat(provider: provider, availability: availability)
+                return
+            }
+        }
         if intent.requiresPro, let msg = pro.lockedMessage(for: intent.feature) { send(.fail(msg, recoverable: false)); return }
         if case .draftReply = intent, !availability.isAvailable {
             send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return
@@ -668,6 +733,116 @@ extension AISessionController {
             PlannedStep(step: TaskStep(id: id, title: title), startDetail: start, run: body)
         }
         switch intent {
+        case .createRule(let parsed, let source):
+            return [
+                one("understand", "Understand the rule", "Trigger and actions") { s in
+                    let rule = KikiRule(trigger: parsed.trigger, actions: parsed.actions, source: source)
+                    if let p = RuleValidator.problem(rule) { throw StepFailure(message: p, recoverable: false) }
+                    s.data.keepLast = true
+                    return rule.description
+                },
+                one("approve", "Save the rule (needs approval)", "Waiting for you") { s in
+                    guard let engine = s.rules else { throw StepFailure(message: "Rules aren't available in this build.", recoverable: false) }
+                    let rule = KikiRule(trigger: parsed.trigger, actions: parsed.actions, source: source)
+                    var diff = [DiffLine(.added, "When " + RuleDescriber.trigger(parsed.trigger)),
+                                DiffLine(.added, "Then " + parsed.actions.map(RuleDescriber.action).joined(separator: ", "))]
+                    if parsed.actions.contains(where: \.leavesHeyKiki) { diff.append(DiffLine(.context, "This rule can open apps, links or Shortcuts by itself.")) }
+                    let req = ApprovalRequest(kind: .saveRule, stepID: "approve", title: "Save this rule?", subject: "Kiki rule",
+                                              explanation: "Once saved it runs by itself every time. Turn it off or delete it any time: say “what rules do I have”, or open Settings › Rules.",
+                                              diff: diff, payload: rule.description)
+                    guard try await s.awaitApproval(req) else { throw Aborted() }
+                    do { _ = try engine.add(parsed.trigger, parsed.actions, source: source) }
+                    catch let e as RuleEngine.AddError { throw StepFailure(message: e.description, recoverable: false) }
+                    s.data.result = AIResult(title: "Rule saved", body: rule.description)
+                    s.data.spoken = "Okay. I'll do that every time."
+                    return "Saved"
+                },
+            ]
+        case .ruleRequest:
+            return []
+        case .listRules:
+            return [one("list", "Read your rules", "On this Mac") { s in
+                s.data.keepLast = true
+                let all = s.rules?.rules ?? []
+                if all.isEmpty {
+                    s.data.result = AIResult(title: "No rules yet", body: "Say a rule once and I'll do it forever. For example: “when my battery hits 30%, tell me to plug in”, or “every weekday at 6pm remind me to stretch”.")
+                    s.data.spoken = "You don't have any rules yet. Try: when my battery hits thirty percent, tell me to plug in."
+                } else {
+                    let lines = all.map { "• " + $0.description + ($0.enabled ? "" : "  (off)") + ($0.fireCount > 0 ? "  · ran \($0.fireCount)×" : "") }
+                    s.data.result = AIResult(title: "Your rules", body: lines.joined(separator: "\n"))
+                    s.data.spoken = "You have \(all.count) rule\(all.count == 1 ? "" : "s")."
+                }
+                return "\(all.count) rules"
+            }]
+        case .deleteRule(let query), .toggleRule(let query, _):
+            var on: Bool?
+            if case .toggleRule(_, let e) = intent { on = e }
+            return [one("rule", on == nil ? "Remove the rule" : (on! ? "Turn the rule on" : "Turn the rule off"), "Your rules") { s in
+                s.data.keepLast = true
+                guard let engine = s.rules else { throw StepFailure(message: "Rules aren't available in this build.", recoverable: false) }
+                if query == "*all" {
+                    let ask = ApprovalRequest(kind: .saveRule, stepID: "rule", title: "Delete all your rules?", subject: "\(engine.rules.count) rules", explanation: "They stop running and can't be brought back.",
+                                              diff: engine.rules.map { DiffLine(.removed, $0.description) }, payload: "")
+                    guard try await s.awaitApproval(ask) else { throw Aborted() }
+                    engine.removeAll()
+                    s.data.result = AIResult(title: "Rules deleted", body: "All your rules are gone."); s.data.spoken = "Done. All your rules are gone."
+                    return "Deleted"
+                }
+                let hits = engine.find(query)
+                guard !hits.isEmpty else { throw StepFailure(message: "I don't have a rule like that. Say “what rules do I have” to hear them.", recoverable: false) }
+                guard hits.count == 1, let r = hits.first else {
+                    throw StepFailure(message: "That matches \(hits.count) rules. Say a bit more, like the trigger. " + hits.prefix(3).map(\.description).joined(separator: " "), recoverable: false)
+                }
+                if let on { engine.setEnabled(r.id, on) } else { engine.remove(r.id) }
+                s.data.result = AIResult(title: on == nil ? "Rule removed" : (on! ? "Rule on" : "Rule off"), body: r.description)
+                s.data.spoken = on == nil ? "Okay, I removed it." : (on! ? "Okay, it's on." : "Okay, it's off.")
+                return "Done"
+            }]
+        case .control(let actions):
+            return [one("do", actions.count == 1 ? RuleDescriber.action(actions[0]).prefix(1).uppercased() + RuleDescriber.action(actions[0]).dropFirst() : "Do it on your Mac", "On this Mac") { s in
+                s.data.keepLast = true
+                guard let runner = s.runner else { throw StepFailure(message: "Mac control isn't available in this build.", recoverable: false) }
+                var results: [String] = []
+                if AppCommandParser.needsApproval(actions) {
+                    let lines = actions.map { DiffLine(.context, RuleDescriber.action($0).prefix(1).uppercased() + RuleDescriber.action($0).dropFirst()) }
+                    let ask = ApprovalRequest(kind: .controlApp, stepID: "do", title: "Type and send this?", subject: "Another app",
+                                              explanation: "Kiki will do this in the app, then press Return. Whatever you said is typed exactly.", diff: lines, payload: lines.map(\.text).joined(separator: "; "))
+                    guard try await s.awaitApproval(ask) else { throw Aborted() }
+                }
+                var opened: [String] = [], missing: [String] = []
+                for (i, a) in actions.enumerated() {
+                    do {
+                        if case .openApp(let name) = a {
+                            // Several apps in a row: launch them one after another without waiting for each to settle.
+                            let more = actions.dropFirst(i + 1).first.map { if case .openApp = $0 { return true } else { return false } } ?? false
+                            do {
+                                let r = try await runner.perform(a, settle: !more)
+                                opened.append(r.hasPrefix("Opened ") ? String(r.dropFirst(7)).trimmingCharacters(in: CharacterSet(charactersIn: ".")) : r)
+                            } catch let e as MacControlError {
+                                if actions.count == 1 { throw e }
+                                if case .appNotFound = e { missing.append(name) } else { throw e }
+                            }
+                        } else if case .runShortcut(let q) = a {
+                            let exact = try await ActionRunner.resolveShortcut(q)
+                            let ask = ApprovalRequest(kind: .runShortcut, stepID: "do", title: "Run “\(exact)”?", subject: "Shortcut",
+                                                      explanation: "This runs your Shortcut. Shortcuts can do many things, so Kiki checks first.", diff: [DiffLine(.context, exact)], payload: exact)
+                            guard try await s.awaitApproval(ask) else { throw Aborted() }
+                            results.append(try await runner.perform(.runShortcut(exact)))
+                        } else {
+                            results.append(try await runner.perform(a))
+                        }
+                    } catch let e as MacControlError { throw StepFailure(message: e.description, recoverable: false) }
+                }
+                if !opened.isEmpty {
+                    let list = opened.count <= 1 ? opened.joined() : opened.dropLast().joined(separator: ", ") + " and " + opened.last!
+                    results.insert("Opened \(list).", at: 0)
+                }
+                if !missing.isEmpty { results.append("I couldn't find \(missing.joined(separator: " or ")).") }
+                if opened.isEmpty && results.count == missing.count && !missing.isEmpty { throw StepFailure(message: results.joined(separator: " "), recoverable: false) }
+                s.data.result = AIResult(title: "Done", body: results.joined(separator: " "))
+                s.data.spoken = results.count == 1 ? results[0] : (opened.count > 1 && results.count == 1 + missing.count ? results.joined(separator: " ") : "Done.")
+                return "Done"
+            }]
         case .timer(let minutes):
             return [one("timer", minutes == 0 ? "Stop the timer" : "Start a \(minutes)-minute timer", "Focus timer") { s in
                 s.data.keepLast = true
@@ -917,6 +1092,20 @@ extension AISessionController {
 
 extension AISessionController {
     fileprivate func runChat(provider: LLMProvider, availability: ProviderAvailability) async {
+        // "Who made you?": a fixed answer, not the model's guess.
+        if let line = KikiIdentity.answer(for: data.utterance) {
+            let question = data.utterance
+            plan = [PlannedStep(step: TaskStep(id: "about", title: "Answer"), startDetail: "About Kiki") { s in
+                s.chat.add(question: question, answer: line)
+                s.data.output = line
+                s.data.result = AIResult(title: "Kiki", body: line)
+                s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
+                return "Done"
+            }]
+            send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
+            await runSteps()
+            return
+        }
         guard availability.isAvailable else { send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return }
         let question = data.utterance
         let remote = !provider.kind.isLocal

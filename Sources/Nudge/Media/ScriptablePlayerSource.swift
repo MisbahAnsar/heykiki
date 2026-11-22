@@ -27,6 +27,7 @@ class ScriptablePlayerSource: MediaSource {
     private var reportedPermissionProblem = false
     private var reportedConsentNeeded = false
     private var started = false
+    private var notAnsweringRetries = 0
 
     init(_ d: Descriptor) { self.d = d }
 
@@ -111,6 +112,7 @@ class ScriptablePlayerSource: MediaSource {
             guard let self else { return }
             switch result {
             case .success(let out):
+                self.notAnsweringRetries = 0
                 if let item = ScriptParsing.parsePlayer(out, source: self.d.kind, instanceID: self.d.instanceID,
                                                         durationIsMilliseconds: self.d.durationIsMilliseconds) {
                     var merged = item
@@ -120,6 +122,13 @@ class ScriptablePlayerSource: MediaSource {
                     self.clear()
                 }
             case .failure(let f):
+                if f.code == -1712 {   // the player didn't answer in time (starting up, busy): try again shortly
+                    if self.notAnsweringRetries < 6 {
+                        self.notAnsweringRetries += 1
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { if self.started { self.refresh() } } }
+                    }
+                    return
+                }
                 if f.needsConsent {
                     if !self.reportedConsentNeeded {
                         self.reportedConsentNeeded = true

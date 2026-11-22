@@ -32,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: OnboardingWindowController!
     private(set) var pro: ProController!
     private(set) var license: LicenseManager!
+    private(set) var rules: RuleEngine!
+    private(set) var runner: ActionRunner!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -62,11 +64,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pro.stopFocus = { [weak self] in self?.focusTimer.stop() }
         pro.isOnboardingVisible = { [weak self] in self?.onboarding.isVisible ?? false }
         activities.onNoticePosted = { [weak self] n in self?.pro.noticePosted(n) }
+        // Kiki Rules + Mac control
+        runner = ActionRunner()
+        runner.pro = pro
+        runner.post = { [weak self] n in self?.activities.post(n) }
+        runner.media = { [weak self] c in self?.media.perform(c) }
+        runner.ducker = ai.ducker
+        ai.ducker.isSpeaking = { [weak self] in self?.pro.voice.isSpeaking ?? false }
+        ai.ducker.notchIsPlaying = { [weak self] in self?.media.nowPlaying?.isPlaying ?? false }
+        ai.ducker.notchCommand = { [weak self] c in self?.media.perform(c) }
+        runner.startTimer = { [weak self] m in self?.startTimer(.focus, minutes: m) }
+        rules = RuleEngine()
+        rules.runner = runner
+        rules.isActive = { [weak self] in self?.pro.isUnlocked ?? false }
+        rules.nextMeeting = { [weak self] in self?.calendar.next }
+        ai.rules = rules
+        KikiTry.submit = { [weak self] text in
+            guard let self else { return }
+            self.island.model.expand(pinned: true, wantsKeyFocus: false)
+            self.ai.submit(text: text)
+        }
+        ai.runner = runner
+        calendar.onRefresh = { [weak self] in self?.rules.reschedule() }
+        battery.onSnapshot = { [weak self] prev, cur in
+            self?.rules.handle(.battery(percent: cur.percent, previousPercent: prev?.percent, onAC: cur.onAC, previousOnAC: prev?.onAC))
+        }
+        bluetooth.onDevice = { [weak self] name, connected in self?.rules.handle(.bluetooth(name: name, connected: connected)) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            guard let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier,
+                  app.activationPolicy == .regular else { return }
+            let name = app.localizedName ?? "", bundle = app.bundleIdentifier
+            MainActor.assumeIsolated { self?.rules.handle(.appOpened(name: name, bundleID: bundle)) }
+        }
         ai.onChange = { [weak self] snap in self?.activities.setSession(snap) }
         media.onNotice = { [weak self] n in self?.activities.post(n) }
         focusTimer.onFinish = { [weak self] t in self?.timerFinished(t) }
         battery.onEvent = { [weak self] e in self?.activities.post(Self.batteryNotice(e)) }
-        downloads.onFile = { [weak self] url in self?.activities.post(Self.downloadNotice(url)) }
+        downloads.onFile = { [weak self] url in
+            self?.activities.post(Self.downloadNotice(url))
+            self?.rules.handle(.download(filename: url.lastPathComponent))
+        }
         calendar.onMeeting = { [weak self] n in self?.activities.post(n) }
         clipboard.onClip = { [weak self] n in self?.activities.post(n) }
         clipboard.onText = { [weak self] t in self?.pro.noteCopied(t) }
@@ -102,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 submit: { [weak self] t in self?.ai.submit(text: t) },
                 cancel: { [weak self] in self?.ai.cancel() },
                 approve: { [weak self] in self?.ai.approve() },
+                alwaysAllow: { [weak self] in self?.ai.alwaysAllow() },
                 reject: { [weak self] in self?.ai.reject() },
                 retry: { [weak self] in self?.ai.retry() },
                 dismiss: { [weak self] in self?.ai.dismiss() },
@@ -143,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(app: self, media: media, prefs: prefs)
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
         if hotKey == nil { Log.app.error("Could not register ⌃⌥N hotkey (in use by another app?)") }
+        setUpWakeWord()
         applyVoiceShortcut()
         prefs.$aiVoiceShortcut.removeDuplicates().dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.applyVoiceShortcut() } }.store(in: &cancellables)
@@ -156,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
         pro.scheduleAutoBrief()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { VoiceCapture.warmUp() }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await self?.license.revalidate(force: false)
@@ -163,22 +203,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
     }
 
+    private var wake: WakeListener?
+    private var wakeTimer: Timer?
+
+    /// Hands-free "Hey Kiki": listen only while enabled and Kiki is idle.
+    private func setUpWakeWord() {
+        let w = WakeListener()
+        wake = w
+        w.onWake = { [weak self] command in
+            guard let self else { return }
+            if command.isEmpty { self.ai.startVoice() }
+            else { self.island.model.expand(pinned: true, wantsKeyFocus: false); self.ai.submit(text: command, spoken: true) }
+        }
+        wakeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.wake else { return }
+                let idle = !self.ai.isActive
+                if self.prefs.handsFree && idle { w.start() } else if w.isRunning { w.stop() }
+            }
+        }
+        prefs.$handsFree.removeDuplicates().sink { on in
+            guard on else { return }
+            Task { @MainActor in _ = await VoiceCapture.requestPermissions() }
+        }.store(in: &cancellables)
+    }
+
     private func applyVoiceShortcut() {
         voiceHotKey?.invalidate(); voiceHotKey = nil
         guard prefs.aiVoiceShortcut else { prefs.voiceShortcutLabel = "mic button"; prefs.voiceShortcutNote = ""; return }
-        let mods = UInt32(controlKey | optionKey)
-        voiceHotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: mods) { [weak self] in self?.ai.toggleVoice() }
-        if voiceHotKey != nil { prefs.voiceShortcutLabel = "⌃⌥Space"; prefs.voiceShortcutNote = ""; return }
-        // Another app already owns ⌃⌥Space: fall back to ⌃⌥M so voice still has a shortcut.
-        Log.app.error("Could not register ⌃⌥Space (another app may own it); trying ⌃⌥M")
-        voiceHotKey = HotKey(keyCode: UInt32(kVK_ANSI_M), modifiers: mods) { [weak self] in self?.ai.toggleVoice() }
+        // Hold to talk, let go to send. A quick tap works like a switch: it keeps listening and finishes on silence.
+        func register(_ key: Int, _ mods: Int) -> HotKey? {
+            HotKey(keyCode: UInt32(key), modifiers: UInt32(mods), onRelease: { [weak self] in self?.ai.shortcutUp() }) { [weak self] in self?.ai.shortcutDown() }
+        }
+        voiceHotKey = register(kVK_Space, controlKey)
+        if voiceHotKey != nil { prefs.voiceShortcutLabel = "⌃Space"; prefs.voiceShortcutNote = ""; return }
+        Log.app.error("Could not register ⌃Space (another app may own it); trying ⌃⌥Space")
+        voiceHotKey = register(kVK_Space, controlKey | optionKey)
+        if voiceHotKey != nil {
+            prefs.voiceShortcutLabel = "⌃⌥Space"
+            prefs.voiceShortcutNote = "⌃Space is used by another app on this Mac (often the input-source switcher), so HeyKiki uses ⌃⌥Space."
+            return
+        }
+        voiceHotKey = register(kVK_ANSI_M, controlKey | optionKey)
         if voiceHotKey != nil {
             prefs.voiceShortcutLabel = "⌃⌥M"
-            prefs.voiceShortcutNote = "⌃⌥Space is used by another app on this Mac, so HeyKiki uses ⌃⌥M. Free ⌃⌥Space and relaunch HeyKiki to use it."
+            prefs.voiceShortcutNote = "⌃Space and ⌃⌥Space are used by other apps, so HeyKiki uses ⌃⌥M."
         } else {
-            Log.app.error("Could not register ⌃⌥M either")
             prefs.voiceShortcutLabel = "mic button"
-            prefs.voiceShortcutNote = "⌃⌥Space and ⌃⌥M are both used by other apps. Use the mic button in the Island."
+            prefs.voiceShortcutNote = "The voice shortcuts are used by other apps. Use the mic button in the Island."
         }
     }
 
@@ -259,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func timerFinished(_ t: FocusTimerState) {
+        rules?.handle(.timerFinished)
         let length = t.total >= 60 ? "\(Int((t.total / 60).rounded())) min" : "\(Int(t.total.rounded())) s"
         activities.post(IslandNotice(symbol: t.kind == .focus ? "checkmark.circle.fill" : "cup.and.saucer.fill",
                                      title: t.kind == .focus ? "Focus session complete" : "Break's over",
@@ -398,7 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license,
+            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license, rules: rules,
                                        showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -439,7 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
+            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -490,12 +563,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.writeDebugState()
             }
         case "approve": ai.approve()
+        case "always": ai.alwaysAllow()
         case "reject": ai.reject()
         case "cancel": ai.cancel()
         case "retry": ai.retry()
         case "dismiss": ai.dismiss()
         case "type": ai.startTyping()
         case "voice": ai.toggleVoice()
+        case "hold": ai.shortcutDown()
+        case "release": ai.shortcutUp()
         case "view": ai.viewResult()
         case "provider": if let p = arg("kind").flatMap(ProviderKind.init(rawValue:)) { prefs.aiProvider = p }
         case "preview":
@@ -504,6 +580,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ai.devPreview(name)
         default: break
         }
+    }
+
+    /// Developer-only rule hooks (heykiki://dev/rules/...): feed events to the rules engine without the real hardware.
+    private func devRules(_ parts: [String], _ url: URL) {
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
+        switch parts.first ?? "" {
+        case "battery":
+            let pct = Int(arg("percent") ?? "29") ?? 29, prev = Int(arg("prev") ?? "31") ?? 31
+            rules.handle(.battery(percent: pct, previousPercent: prev, onAC: arg("ac") == "1", previousOnAC: arg("prevac").map { $0 == "1" } ?? (arg("ac") == "1")))
+        case "bluetooth": rules.handle(.bluetooth(name: arg("name") ?? "AirPods Pro", connected: arg("connected") != "0"))
+        case "download": rules.handle(.download(filename: arg("name") ?? "HeyKiki.dmg"))
+        case "timer": rules.handle(.timerFinished)
+        case "app": rules.handle(.appOpened(name: arg("name") ?? "Xcode", bundleID: nil))
+        case "wake": rules.handle(.wake)
+        case "clear": rules.removeAll()
+        case "run": if let r = rules.rules.first(where: { $0.id.hasPrefix(arg("id") ?? "") || $0.description.lowercased().contains((arg("text") ?? "\u{0}").lowercased()) }) { rules.execute(r, force: true) }
+        default: break
+        }
+        writeDebugState()
     }
 
     /// Developer-only Pro hooks (heykiki://dev/pro/...): trigger each Pro behaviour without waiting for its real moment.
@@ -604,6 +700,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "assistant-demo": runAssistantDemo()
             case "ai": devAI(Array(parts.dropFirst()), url)
             case "pro": devPro(Array(parts.dropFirst()), url)
+            case "rules": devRules(Array(parts.dropFirst()), url)
+            case "media":   // heykiki://dev/media/pause|play|toggle: the same path as the notch buttons
+                let w = parts.dropFirst().first
+                media.perform(w == "pause" ? .pause : (w == "play" ? .play : .togglePlayPause))
+            case "spotify":   // heykiki://dev/spotify?q=blinding%20lights&keys=tab,return
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                                let q = items.first(where: { $0.name == "q" })?.value ?? "blinding lights"
+                Task { @MainActor in
+                                        do { _ = try await self.runner.perform(.playMusic(q, app: "Spotify")) } catch { Log.app.error("spotify dev: \(String(describing: error))") }
+                }
             case "notice": showDemoNotice()
             case "snapshot": snapshotWindows(name: parts.dropFirst().first ?? "snap")
             case "fullscreen-test": runFullScreenTest()

@@ -77,6 +77,26 @@ enum TextInjector {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sendKey(0, command: true) }
     }
 
+    /// Presses one named key ("return", "tab", "down", "cmd+l" …) in the app in front (activating `pid` first when given).
+    /// Only a fixed list of keys is allowed. Returns false without Accessibility permission or for an unknown key.
+    @discardableResult
+    static func press(_ name: String, intoApp pid: pid_t? = nil) -> Bool {
+        let keys: [String: (CGKeyCode, Bool, Bool)] = [   // code, command, shift
+            "return": (36, false, false), "tab": (48, false, false), "shift+tab": (48, false, true), "down": (125, false, false), "up": (126, false, false),
+            "space": (49, false, false), "escape": (53, false, false), "cmd+l": (37, true, false), "cmd+k": (40, true, false)]
+        guard hasPermission, let k = keys[name.lowercased()] else { return false }
+        if let pid, let app = NSRunningApplication(processIdentifier: pid), !app.isActive { app.activate() }
+        let src = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: k.0, keyDown: down)
+            var f: CGEventFlags = []
+            if k.1 { f.insert(.maskCommand) }; if k.2 { f.insert(.maskShift) }
+            e?.flags = f
+            e?.post(tap: .cghidEventTap)
+        }
+        return true
+    }
+
     private static func sendKey(_ key: CGKeyCode, command: Bool) {
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {

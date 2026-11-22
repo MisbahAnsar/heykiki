@@ -7,6 +7,8 @@ import NudgeCore
 @MainActor
 final class BatteryMonitor {
     var onEvent: ((BatteryEvent) -> Void)?
+    /// Every power-source change with the previous and current readings (Kiki Rules use it for custom thresholds).
+    var onSnapshot: ((_ previous: BatterySnapshot?, _ current: BatterySnapshot) -> Void)?
     private var source: CFRunLoopSource?
     private var last: BatterySnapshot?
 
@@ -33,7 +35,9 @@ final class BatteryMonitor {
     private func changed() {
         guard let now = Self.read() else { return }
         let events = BatteryLogic.events(previous: last, current: now)
+        let before = last
         last = now
+        onSnapshot?(before, now)
         events.forEach { onEvent?($0) }
     }
 

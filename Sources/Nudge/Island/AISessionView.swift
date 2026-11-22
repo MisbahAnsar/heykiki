@@ -9,6 +9,7 @@ struct AIControls {
     var submit: (String) -> Void = { _ in }
     var cancel: () -> Void = {}
     var approve: () -> Void = {}
+    var alwaysAllow: () -> Void = {}
     var reject: () -> Void = {}
     var retry: () -> Void = {}
     var dismiss: () -> Void = {}
@@ -126,7 +127,7 @@ struct AISessionView: View {
         case .listening, .transcribing:
             VStack(alignment: .leading, spacing: 8) {
                 VoiceWaveform(level: s.level, tint: aiAccent, bars: 34, height: 28).frame(maxWidth: .infinity)
-                Text(s.transcript.isEmpty ? "Try “summarize this folder”, “explain my selection” or “diagnose what I copied”." : s.transcript)
+                ListeningHint(transcript: s.transcript)
                     .font(.system(size: s.transcript.isEmpty ? 11.5 : 13, weight: s.transcript.isEmpty ? .regular : .medium))
                     .foregroundStyle(Color.white.opacity(s.transcript.isEmpty ? 0.45 : 0.92))
                     .lineLimit(3)
@@ -190,6 +191,9 @@ struct AISessionView: View {
         case .capture?: return "Add"
         case .copyReply?: return a?.title.hasPrefix("Copy this result") == true ? "Copy" : "Copy reply"
         case .replaceText?: return "Replace"
+        case .saveRule?: return a?.title.hasPrefix("Delete") == true ? "Delete" : "Save rule"
+        case .runShortcut?: return "Run it"
+        case .controlApp?: return "Do it"
         default: return a?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"
         }
     }
@@ -209,6 +213,10 @@ struct AISessionView: View {
             case .needsApproval:
                 Spacer()
                 PillButton(title: "Cancel", symbol: nil, action: ai.reject)
+                if let k = s.approval?.kind, ApprovalPolicy.canAlwaysAllow(k) {
+                    PillButton(title: "Always allow", symbol: nil, action: ai.alwaysAllow)
+                        .help(ApprovalPolicy.explanation(k) + ". Change it any time in Settings › Pro.")
+                }
                 PillButton(title: Self.approveTitle(s.approval),
                            symbol: "checkmark", prominent: true, action: ai.approve)
             case .completed:
@@ -317,7 +325,7 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : (a.kind == .replaceText ? "arrow.left.arrow.right" : "doc.text")))).font(.system(size: 11))
+                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : (a.kind == .replaceText ? "arrow.left.arrow.right" : (a.kind == .saveRule ? "bolt.fill" : (a.kind == .runShortcut ? "play.square.fill" : (a.kind == .controlApp ? "keyboard" : "doc.text"))))))).font(.system(size: 11))
                 Text(a.subject).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Color.white.opacity(0.85))
@@ -403,6 +411,22 @@ struct AICompactTrailing: View {
         case .completed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.green)
         case .failed: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)
         case .cancelled, .idle: Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.white.opacity(0.5))
+        }
+    }
+}
+
+/// The line under the listening orb: what you're saying, or a rotating example of what you could say.
+struct ListeningHint: View {
+    let transcript: String
+    var body: some View {
+        if transcript.isEmpty {
+            TimelineView(.periodic(from: .now, by: 4)) { ctx in
+                let lines = KikiExamples.listening
+                let i = lines.isEmpty ? 0 : Int(ctx.date.timeIntervalSince1970 / 4) % lines.count
+                Text(lines.isEmpty ? "" : lines[i]).id(i).transition(.opacity)
+            }
+        } else {
+            Text(transcript)
         }
     }
 }

@@ -36,10 +36,8 @@ struct ProTab: View {
                     }
                     .padding(.top, 2)
                 }
-                Toggle("Confirm before adding reminders and notes", isOn: $prefs.proConfirmCapture)
-                    .toggleStyle(.switch).tint(Kiki.sun).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2)
-                    .padding(.horizontal, 4)
-                info(.capture, tint: .green, hint: "Say “remind me to call Sam tomorrow at 9”, “take a note that…” or “I promised Priya the deck by Friday”. Kiki does it right away (turn on confirmation above if you prefer).")
+                approvalsCard
+                info(.capture, tint: .green, hint: "Say “remind me to call Sam tomorrow at 9”, “take a note that…” or “I promised Priya the deck by Friday”. Kiki does it right away (change this under “Always allow”).")
                 info(.modes, tint: .teal, hint: "Say “start deep work” or “wind down”. Now: \(pro.mode.title).")
                 row(.coaching, tint: .red, on: $prefs.proCoaching) {
                     Text("Streak: \(pro.focus.streak()) day\(pro.focus.streak() == 1 ? "" : "s") · best \(pro.focus.bestStreak()) · today \(pro.focus.minutes(on: Date())) min")
@@ -62,6 +60,28 @@ struct ProTab: View {
             .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
         }
         .scrollIndicators(.never)
+    }
+
+    /// "Always allow": which Allow cards Kiki may skip. Writing files and cloud sending always ask.
+    private var approvalsCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Always allow").font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+            Text("Kiki asks with an Allow card before she changes anything. Turn a switch on to let her skip that card. The “Always allow” button on a card does the same.")
+                .font(.system(size: 11.5)).foregroundStyle(Kiki.ink3).fixedSize(horizontal: false, vertical: true)
+            approvalToggle(ApprovalPolicy.explanation(.capture), isOn: Binding(get: { !prefs.proConfirmCapture }, set: { prefs.proConfirmCapture = !$0 }))
+            approvalToggle(ApprovalPolicy.explanation(.copyReply), isOn: $prefs.autoAllowCopy)
+            approvalToggle(ApprovalPolicy.explanation(.replaceText), isOn: $prefs.autoAllowReplace)
+            approvalToggle(ApprovalPolicy.explanation(.runShortcut), isOn: $prefs.autoAllowShortcut)
+            approvalToggle(ApprovalPolicy.explanation(.controlApp), isOn: $prefs.autoAllowAppControl)
+            Text("Typing into a field with “type …” never asks and never presses Return. Writing files, sending text to a cloud model and saving a rule always ask.")
+                .font(.system(size: 11)).foregroundStyle(Kiki.ink3).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(15).kikiGlass(radius: 16, opacity: 0.72)
+    }
+
+    private func approvalToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn).toggleStyle(.switch).tint(Kiki.sun)
+            .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2)
     }
 
     private var licenseCard: some View {

@@ -66,6 +66,8 @@ final class NudgePreferences: ObservableObject {
     @Published var aiModel: String { didSet { defaults.set(aiModel, forKey: Keys.aiModel) } }
     @Published var ollamaModel: String { didSet { defaults.set(ollamaModel, forKey: Keys.ollamaModel) } }
     @Published var aiSpeakResponses: Bool { didSet { defaults.set(aiSpeakResponses, forKey: Keys.aiSpeak) } }
+    @Published var pauseMusicWhileTalking: Bool { didSet { defaults.set(pauseMusicWhileTalking, forKey: Keys.pauseMusic) } }
+    @Published var handsFree: Bool { didSet { defaults.set(handsFree, forKey: Keys.handsFree) } }
     @Published var aiVoiceShortcut: Bool { didSet { defaults.set(aiVoiceShortcut, forKey: Keys.aiVoiceShortcut) } }
     /// Not persisted: the voice shortcut that actually registered (⌃⌥Space, or ⌃⌥M if another app owns it).
     @Published var voiceShortcutLabel = "⌃⌥Space"
@@ -84,11 +86,16 @@ final class NudgePreferences: ObservableObject {
     @Published var proCoaching: Bool { didSet { defaults.set(proCoaching, forKey: Keys.proCoaching) } }
     /// Ask before saving a reminder or note you asked for by voice. Off: she just does it (file writes and reply copies always ask).
     @Published var proConfirmCapture: Bool { didSet { defaults.set(proConfirmCapture, forKey: Keys.proConfirmCapture) } }
+    /// "Always allow": skip the Allow card for copying drafted replies / results, and for replacing selected text. Off by default.
+    @Published var autoAllowCopy: Bool { didSet { defaults.set(autoAllowCopy, forKey: Keys.autoAllowCopy) } }
+    @Published var autoAllowReplace: Bool { didSet { defaults.set(autoAllowReplace, forKey: Keys.autoAllowReplace) } }
+    @Published var autoAllowAppControl: Bool { didSet { defaults.set(autoAllowAppControl, forKey: Keys.autoAllowAppControl) } }
+    @Published var autoAllowShortcut: Bool { didSet { defaults.set(autoAllowShortcut, forKey: Keys.autoAllowShortcut) } }
     let developerMode: Bool
 
     enum Keys {
         static let proVoice = "ProVoice", proSpokenAlerts = "ProSpokenAlerts", proBriefs = "ProBriefs"
-        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture"
+        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace", autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
@@ -99,7 +106,7 @@ final class NudgePreferences: ObservableObject {
         static let volumeHUD = "ActivityVolumeHUD", clipboard = "ActivityClipboard", bluetooth = "ActivityBluetooth"
         static let developerMode = "NudgeDeveloperMode", onboardingVersion = "OnboardingCompletedVersion"
         static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
-        static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut", aiLastProject = "AILastProject"
+        static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut", handsFree = "HandsFreeWake", pauseMusic = "PauseMusicWhileTalking", aiLastProject = "AILastProject"
     }
 
     init(config: NudgeConfig, defaults: UserDefaults = .standard) {
@@ -114,9 +121,9 @@ final class NudgePreferences: ObservableObject {
             Keys.volumeHUD: true, Keys.clipboard: true, Keys.bluetooth: true,
             Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
             Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
-            Keys.aiSpeak: false, Keys.aiVoiceShortcut: true,
+            Keys.aiSpeak: false, Keys.aiVoiceShortcut: true, Keys.handsFree: false, Keys.pauseMusic: true,
             Keys.proVoice: true, Keys.proSpokenAlerts: true, Keys.proBriefs: true, Keys.proClipMemory: true,
-            Keys.proMeetingBriefs: true, Keys.proCoaching: true, Keys.proConfirmCapture: false,
+            Keys.proMeetingBriefs: true, Keys.proCoaching: true, Keys.proConfirmCapture: false, Keys.autoAllowCopy: false, Keys.autoAllowReplace: false, Keys.autoAllowShortcut: false, Keys.autoAllowAppControl: false,
         ])
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
@@ -147,6 +154,8 @@ final class NudgePreferences: ObservableObject {
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? "llama3.2"
         aiSpeakResponses = defaults.bool(forKey: Keys.aiSpeak)
         aiVoiceShortcut = defaults.bool(forKey: Keys.aiVoiceShortcut)
+        handsFree = defaults.bool(forKey: Keys.handsFree)
+        pauseMusicWhileTalking = defaults.bool(forKey: Keys.pauseMusic)
         proVoice = defaults.bool(forKey: Keys.proVoice)
         proSpokenAlerts = defaults.bool(forKey: Keys.proSpokenAlerts)
         proBriefs = defaults.bool(forKey: Keys.proBriefs)
@@ -154,6 +163,10 @@ final class NudgePreferences: ObservableObject {
         proMeetingBriefs = defaults.bool(forKey: Keys.proMeetingBriefs)
         proCoaching = defaults.bool(forKey: Keys.proCoaching)
         proConfirmCapture = defaults.bool(forKey: Keys.proConfirmCapture)
+        autoAllowCopy = defaults.bool(forKey: Keys.autoAllowCopy)
+        autoAllowReplace = defaults.bool(forKey: Keys.autoAllowReplace)
+        autoAllowShortcut = defaults.bool(forKey: Keys.autoAllowShortcut)
+        autoAllowAppControl = defaults.bool(forKey: Keys.autoAllowAppControl)
         developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
     }
 }

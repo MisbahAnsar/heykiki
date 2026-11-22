@@ -37,7 +37,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
         case .automationBrave: return "Reads the open.spotify.com tab title in Brave. No extension, never opens Brave."
         case .accessibility: return "Media keys for web players, and reading text you select when you ask Kiki about it."
-        case .microphone: return "Only after you press ⌃⌥Space or tap the mic. Nothing is recorded."
+        case .microphone: return "Only while you hold ⌃Space or after you tap the mic. Nothing is recorded."
         case .speech: return "Turns what you say into text on this Mac."
         case .calendar: return "Your next meeting about 5 minutes before it starts, with a Join button."
         case .bluetooth: return "A small notice when AirPods or other devices connect or disconnect."

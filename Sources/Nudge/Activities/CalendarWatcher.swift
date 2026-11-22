@@ -13,6 +13,8 @@ final class CalendarWatcher {
     private(set) static var status: Status = .off
 
     var onMeeting: ((IslandNotice) -> Void)?
+    /// After every refresh of the next meeting (Kiki Rules reschedule their meeting triggers).
+    var onRefresh: (() -> Void)?
     /// The meeting the expanded Island shows (nil when nothing relevant in the next 12 hours).
     private(set) var next: MeetingCandidate?
     /// Meetings starting later today after `next`.
@@ -82,6 +84,7 @@ final class CalendarWatcher {
         t.tolerance = 2
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        onRefresh?()
     }
 
     /// Timed meetings on `day` (empty unless Calendar access is allowed). Read on demand for the daily brief.

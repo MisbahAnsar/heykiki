@@ -517,7 +517,7 @@ private struct ExpandedMediaView: View {
                     Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(IslandButtonStyle(diameter: 28))
-                .help("Ask Kiki (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .help("Ask Kiki (hold ⌃Space to talk, let go to send)")
                 .accessibilityLabel("Ask Kiki")
                 VStack(alignment: .trailing, spacing: 8) {
                     Image(systemName: item.source.symbolName)
@@ -650,7 +650,7 @@ private struct ExpandedIdleView: View {
                 }
                 .buttonStyle(IslandButtonStyle(diameter: 34))
                 .padding(.leading, 8)
-                .help("Ask Kiki (voice shortcut ⌃⌥Space, or ⌃⌥M if Space is taken)")
+                .help("Ask Kiki (hold ⌃Space to talk, let go to send)")
                 .accessibilityLabel("Ask Kiki")
                 if actions.timerAvailable() {
                     Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {

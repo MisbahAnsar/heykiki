@@ -674,6 +674,143 @@ do {
     check(IntentClassifier.parse(#"{"intent":"timer","when":"10 minutes"}"#, utterance: "x") == .timer(minutes: 10), "classifier: timer")
 }
 
+// MARK: Always allow
+do {
+    check(ApprovalPolicy.canAlwaysAllow(.capture) && ApprovalPolicy.canAlwaysAllow(.copyReply) && ApprovalPolicy.canAlwaysAllow(.replaceText), "approvals: copy, replace and capture may be always-allowed")
+    check(!ApprovalPolicy.canAlwaysAllow(.writeFile) && !ApprovalPolicy.canAlwaysAllow(.sendContext), "approvals: files and cloud sending are never skipped")
+    check([ApprovalRequest.Kind.capture, .copyReply, .replaceText, .writeFile, .sendContext].allSatisfy { !ApprovalPolicy.explanation($0).isEmpty }, "approvals: every kind is explained")
+}
+
+// MARK: Rules
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 25, hour: 10, minute: 0))!   // Wednesday
+    func rule(_ u: String) -> ParsedRule? { RuleParser.parse(u, now: now, calendar: cal) }
+    func trig(_ u: String) -> RuleTrigger? { rule(u)?.trigger }
+    func acts(_ u: String) -> [RuleAction] { rule(u)?.actions ?? [] }
+
+    // Triggers
+    check(trig("when my battery hits 30%, tell me to plug in") == .batteryBelow(30), "rules: battery 30%")
+    check(trig("whenever my battery is low, remind me to plug in") == .batteryBelow(20), "rules: battery low")
+    check(trig("when I plug in my charger, say charging") == .chargerConnected && trig("when I unplug my mac, tell me to take it with me") == .chargerDisconnected, "rules: charger")
+    check(trig("when my AirPods connect, resume the music") == .bluetooth(connected: true, nameContains: "airpods"), "rules: airpods connect")
+    check(trig("when my airpods disconnect, pause the music") == .bluetooth(connected: false, nameContains: "airpods"), "rules: airpods disconnect")
+    check(trig("when any bluetooth device connects, say a device connected") == .bluetooth(connected: true, nameContains: nil), "rules: any bluetooth")
+    check(trig("when a dmg finishes downloading, tell me to open it") == .download(ext: "dmg", nameContains: nil), "rules: dmg download")
+    check(trig("whenever a .pdf download finishes, say done") == .download(ext: "pdf", nameContains: nil), "rules: .pdf download")
+    check(trig("when a download finishes, show done in the notch") == .download(ext: nil, nameContains: nil), "rules: any download")
+    check(trig("10 minutes before every meeting, tell me to get ready") == .calendar(minutesBefore: 10), "rules: 10 min before meetings")
+    check(trig("when a meeting starts, pause the music") == .calendar(minutesBefore: 0), "rules: meeting starts")
+    check(trig("when my focus timer ends, tell me to take a break") == .timerFinished, "rules: timer ends")
+    check(trig("when I open Xcode, start a 50 minute timer") == .appOpened("Xcode"), "rules: app opened")
+    check(trig("when I open my mac, give me my morning brief") == .wake, "rules: wake")
+    // Times
+    check(trig("every weekday at 6pm remind me to stretch") == .time(RuleSchedule(days: RuleSchedule.weekdays, hour: 18, minute: 0)), "rules: weekdays 6pm")
+    check(trig("every day at 9:30 am tell me to check my email") == .time(RuleSchedule(days: [], hour: 9, minute: 30)), "rules: every day 9:30")
+    check(trig("every hour, remind me to drink water") == .time(RuleSchedule(everyMinutes: 60)), "rules: every hour")
+    check(trig("every 45 minutes tell me to stand up") == .time(RuleSchedule(everyMinutes: 45)), "rules: every 45 minutes")
+    check(trig("every friday at 4pm, tell me to write the weekly update") == .time(RuleSchedule(days: [6], hour: 16, minute: 0)), "rules: every friday")
+    check(trig("tell me to stretch every evening") == .time(RuleSchedule(days: [], hour: 18, minute: 0)), "rules: every evening")
+    check(trig("at 7am on weekdays give me my morning brief") == .time(RuleSchedule(days: RuleSchedule.weekdays, hour: 7, minute: 0)), "rules: 7am weekdays")
+    // Actions and order of clauses
+    check(acts("when my battery hits 30%, tell me to plug in") == [.notify("Plug in"), .speak("Plug in")], "rules: tell me")
+    check(acts("when my airpods connect, play music and set the volume to 40") == [.media(.play), .volume(40)], "rules: play + volume")
+    check(acts("pause the music whenever a meeting starts") == [.media(.pause)] && trig("pause the music whenever a meeting starts") == .calendar(minutesBefore: 0), "rules: action first")
+    check(acts("when I open Xcode, start a 50 minute timer") == [.startTimer(50)], "rules: timer action")
+    check(acts("every morning open github.com") == [.openURL("https://github.com")], "rules: open url")
+    check(acts("when a dmg finishes downloading, open the downloads app") == [.openApp("Downloads")], "rules: open app")
+    check(acts("every weekday at 9 run my morning setup shortcut") == [.runShortcut("morning setup")], "rules: shortcut")
+    check(acts("when my battery drops to 15% tell me my battery is low") == [.notify("Your battery is low"), .speak("Your battery is low")] || acts("when my battery drops to 15% tell me my battery is low").count == 2, "rules: two-part message")
+    check(acts("when I plug in my charger, mute my mac") == [.volume(nil)], "rules: mute")
+    // Not rules
+    check(rule("what should I do when my battery is low") == nil && rule("remind me to call mom tomorrow at 9") == nil && rule("pause the music") == nil && rule("when is my next meeting") == nil, "rules: ordinary requests are not rules")
+    check(RuleParser.parse("when my battery hits 30%", now: now, calendar: cal) == nil && RuleParser.parse("when it rains", now: now, calendar: cal) == nil, "rules: needs a trigger and an action")
+    // Routing
+    if case .createRule(let p, _)? = ProIntentRouter.route("whenever my battery hits 25% tell me to plug in", now: now, calendar: cal) { check(p.trigger == .batteryBelow(25), "rules: routed create") } else { check(false, "rules: routed create") }
+    check(ProIntentRouter.route("what rules do I have", now: now, calendar: cal) == .listRules && ProIntentRouter.route("delete the battery rule", now: now, calendar: cal) == .deleteRule("battery"), "rules: list and delete")
+    check(ProIntentRouter.route("turn off the airpods rule", now: now, calendar: cal) == .toggleRule("airpods", enabled: false) && ProIntentRouter.route("turn on the airpods rule", now: now, calendar: cal) == .toggleRule("airpods", enabled: true), "rules: toggle")
+    check(ProIntentRouter.route("what should I do when my battery is low", now: now, calendar: cal) == nil, "rules: a question is not a rule")
+    if case .ruleRequest? = ProIntentRouter.route("from now on whenever the wind blows I want a hug", now: now, calendar: cal) { check(true, "rules: unreadable rule goes to the model") } else { check(false, "rules: unreadable rule goes to the model") }
+    // Control commands
+    check(ProIntentRouter.route("pause the music", now: now, calendar: cal) == .control([.media(.pause)]) && ProIntentRouter.route("skip this song", now: now, calendar: cal) == .control([.media(.next)]), "control: music")
+    check(ProIntentRouter.route("set the volume to 30", now: now, calendar: cal) == .control([.volume(30)]) && ProIntentRouter.route("mute", now: now, calendar: cal) == .control([.volume(nil)]), "control: volume")
+    check(ProIntentRouter.route("open Xcode", now: now, calendar: cal) == .control([.openApp("Xcode")]) && ProIntentRouter.route("open github.com", now: now, calendar: cal) == .control([.openURL("https://github.com")]), "control: open app and link")
+    check(ProIntentRouter.route("run my morning setup shortcut", now: now, calendar: cal) == .control([.runShortcut("morning setup")]), "control: shortcut")
+    check(ProIntentRouter.route("can you pause the music please", now: now, calendar: cal) == .control([.media(.pause)]), "control: polite")
+    check(ProIntentRouter.route("tell me a joke", now: now, calendar: cal) == nil && ProIntentRouter.route("what is a shortcut", now: now, calendar: cal) == nil, "control: not triggered by chat")
+    check(ProIntent.control([.media(.pause)]).requiresPro == false && ProIntent.control([.openApp("Xcode")]).requiresPro == true, "control: music is free, opening apps is Pro")
+    // Matching
+    let ev: (Int, Int?, Bool, Bool?) -> RuleEvent = { RuleEvent.battery(percent: $0, previousPercent: $1, onAC: $2, previousOnAC: $3) }
+    check(RuleMatcher.matches(.batteryBelow(30), ev(29, 31, false, false)) && !RuleMatcher.matches(.batteryBelow(30), ev(28, 29, false, false)) && !RuleMatcher.matches(.batteryBelow(30), ev(29, 31, true, true)), "match: battery fires once on the way down, never while charging")
+    check(RuleMatcher.matches(.chargerConnected, ev(50, 50, true, false)) && !RuleMatcher.matches(.chargerConnected, ev(51, 50, true, true)) && RuleMatcher.matches(.chargerDisconnected, ev(50, 50, false, true)), "match: charger")
+    check(RuleMatcher.matches(.bluetooth(connected: true, nameContains: "airpods"), .bluetooth(name: "Misbah's AirPods Pro", connected: true)) && !RuleMatcher.matches(.bluetooth(connected: true, nameContains: "airpods"), .bluetooth(name: "Magic Mouse", connected: true)) && RuleMatcher.matches(.bluetooth(connected: false, nameContains: nil), .bluetooth(name: "X", connected: false)), "match: bluetooth")
+    check(RuleMatcher.matches(.download(ext: "dmg", nameContains: nil), .download(filename: "HeyKiki.DMG")) && !RuleMatcher.matches(.download(ext: "dmg", nameContains: nil), .download(filename: "a.pdf")) && RuleMatcher.matches(.download(ext: nil, nameContains: "invoice"), .download(filename: "Invoice-0042.pdf")), "match: downloads")
+    check(RuleMatcher.matches(.appOpened("Xcode"), .appOpened(name: "Xcode", bundleID: "com.apple.dt.Xcode")) && !RuleMatcher.matches(.appOpened("Xcode"), .appOpened(name: "Safari", bundleID: nil)), "match: app")
+    check(RuleMatcher.matches(.calendar(minutesBefore: 10), .meetingSoon(title: "x", minutesBefore: 10)) && !RuleMatcher.matches(.calendar(minutesBefore: 10), .meetingSoon(title: "x", minutesBefore: 5)), "match: meeting")
+    // Schedules
+    let weekdays6 = RuleSchedule(days: RuleSchedule.weekdays, hour: 18, minute: 0)
+    check(weekdays6.nextFire(after: now, calendar: cal) == cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 25, hour: 18)), "schedule: later today")
+    let fri = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 27, hour: 19))!
+    check(weekdays6.nextFire(after: fri, calendar: cal) == cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 30, hour: 18)), "schedule: skips the weekend")
+    check(RuleSchedule(everyMinutes: 45).nextFire(after: now, calendar: cal) == now.addingTimeInterval(45 * 60) && RuleSchedule(everyMinutes: 1).nextFire(after: now, calendar: cal) == now.addingTimeInterval(5 * 60), "schedule: intervals (min 5)")
+    // Limiter and validation
+    check(RuleLimiter.allow(lastFired: nil, recentFires: [], now: now) && !RuleLimiter.allow(lastFired: now.addingTimeInterval(-5), recentFires: [], now: now) && RuleLimiter.allow(lastFired: now.addingTimeInterval(-30), recentFires: [], now: now), "limiter: minimum gap")
+    check(!RuleLimiter.allow(lastFired: nil, recentFires: Array(repeating: now.addingTimeInterval(-60), count: 30), now: now), "limiter: hourly cap")
+    check(RuleValidator.problem(KikiRule(trigger: .batteryBelow(30), actions: [.notify("hi")])) == nil && RuleValidator.problem(KikiRule(trigger: .batteryBelow(1), actions: [.notify("hi")])) != nil && RuleValidator.problem(KikiRule(trigger: .timerFinished, actions: [])) != nil, "validator: basics")
+    check(RuleValidator.problem(KikiRule(trigger: .timerFinished, actions: [.openURL("http://evil.example")])) != nil && RuleValidator.problem(KikiRule(trigger: .timerFinished, actions: [.openURL("https://github.com")])) == nil, "validator: only https links")
+    check(RuleValidator.problem(KikiRule(trigger: .time(RuleSchedule(everyMinutes: 2)), actions: [.notify("x")])) != nil, "validator: not more often than 5 minutes")
+    // Description and storage
+    let r1 = KikiRule(trigger: .batteryBelow(30), actions: [.notify("Plug in"), .speak("Plug in"), .media(.pause)])
+    check(r1.description == "When your battery drops to 30%, show “Plug in” in the notch, say “Plug in” and pause the music.", "describe: battery rule")
+    check(KikiRule(trigger: .time(RuleSchedule(days: RuleSchedule.weekdays, hour: 18, minute: 0)), actions: [.notify("Stretch")]).description == "When it's 6:00 PM every weekday, show “Stretch” in the notch.", "describe: time rule")
+    check(KikiRule(trigger: .bluetooth(connected: true, nameContains: "airpods"), actions: [.media(.play)]).description == "When your airpods connects, play music.", "describe: bluetooth rule")
+    let enc = try? JSONEncoder().encode([r1]); check(enc.flatMap { try? JSONDecoder().decode([KikiRule].self, from: $0) } == [r1], "rules: store round-trips")
+    check(!RuleAction.notify("x").requiresPro && !RuleAction.media(.play).requiresPro && RuleAction.openApp("Xcode").requiresPro && RuleAction.runShortcut("x").leavesHeyKiki, "rules: free vs Pro actions")
+}
+
+// MARK: App names
+do {
+    let apps = ["Xcode", "Safari", "Visual Studio Code", "Google Chrome", "Brave Browser", "Spotify", "System Settings", "Notes", "WhatsApp", "Slack"]
+    check(AppNameMatcher.best("xcode", in: apps) == "Xcode" && AppNameMatcher.best("Visual Studio Code", in: apps) == "Visual Studio Code", "apps: exact")
+    check(AppNameMatcher.best("brave", in: apps) == "Brave Browser" && AppNameMatcher.best("chrome", in: apps) == "Google Chrome" && AppNameMatcher.best("settings", in: apps) == "System Settings", "apps: partial names")
+    check(AppNameMatcher.best("x code", in: apps) == "Xcode" && AppNameMatcher.best("spotfy", in: apps) == "Spotify", "apps: small mishearings")
+    check(AppNameMatcher.best("photoshop", in: apps) == nil && AppNameMatcher.best("a", in: apps) == nil, "apps: no match")
+}
+
+// MARK: Rule classifier
+do {
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"battery_below","value":"30"},"actions":[{"type":"notify","value":"plug in"}]}"#) == ParsedRule(trigger: .batteryBelow(30), actions: [.notify("Plug in"), .speak("Plug in")]), "classifier-rule: battery")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"time","days":"weekdays","time":"18:00","every_minutes":0},"actions":[{"type":"notify","value":"Stretch"}]}"#)?.trigger == .time(RuleSchedule(days: RuleSchedule.weekdays, hour: 18, minute: 0)), "classifier-rule: weekdays 18:00")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"bluetooth_connect","value":"AirPods"},"actions":[{"type":"media","value":"play"},{"type":"volume","value":"40"}]}"#) == ParsedRule(trigger: .bluetooth(connected: true, nameContains: "airpods"), actions: [.media(.play), .volume(40)]), "classifier-rule: airpods")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"time","every_minutes":45},"actions":[{"type":"open_url","value":"github.com"}]}"#)?.actions == [.openURL("https://github.com")], "classifier-rule: link normalised")
+    check(RuleClassifier.parse(#"{"is_rule":false}"#) == nil && RuleClassifier.parse("nope") == nil, "classifier-rule: not a rule / garbage")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"battery_below","value":"1"},"actions":[{"type":"notify","value":"x"}]}"#) == nil, "classifier-rule: invalid values rejected")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"wake"},"actions":[{"type":"rm_rf","value":"/"}]}"#) == nil, "classifier-rule: unknown actions are dropped, empty rules rejected")
+    check(RuleClassifier.parse(#"{"is_rule":true,"trigger":{"type":"wake"},"actions":[{"type":"open_url","value":"http://evil.example"}]}"#) == nil, "classifier-rule: non-https links rejected")
+}
+
+// MARK: Examples
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = cal.date(from: DateComponents(timeZone: cal.timeZone, year: 2026, month: 11, day: 25, hour: 10))!
+    check(KikiExamples.groups.count >= 6 && KikiExamples.groups.allSatisfy { !$0.items.isEmpty && !$0.blurb.isEmpty }, "examples: groups")
+    var routedWell = true
+    for g in KikiExamples.groups {
+        for e in g.items {
+            let r = ProIntentRouter.route(e.text, now: now, calendar: cal)
+            switch e.kind {
+            case .rule: if case .createRule? = r {} else { routedWell = false; print("example not a rule:", e.text) }
+            case .control: if case .control? = r {} else if case .timer? = r {} else { routedWell = false; print("example not control:", e.text) }
+            case .pro: if r == nil { routedWell = false; print("example not routed:", e.text) }
+            case .needsSelection: if case .transform? = r {} else { routedWell = false; print("example not a transform:", e.text) }
+            case .chat: if r != nil || IntentRouter.route(e.text) != nil { routedWell = false; print("example should be chat:", e.text) }
+            }
+        }
+    }
+    check(routedWell, "examples: every example does what it says")
+    check(KikiExamples.listening.count >= 6 && KikiExamples.groups.flatMap(\.items).filter(\.tryable).count > 15, "examples: rotating lines and tryable examples")
+}
+
 // MARK: Pro
 do {
     var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
@@ -796,6 +933,115 @@ do {
     check(ProIntentRouter.route("what's my streak", now: now, calendar: cal) == .streak, "intent: streak")
     check(ProIntentRouter.route("summarize this folder", now: now, calendar: cal) == nil, "intent: free actions untouched")
     if case .capture(let c)? = ProIntentRouter.route("remind me to stretch in 30 minutes", now: now, calendar: cal) { check(c.kind == .reminder, "intent: capture") } else { check(false, "intent: capture") }
+}
+
+do {
+    check(WakeWord.match("Hey Kiki") == "", "wake: plain")
+    check(WakeWord.match("hey kiki set a timer for five minutes") == "set a timer for five minutes", "wake: tail")
+    check(WakeWord.match("Hey, Kiki!") == "", "wake: punctuation")
+    check(WakeWord.match("okay kiki what time is it") == "what time is it", "wake: ok")
+    check(WakeWord.match("hey keke pause the music") == "pause the music", "wake: misheard")
+    check(WakeWord.match("heykiki") == "", "wake: one word")
+    check(WakeWord.match("hey Kiki hey Kiki play music") == "play music", "wake: last wins")
+    check(WakeWord.match("hey there how are you") == nil, "wake: not triggered")
+    check(WakeWord.match("kiki is a ghost") == nil, "wake: needs greeting")
+    check(WakeWord.match("") == nil, "wake: empty")
+}
+
+do {
+    func c(_ s: String) -> [RuleAction]? { RuleCommands.control(s) }
+    check(c("open Spotify and play Blinding Lights") == [.openApp("Spotify"), .playMusic("Blinding Lights", app: "Spotify")], "app: open spotify and play song")
+    check(c("play Starboy on Spotify") == [.playMusic("Starboy", app: "Spotify")], "app: play on spotify")
+    check(c("play Daft Punk") == [.playMusic("Daft Punk", app: nil)], "app: play artist")
+    check(c("open spotify and play some music") == [.openApp("Spotify"), .media(.play)], "app: generic music stays media")
+    check(c("play music") == [.media(.play)], "app: play music is media")
+    check(c("open Grok and type hello there and send it") == [.openApp("Grok"), .typeText("hello there"), .pressKey("return")], "app: type and send")
+    check(c("open Grok and type hello") == [.openApp("Grok"), .typeText("hello")], "app: type only")
+    check(c("open ChatGPT and ask what is the weather") == [.openApp("ChatGPT"), .typeText("what is the weather"), .pressKey("return")], "app: ask sends")
+    check(c("ask Grok who won the match") == [.openApp("Grok"), .typeText("who won the match"), .pressKey("return")], "app: ask grok")
+    check(c("send") == [.pressKey("return")], "app: send alone")
+    check(c("press enter") == [.pressKey("return")], "app: press enter")
+    check(c("search cats in Brave") == [.openApp("Brave Browser"), .pressKey("cmd+l"), .typeText("cats"), .pressKey("return")], "app: search in brave")
+    check(c("open Photos") == [.openApp("Photos")], "app: photos")
+    check(c("open App Store") == [.openApp("App Store")], "app: app store")
+    check(c("open settings") == [.openApp("System Settings")], "app: settings")
+    check(AppCommandParser.needsApproval([.openApp("Grok"), .typeText("hi"), .pressKey("return")]), "app: send needs approval")
+    check(!AppCommandParser.needsApproval([.openApp("Grok"), .typeText("hi")]), "app: type alone no approval")
+    check(RuleValidator.problem(KikiRule(trigger: .wake, actions: [.typeText("x")], source: "")) != nil, "app: rules can't type")
+    check(RuleValidator.problem(KikiRule(trigger: .wake, actions: [.playMusic("Daft Punk", app: nil)], source: "")) == nil, "app: rules may play music")
+}
+
+do {
+    check(!TranscriptStitcher.startsNewStretch(previous: "set a timer for", next: "set a timer for five"), "stitch: growing sentence")
+    check(!TranscriptStitcher.startsNewStretch(previous: "set a timer", next: "set a timer for five minutes"), "stitch: extension")
+    check(TranscriptStitcher.startsNewStretch(previous: "open spotify and play something", next: "then pause it"), "stitch: new sentence after pause")
+    check(TranscriptStitcher.startsNewStretch(previous: "write a note about the meeting tomorrow", next: "Remind"), "stitch: restart with short text")
+    check(!TranscriptStitcher.startsNewStretch(previous: "hey", next: "Hey Kiki"), "stitch: short corrections ignored")
+    check(!TranscriptStitcher.startsNewStretch(previous: "make this more polite", next: "Make this more polite."), "stitch: punctuation added")
+}
+
+do {
+    func c(_ s: String) -> [RuleAction]? { RuleCommands.control(s) }
+    check(c("open GitHub on Brave") == [.openSite("GitHub", browser: "Brave Browser")], "site: github on brave")
+    check(c("open x.com in Chrome") == [.openSite("x.com", browser: "Google Chrome")], "site: domain in chrome")
+    check(c("open WhatsApp on Brave browser") == [.openSite("WhatsApp", browser: "Brave Browser")], "site: whatsapp on brave")
+    check(c("go to youtube in safari") == [.openSite("youtube", browser: "Safari")], "site: youtube in safari")
+    check(c("open discord on brave") == [.openSite("discord", browser: "Brave Browser")], "site: discord")
+    check(c("open Telegram in Brave") == [.openSite("Telegram", browser: "Brave Browser")], "site: telegram")
+    check(c("open Photos") == [.openApp("Photos")], "site: apps unaffected")
+    check(SiteDirectory.resolve("github")?.url == "https://github.com", "site: table")
+    check(SiteDirectory.resolve("X")?.hosts.contains("twitter.com") == true, "site: x matches twitter")
+    check(SiteDirectory.resolve("github.com")?.url == "https://github.com", "site: domain")
+    check(SiteDirectory.resolve("blorptastic") == nil, "site: unknown without guess")
+    check(SiteDirectory.resolve("blorptastic", guess: true)?.url == "https://blorptastic.com", "site: guess")
+    check(SiteDirectory.resolve("two words here") == nil, "site: multiword unknown")
+}
+
+do {
+    func c(_ s: String) -> [RuleAction]? { RuleCommands.control(s) }
+    check(c("open Spotify and Brave") == [.openApp("Spotify"), .openApp("Brave Browser")], "multi: two apps")
+    check(c("open Spotify, Brave and Notes") == [.openApp("Spotify"), .openApp("Brave Browser"), .openApp("Notes")], "multi: three apps")
+    check(c("open Discord and Telegram and WhatsApp and Photos") == [.openApp("Discord"), .openApp("Telegram"), .openApp("WhatsApp"), .openApp("Photos")], "multi: four apps")
+    check(c("launch Safari and the App Store") == [.openApp("Safari"), .openApp("App Store")], "multi: the + app store")
+    check(c("open Spotify and play Starboy") == [.openApp("Spotify"), .playMusic("Starboy", app: "Spotify")], "multi: not confused with play")
+    check(c("open Grok and type hello") == [.openApp("Grok"), .typeText("hello")], "multi: not confused with type")
+    check(c("open Spotify and Brave") != nil && c("open Photos") == [.openApp("Photos")], "multi: single still works")
+    check(c("open github on brave and discord") == nil || c("open github on brave and discord") != [.openApp("Github on brave"), .openApp("Discord")], "multi: on-browser not an app name")
+}
+
+do {
+    var short = AISnapshot(); short.stage = .completed; short.result = AIResult(title: "Done", body: "Paused Spotify.")
+    var long = AISnapshot(); long.stage = .completed; long.result = AIResult(title: "Summary", body: String(repeating: "A long sentence about the project. ", count: 14))
+    var listening = AISnapshot(); listening.stage = .listening
+    var heard = AISnapshot(); heard.stage = .transcribing; heard.transcript = String(repeating: "set a timer for ten minutes ", count: 8)
+    let hs = AISizing.hint(for: short), hl = AISizing.hint(for: long)
+    check(hs.contentHeight < 40 && hs.width <= 400, "size: short answer is small")
+    check(hl.contentHeight > hs.contentHeight + 60 && hl.width > hs.width, "size: long answer is bigger")
+    check(hl.contentHeight <= 150, "size: long answer is capped (it scrolls)")
+    check(AISizing.hint(for: listening).contentHeight < AISizing.hint(for: heard).contentHeight, "size: more words, taller listening card")
+    check(AISizing.hint(for: heard).contentHeight <= 36 + 3 * 16, "size: listening capped at 3 lines")
+    var appr = AISnapshot(); appr.stage = .needsApproval
+    appr.approval = ApprovalRequest(kind: .controlApp, stepID: "do", title: "Type and send this?", subject: "Another app", explanation: "x", diff: [DiffLine(.context, "Open Grok"), DiffLine(.context, "Type hi")], payload: "")
+    check(AISizing.hint(for: appr).contentHeight < 110, "size: small approval is small")
+    let notch = NotchInfo(hasNotch: true, width: 185, height: 38)
+    let a = IslandGeometry.layout(presentation: .expanded, content: .aiSession, notch: notch, style: .attached, floatingTopOffset: 0, ai: hs)
+    let b = IslandGeometry.layout(presentation: .expanded, content: .aiSession, notch: notch, style: .attached, floatingTopOffset: 0, ai: hl)
+    check(a.size.height < b.size.height && a.size.height < 38 + 176, "size: layout follows the response")
+    check(a.size.height + 0 < IslandGeometry.windowSize.height && b.size.height < IslandGeometry.windowSize.height, "size: always fits the panel")
+}
+
+do {
+    for q in ["Who made you?", "who created you", "Who built you", "who is your creator", "who's your developer", "Who made Kiki?", "which company made you", "who are your creators"] {
+        check(KikiIdentity.answer(for: q)?.contains("Misbah Ansari") == true, "identity: \(q)")
+    }
+    check(KikiIdentity.answer(for: "Are you made by Apple?")?.hasPrefix("No") == true, "identity: not apple")
+    check(KikiIdentity.answer(for: "are you chatgpt")?.contains("Misbah Ansari") == true, "identity: not chatgpt")
+    check(KikiIdentity.answer(for: "who are you")?.contains("Misbah Ansari") == true, "identity: who are you")
+    check(KikiIdentity.answer(for: "what can you do")?.contains("notch") == true, "identity: what can you do")
+    check(KikiIdentity.answer(for: "who made the iPhone") == nil, "identity: other questions untouched")
+    check(KikiIdentity.answer(for: "who wrote Hamlet") == nil, "identity: general knowledge untouched")
+    check(KikiIdentity.answer(for: "what is the capital of France") == nil, "identity: unrelated")
+    check(KikiPersona.voiceStyle.contains("Misbah Ansari"), "identity: persona knows its maker")
 }
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")

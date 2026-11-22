@@ -362,11 +362,21 @@ public enum ProIntent: Equatable, Sendable {
     case repeatLast
     /// Start a focus timer for N minutes (0 = stop). Part of the free app.
     case timer(minutes: Int)
+    /// A standing rule Kiki understood ("when my battery hits 30%, tell me to plug in").
+    case createRule(ParsedRule, source: String)
+    /// Sounds like a rule but the keyword parser couldn't read it: ask the model.
+    case ruleRequest(String)
+    case listRules
+    case deleteRule(String)
+    case toggleRule(String, enabled: Bool)
+    /// Do something on the Mac right now: music, volume, open an app or link, run a Shortcut.
+    case control([RuleAction])
 
     /// Timers and "copy/say that again" belong to the free app; the rest is Pro.
     public var requiresPro: Bool {
         switch self {
         case .timer, .copyLast, .repeatLast: return false
+        case .control(let actions): return actions.contains { $0.requiresPro }
         default: return true
         }
     }
@@ -374,7 +384,8 @@ public enum ProIntent: Equatable, Sendable {
     public var feature: ProFeature {
         switch self {
         case .paste, .transform, .copyLast, .repeatLast: return .replies
-        case .timer: return .modes
+        case .timer, .control: return .modes
+        case .createRule, .ruleRequest, .listRules, .deleteRule, .toggleRule: return .modes
         case .capture: return .capture
         case .recallClipboard: return .clipboardMemory
         case .draftReply: return .replies
@@ -399,6 +410,12 @@ public enum ProIntent: Equatable, Sendable {
         case .copyLast: return "Copy that"
         case .repeatLast: return "Say that again"
         case .timer(let m): return m == 0 ? "Stop the timer" : "Start a \(m)-minute timer"
+        case .createRule: return "Make a rule"
+        case .ruleRequest: return "Make a rule"
+        case .listRules: return "Your rules"
+        case .deleteRule: return "Remove a rule"
+        case .toggleRule(_, let on): return on ? "Turn a rule on" : "Turn a rule off"
+        case .control: return "Do it on your Mac"
         }
     }
 }
@@ -407,6 +424,11 @@ public enum ProIntentRouter {
     public static func route(_ utterance: String, now: Date = Date(), calendar: Calendar = .current) -> ProIntent? {
         let u = utterance.lowercased()
         func has(_ w: [String]) -> Bool { w.contains { u.contains($0) } }
+        if let r = RuleCommands.manage(utterance) { return r }
+        if !RuleCommands.isQuestion(utterance), RuleParser.looksLikeRule(utterance) {
+            if let p = RuleParser.parse(utterance, now: now, calendar: calendar) { return .createRule(p, source: utterance) }
+            return .ruleRequest(utterance)
+        }
         if let m = TimerParser.minutes(utterance) { return .timer(minutes: m) }
         if LastOutputIntent.isCopyThat(utterance) { return .copyLast }
         if LastOutputIntent.isRepeat(utterance) { return .repeatLast }
@@ -422,6 +444,7 @@ public enum ProIntentRouter {
         let recallish = has(["earlier", "before", "yesterday", "this morning", " ago", "last hour", "what did i", "what was", "that link", "that thing",
                              "what link", "which link", "history", "memory", "find ", "remember", "just copied"])
         if copyish && recallish && !has(["explain", "diagnose", "summar", "what does", "mean", "error"]) { return .recallClipboard(utterance) }
+        if let c = RuleCommands.control(utterance) { return .control(c) }
         if let t = TransformParser.parse(utterance) { return .transform(t) }
         if ReplyRequest.isDraftRequest(utterance) { return .draftReply(utterance) }
         return nil

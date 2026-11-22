@@ -45,6 +45,12 @@ public struct ApprovalRequest: Equatable, Sendable {
         case copyReply
         /// Pro: replace the user's selected text in another app with a rewritten version (⌘Z undoes it).
         case replaceText
+        /// Pro: save a standing rule ("when X, do Y"). Always asks: it keeps running by itself afterwards.
+        case saveRule
+        /// Pro: run one of the user's macOS Shortcuts.
+        case runShortcut
+        /// Pro: type into another app and/or press Return there (send), as asked by voice.
+        case controlApp
     }
     public var kind: Kind
     public var stepID: String
@@ -220,4 +226,28 @@ public struct TaskMachine: Sendable {
 public enum IslandPriority {
     /// Passive notices are queued (never shown) while an AI session is active.
     public static func noticeMayShow(aiStage: AIStage) -> Bool { !aiStage.isActive }
+}
+
+/// Which approval cards may offer "Always allow". Writing files and sending text to a cloud model are never skipped.
+public enum ApprovalPolicy {
+    public static func canAlwaysAllow(_ kind: ApprovalRequest.Kind) -> Bool {
+        switch kind {
+        case .capture, .copyReply, .replaceText, .runShortcut, .controlApp: return true
+        case .writeFile, .sendContext, .saveRule: return false
+        }
+    }
+
+    /// What "Always allow" means for each kind, in plain words (shown in Settings and on the card's tooltip).
+    public static func explanation(_ kind: ApprovalRequest.Kind) -> String {
+        switch kind {
+        case .capture: return "Add reminders and notes without asking"
+        case .copyReply: return "Copy drafted replies and results to the clipboard without asking"
+        case .replaceText: return "Replace my selected text without asking (⌘Z undoes it)"
+        case .runShortcut: return "Run my Shortcuts when I ask, without asking"
+        case .controlApp: return "Type and press Return in apps when I ask, without asking"
+        case .saveRule: return "Save rules (always asks)"
+        case .writeFile: return "Write files (always asks)"
+        case .sendContext: return "Send text to a cloud model (always asks)"
+        }
+    }
 }

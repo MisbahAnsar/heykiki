@@ -23,6 +23,8 @@ final class BluetoothWatcher: NSObject {
     private(set) static var status: Status = .off
 
     var onEvent: ((IslandNotice) -> Void)?
+    /// Device name and whether it connected (Kiki Rules).
+    var onDevice: ((String, Bool) -> Void)?
     private var enabled = false
     private var connectNote: IOBluetoothUserNotification?
     private var disconnectNotes: [String: IOBluetoothUserNotification] = [:]
@@ -116,6 +118,7 @@ final class BluetoothWatcher: NSObject {
 
     private func post(_ device: IOBluetoothDevice, connected: Bool) {
         let name = device.name ?? ""
+        onDevice?(name, connected)
         let symbol = BluetoothLogic.symbol(name: name, major: device.deviceClassMajor, minor: device.deviceClassMinor)
         let title = BluetoothLogic.title(name: name, connected: connected)
         onEvent?(IslandNotice(id: "bluetooth", symbol: symbol, title: title,

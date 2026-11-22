@@ -8,13 +8,15 @@ import AppKit
 final class HotKey {
     private var hotKeyRef: EventHotKeyRef?
     private static var actions: [UInt32: () -> Void] = [:]
+    private static var releases: [UInt32: () -> Void] = [:]
     private static var nextID: UInt32 = 1
     private static var handlerInstalled = false
     private let id: UInt32
 
     private static func installHandlerIfNeeded() -> Bool {
         if handlerInstalled { return true }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var specs = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                     EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
             var hkID = EventHotKeyID()
             let err = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
@@ -22,11 +24,12 @@ final class HotKey {
             guard err == noErr else { return err }
             guard hkID.signature == HotKey.signature else { return OSStatus(eventNotHandledErr) }
             let pressed = hkID.id
+            let released = GetEventKind(event) == UInt32(kEventHotKeyReleased)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { HotKey.actions[pressed]?() }
+                MainActor.assumeIsolated { if released { HotKey.releases[pressed]?() } else { HotKey.actions[pressed]?() } }
             }
             return noErr
-        }, 1, &spec, nil, nil)
+        }, 2, &specs, nil, nil)
         if status != noErr { Log.app.error("HotKey handler install failed: \(status)"); return false }
         handlerInstalled = true
         return true
@@ -35,7 +38,7 @@ final class HotKey {
     nonisolated static let signature = OSType(0x4E44_4745) // 'NDGE'
 
     /// Default: Control + Option + N
-    init?(keyCode: UInt32 = UInt32(kVK_ANSI_N), modifiers: UInt32 = UInt32(controlKey | optionKey), action: @escaping () -> Void) {
+    init?(keyCode: UInt32 = UInt32(kVK_ANSI_N), modifiers: UInt32 = UInt32(controlKey | optionKey), onRelease: (() -> Void)? = nil, action: @escaping () -> Void) {
         guard HotKey.installHandlerIfNeeded() else { return nil }
         id = HotKey.nextID
         HotKey.nextID += 1
@@ -46,11 +49,13 @@ final class HotKey {
             return nil
         }
         HotKey.actions[id] = action
+        HotKey.releases[id] = onRelease
     }
 
     func invalidate() {
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         hotKeyRef = nil
         HotKey.actions[id] = nil
+        HotKey.releases[id] = nil
     }
 }

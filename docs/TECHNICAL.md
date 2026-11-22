@@ -35,7 +35,7 @@ menu bar for Settings and Quit.
 | Hover the notch | The Island grows; after a short delay it expands (can be turned off in Settings) |
 | Click the Island | Pins it open (click again or click outside to close) |
 | ⌃⌥N | Toggle the Island from anywhere |
-| ⌃⌥Space (⌃⌥M if another app owns ⌃⌥Space) | Kiki Actions: start listening; press again to finish |
+| ⌃Space (hold to talk, let go to send; falls back to ⌃⌥Space, then ⌃⌥M) | Kiki Actions |
 | Mic button (expanded Island) | Same as the voice shortcut; the keyboard button types a request instead |
 | Esc | Cancels a running action anywhere (registered only while an action is on screen) |
 | Esc / Space / ← → (while open) | Close / play-pause / previous / next |
@@ -102,7 +102,7 @@ seconds and never change the layout of what's underneath.
 | **Calendar** | **off** | EventKit. Full calendar access is requested only when you turn it on. About 5 minutes before the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
 
 ## Kiki Actions (on-device AI)
-Press ⌃⌥Space (or the mic button), say what you want, press again. Or click the keyboard button and type.
+Hold ⌃Space (or press the mic button), say what you want, let go. Or click the keyboard button and type.
 Nothing leaves the Mac unless you deliberately add a remote provider.
 
 | Action | What it reads | Writes |
@@ -277,7 +277,7 @@ defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back 
   "explain selected text" (needs Accessibility, not granted during testing); Ollama and
   OpenAI-compatible providers (no server/key configured); TTS. The on-device model's answers can be
   shallow or wrong: always review a draft before approving.
-- If another app owns ⌃⌥Space, HeyKiki falls back to ⌃⌥M and Settings › Assistant shows which
+- If another app owns ⌃Space, HeyKiki falls back to ⌃⌥Space, then ⌃⌥M, and Settings › Assistant shows which
   shortcut is active.
 - **Space switching:** the test Mac has a single desktop Space, so ⌃←/⌃→ swipes were not tested; only
   the full-screen transition was.

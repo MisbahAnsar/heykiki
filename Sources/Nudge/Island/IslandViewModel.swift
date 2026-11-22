@@ -54,8 +54,10 @@ final class IslandViewModel: ObservableObject {
     }
 
     var layout: IslandLayout {
-        IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
-                              floatingTopOffset: floatingTopOffset)
+        var hint: AISizeHint?
+        if case .assistant(let a) = activity, let session = a.session { hint = AISizing.hint(for: session) }
+        return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
+                                     floatingTopOffset: floatingTopOffset, ai: hint)
     }
 
     var expandAnimation: Animation {

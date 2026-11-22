@@ -30,7 +30,7 @@ Also: a clean 4-step **welcome tour** (reopen from the menu bar › Welcome Tour
 General, Permissions, Activities, Music and Kiki voice. On notch-less displays the Island becomes a
 floating capsule under the menu bar. The app is a menu-bar accessory (no Dock icon).
 
-**Kiki voice actions** (⌃⌥Space, or the mic button in the Island): explain selected text, explain
+**Kiki voice actions** (hold ⌃Space, or use the mic button in the Island): explain selected text, explain
 what you copied, summarize a folder you pick (read-only), diagnose an error (optionally writes a draft
 `KIKI_FIX.md` only after you approve the diff). Uses Apple's on-device speech recognition and Apple
 Intelligence (FoundationModels, macOS 26+). Nothing else (shell commands, deleting/editing files) is
@@ -43,7 +43,7 @@ implemented; a validator rejects it.
 | Automation › Spotify | Read what's playing and send play/pause/skip. |
 | Automation › Brave Browser | Read the open.spotify.com tab title (and click the player buttons if Brave's JS setting is on). |
 | Accessibility (optional) | Media keys for the web player, reading selected text, and typing/replacing text when you ask. Apps that don't expose their selection (browsers, Electron) get one ⌘C, only when you ask Kiki to work on your selection, and your clipboard is put back. |
-| Microphone + Speech Recognition (optional) | Only while listening after ⌃⌥Space. Transcribed on the Mac, never recorded. |
+| Microphone + Speech Recognition (optional) | Only while listening after ⌃Space. Transcribed on the Mac, never recorded. |
 | Downloads folder | File names of finished downloads. |
 | Calendars | Only when the Calendar activity is on. |
 | Bluetooth | Only when the Bluetooth activity is on. |
@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift run NudgeSelfTest                      # self-tests (496 passing as of 24 Nov 2026)
+swift run NudgeSelfTest                      # self-tests (587 passing)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
@@ -120,6 +120,7 @@ Built and self-tested; see `docs/DODO.md` for payments and `docs/ACCOUNTS.md` fo
   7-day trial a key gets 20,000; a paid key is unlimited. Over a limit she stays quiet and the answer is still shown as text. These are
   soft local limits; real enforcement needs accounts.
 - **Acts on your text:** "type hello world" or "paste that into the box" types into the field you were using (⌘V, never Return, your clipboard is put back); "make this more polite", "translate this to Hindi", "fix the grammar", "write a commit message for what I copied" rewrite what you selected (replacing it in place only after you approve; ⌘Z undoes it); "copy that", "say that again" and "make that shorter" refer to Kiki's last answer. Code answers stay on screen and she says one sentence. "Set a timer for 10 minutes" starts the focus timer.
+- **Always allow:** Kiki asks with an Allow card before changing anything (reminders/notes, copying a result, replacing your text; writing files and cloud sending always ask). Each card has an "Always allow" button, and Settings › Pro lists the switches.
 - **Smarter understanding:** typed or spoken, Kiki understands number words ("in one minute"), many phrasings, and rephrased requests via an on-device classifier that picks from a fixed list of intents (we validate its answer). Drafts are built from what you say, and keep your times exact ("3 p.m." never becomes "3 a.m.").
 - **Licence keys:** buy on the website, get a key by email, paste it in Settings › Pro. The app re-checks it
   about daily and works offline for 7 days. Without an active key Pro features stay locked. The 7-day free trial is
