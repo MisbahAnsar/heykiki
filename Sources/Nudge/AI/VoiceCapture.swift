@@ -60,27 +60,33 @@ final class VoiceCapture {
     static let vocabulary = ["Kiki", "HeyKiki", "Hey Kiki", "commit message", "deep work", "wind down", "reminder", "tweet", "hashtag", "trendier", "rewrite", "translate"]
 
     /// The microphone thread hands buffers to whichever recognition request is current.
-    /// Sound that arrives before a request exists (the first press, while the recogniser is still loading) is kept and
-    /// handed over as soon as there is one, so the first words are never lost.
+    /// While no recognition request is open, the last third of a second of sound is kept. A request is opened only when
+    /// someone starts speaking and is handed that sound first, so the first words are never clipped and the recogniser is
+    /// never fed minutes of silence (it answers "no speech detected" and drops what comes next).
     private final class RequestBox: @unchecked Sendable {
         private let lock = NSLock(); private var r: SFSpeechAudioBufferRecognitionRequest?
         private var pending: [AVAudioPCMBuffer] = []
-        private var buffering = false
         func set(_ x: SFSpeechAudioBufferRecognitionRequest?) {
-            lock.lock(); r = x; let flush = x == nil ? [] : pending; if x != nil { pending = [] }; lock.unlock()
-            for b in flush { x?.append(b) }
+            // Hand over the kept sound while holding the lock, so live sound can't overtake it and arrive out of order.
+            lock.lock(); r = x
+            if let x { for b in pending { x.append(b) }; pending = [] }
+            lock.unlock()
         }
-        /// Start keeping sound for a request that isn't there yet.
-        func holdUntilReady() { lock.lock(); buffering = true; pending = []; lock.unlock() }
+        /// Forget the kept sound (the microphone's format changed).
+        func holdUntilReady() { lock.lock(); pending = []; lock.unlock() }
         func append(_ b: AVAudioPCMBuffer) {
             lock.lock()
             if let x = r { lock.unlock(); x.append(b); return }
-            if buffering, pending.count < 400, let copy = b.copyBuffer() { pending.append(copy) }
+            if let copy = b.copyBuffer() { pending.append(copy); if pending.count > 16 { pending.removeFirst(pending.count - 16) } }
             lock.unlock()
         }
     }
     private let box = RequestBox()
     private var restarts: [Date] = []
+    /// How loud the room is when nobody speaks; speech has to stand clearly above it to open a request.
+    private var noiseFloor = 0.01
+    private var cooldownUntil = Date.distantPast
+    private var speechThreshold: Double { max(0.025, noiseFloor * 3) }
 
     private static var cachedRecognizer: SFSpeechRecognizer?
     static func recognizer() -> SFSpeechRecognizer? {
@@ -106,16 +112,15 @@ final class VoiceCapture {
         let e = AVAudioEngine(); _ = e.inputNode.outputFormat(forBus: 0); e.prepare()
     }
 
-    func start() async {
-        guard !isRunning else { return }
-        if Self.micStatus != .authorized || Self.speechStatus != .authorized {
-            if let f = await Self.requestPermissions() { onError?(f); return }
-        }
-        latest = ""; committed = ""; finished = false; heardSpeech = false; lastSpeech = Date(); restarts = []
+    private var starting = false
+    private var stopWhenStarted = false
+    private var cancelledWhileStarting = false
+    private var configObserver: NSObjectProtocol?
+    private static let engineQueue = DispatchQueue(label: "lol.heykiki.app.mic-start", qos: .userInitiated)
+    private final class EngineBox: @unchecked Sendable { let e: AVAudioEngine; init(_ e: AVAudioEngine) { self.e = e } }
 
+    private func installTap(_ format: AVAudioFormat) {
         let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0 else { onError?(.noInput); return }
         input.removeTap(onBus: 0)
         let box = self.box
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
@@ -123,18 +128,68 @@ final class VoiceCapture {
             let level = VoiceCapture.rms(buffer)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.handleLevel(level) } }
         }
+    }
+
+    /// Bluetooth headsets (AirPods) switch to a different sample rate the moment their microphone opens. Buffers with the
+    /// new format sent into a request that began with the old one are silently not understood, so when the hardware format
+    /// changes the tap is rebuilt and a fresh recognition request is started (what was already heard is kept).
+    private func handleConfigChange() {
+        guard isRunning, !finished else { return }
+        let f = engine.inputNode.outputFormat(forBus: 0)
+        guard f.channelCount > 0 else { return }
+        installTap(f)
+        box.set(nil); box.holdUntilReady()
+        engine.prepare()
+        try? engine.start()
+        if !latest.isEmpty { committed = full; latest = "" }
+        task?.cancel(); task = nil; request = nil   // a fresh request opens with the next speech
+    }
+
+    func start() async {
+        guard !isRunning, !starting else { return }
+        if Self.micStatus != .authorized || Self.speechStatus != .authorized {
+            if let f = await Self.requestPermissions() { onError?(f); return }
+        }
+        starting = true; stopWhenStarted = false; cancelledWhileStarting = false
+        defer { starting = false }
+        latest = ""; committed = ""; finished = false; heardSpeech = false; lastSpeech = Date(); restarts = []; noiseFloor = 0.01; cooldownUntil = .distantPast
+
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.channelCount > 0 else { onError?(.noInput); return }
+        installTap(format)
+        if configObserver == nil {
+            configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleConfigChange() }
+            }
+        }
         // Microphone first, so nothing said right after the key goes down is missed; the recogniser loads meanwhile.
+        // Opening the microphone can take seconds (a Bluetooth headset switching modes), so it is not done on the main thread.
         box.holdUntilReady()
         engine.prepare()
-        do { try engine.start() } catch {
+        let eb = EngineBox(engine)
+        let failure: Error? = await withCheckedContinuation { c in
+            Self.engineQueue.async { do { try eb.e.start(); c.resume(returning: nil) } catch { c.resume(returning: error) } }
+        }
+        if let failure {
             input.removeTap(onBus: 0)
             box.set(nil)
-            onError?(.engine(error.localizedDescription)); return
+            onError?(.engine(failure.localizedDescription)); return
+        }
+        if cancelledWhileStarting {   // Esc / cancel while the microphone was still opening
+            input.removeTap(onBus: 0); engine.stop(); box.set(nil); return
         }
         isRunning = true
+        // The format can change while the microphone opens (see above): rebuild the tap with the real one.
+        let live = input.outputFormat(forBus: 0)
+        if live.sampleRate != format.sampleRate || live.channelCount != format.channelCount, live.channelCount > 0 {
+            installTap(live)
+            box.holdUntilReady()
+        }
         guard let r = Self.recognizer() else { teardownAudio(); onError?(.onDeviceUnsupported); return }
         recognizer = r
-        beginTask()
+        // The recognition request opens when speech starts (see handleLevel).
+        if stopWhenStarted { stop(); return }
         // Done after a short silence once something was said (or 12 s of nothing).
         silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -177,20 +232,10 @@ final class VoiceCapture {
                     guard ended else { return }
                     if !self.isRunning { self.finish(); return }   // we were already stopping: deliver
                     // Nothing heard yet ("no speech detected" comes back almost at once): quietly try again until the 12 s are up.
-                    if !self.heardSpeech, (error as NSError?)?.code == 1110 {
-                        self.task = nil; self.box.set(nil)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                            MainActor.assumeIsolated { if let self, self.isRunning, self.request === mine { self.beginTask() } }
-                        }
-                        return
-                    }
-                    // Still listening: keep what was said and carry on with a fresh request.
-                    let now = Date()
-                    self.restarts = self.restarts.filter { now.timeIntervalSince($0) < 3 } + [now]
-                    if self.restarts.count > 6 { self.stop(); return }   // something is wrong; don't spin
+                    // Either way: keep what was said, close this request, and open a new one when speech starts again.
                     if !self.latest.isEmpty { self.committed = self.full; self.latest = "" }
-                    self.task = nil
-                    self.beginTask()
+                    self.task = nil; self.request = nil; self.box.set(nil); self.box.holdUntilReady()   // sound so far is already in the text
+                    self.cooldownUntil = Date().addingTimeInterval(0.3)
                 }
             }
         }
@@ -198,6 +243,7 @@ final class VoiceCapture {
 
     /// Stop listening and deliver the final transcript.
     func stop() {
+        if starting { stopWhenStarted = true; return }
         guard isRunning else { return }
         teardownAudio()
         request?.endAudio()
@@ -209,6 +255,7 @@ final class VoiceCapture {
 
     /// Abort without a transcript (Esc / cancel).
     func cancel() {
+        if starting { cancelledWhileStarting = true }
         finished = true
         teardownAudio()
         task?.cancel()
@@ -238,6 +285,10 @@ final class VoiceCapture {
     private var lastLevelSent = Date.distantPast
     private func handleLevel(_ level: Double) {
         guard isRunning else { return }
+        if request == nil {
+            if level > speechThreshold, Date() >= cooldownUntil { beginTask() }   // speech starts: open a request (it gets the sound kept so far)
+            else { noiseFloor = noiseFloor * 0.97 + min(level, 0.2) * 0.03 }
+        }
         if level > 0.18 { lastSpeech = max(lastSpeech, heardSpeech ? Date() : lastSpeech) }
         guard Date().timeIntervalSince(lastLevelSent) > 1.0 / 15.0 else { return }   // ~15 Hz UI updates
         lastLevelSent = Date()

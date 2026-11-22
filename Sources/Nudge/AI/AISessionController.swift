@@ -158,7 +158,9 @@ final class AISessionController: ObservableObject {
     func shortcutUp() {
         guard let t = holdStartedAt else { return }
         holdStartedAt = nil
-        if Date().timeIntervalSince(t) >= 0.4 { finishListening() } else { voice.holdToTalk = false }
+        if Date().timeIntervalSince(t) < 0.4 { voice.holdToTalk = false; return }   // a tap: finish on silence
+        // Let go before the microphone was even ready: nothing was heard yet, so keep listening and finish on silence.
+        if voice.isRunning { finishListening() } else { voice.holdToTalk = false }
     }
 
     func startTyping() {
