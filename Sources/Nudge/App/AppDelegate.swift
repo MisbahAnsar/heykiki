@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var license: LicenseManager!
     private(set) var rules: RuleEngine!
     private(set) var runner: ActionRunner!
+    private var claude: ClaudeCodeController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -114,7 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
 
         let model = IslandViewModel(prefs: prefs, activities: activities)
-        let actions = IslandActions(
+        claude = ClaudeCodeController(developerMode: prefs.developerMode)
+        var actions = IslandActions(
             perform: { [weak self] in self?.media.perform($0) },
             openPreferences: { [weak self] in self?.openPreferences() },
             cancelAssistant: { [weak self] in self?.assistant.cancel() },
@@ -144,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 retry: { [weak self] in self?.ai.retry() },
                 dismiss: { [weak self] in self?.ai.dismiss() },
                 viewResult: { [weak self] in self?.ai.viewResult() }))
+        actions.claude = ClaudeActions(decide: { [weak self] id, d in self?.claude.decide(id, d) },
+                                       openTerminal: { [weak self] id in self?.claude.openTerminal(id) })
         island = IslandController(model: model, prefs: prefs, actions: actions)
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
         island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
@@ -173,6 +177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if p != .expanded { self?.ai.islandCollapsed() }
             }
             .store(in: &cancellables)
+
+        // Claude Code: show its events and permission requests in the Island.
+        claude.post = { [weak self] n in self?.activities.post(n) }
+        claude.show = { [weak self] card in self?.activities.setClaudeRequest(card) }
+        claude.expandIsland = { [weak self] in self?.island.model.expand(pinned: true, wantsKeyFocus: false) }
+        claude.collapseIsland = { [weak self] in self?.island.model.collapse() }
+        claude.dismissFinishedKiki = { [weak self] in if self?.ai.snapshot.stage.isTerminal == true { self?.ai.dismiss() } }
+        claude.isKikiListening = { [weak self] in [.listening, .transcribing].contains(self?.ai.snapshot.stage ?? .idle) }
+        claude.watch(activities: activities, island: model)
+        claude.start()
 
         applySourcePreferences()
         prefs.objectWillChange.debounce(for: .milliseconds(100), scheduler: RunLoop.main)
@@ -265,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceHotKey?.invalidate()
         escHotKey?.invalidate()
         hotKey?.invalidate()
+        claude?.stop()
         media.stopAll()
         island?.teardown()
     }
@@ -378,6 +393,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if FileManager.default.fileExists(atPath: path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case .openURL(let url)?:
             NSWorkspace.shared.open(url)
+        case .openTerminal(let id)?:
+            claude.openTerminal(id)
         case nil: break
         }
         activities.dismissNotice()
@@ -471,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openPreferences() {
         if preferencesWindow == nil {
-            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license, rules: rules,
+            let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license, rules: rules, claude: claude,
                                        showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -512,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
+            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -701,6 +718,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "ai": devAI(Array(parts.dropFirst()), url)
             case "pro": devPro(Array(parts.dropFirst()), url)
             case "rules": devRules(Array(parts.dropFirst()), url)
+            #if DEBUG
+            case "claude": claude.debugDecide(parts.dropFirst().first ?? ""); writeDebugState()
+            #endif
             case "media":   // heykiki://dev/media/pause|play|toggle: the same path as the notch buttons
                 let w = parts.dropFirst().first
                 media.perform(w == "pause" ? .pause : (w == "play" ? .play : .togglePlayPause))

@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import QuartzCore
 import NudgeCore
 
 extension MediaSourceKind {
@@ -10,7 +12,8 @@ extension MediaSourceKind {
     }
 }
 
-/// Animated equalizer. Rendered at ~15 fps only while playing; fully paused (zero cost) otherwise.
+/// Animated equalizer. The bars are Core Animation layers, so the movement happens in the system's render server and
+/// costs the app almost nothing; a SwiftUI timeline here re-laid out the whole Island 15 times a second.
 struct EqualizerBars: View {
     let playing: Bool
     var tint: Color = .white
@@ -18,29 +21,84 @@ struct EqualizerBars: View {
     var height: CGFloat = 14
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let speeds: [Double] = [5.1, 6.7, 4.3, 7.4, 5.8]
-    private let phases: [Double] = [0, 1.3, 2.1, 0.7, 2.9]
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !playing || reduceMotion)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<barCount, id: \.self) { i in
-                    Capsule()
-                        .fill(tint)
-                        .frame(width: 3, height: barHeight(i, t))
-                }
-            }
-            .frame(height: height)
-        }
-        .accessibilityHidden(true)
+        EqualizerLayers(moving: playing && !reduceMotion, still: playing, color: NSColor(tint), barCount: barCount, height: height)
+            .frame(width: CGFloat(barCount) * 3 + CGFloat(max(0, barCount - 1)) * 2, height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct EqualizerLayers: NSViewRepresentable {
+    let moving: Bool
+    /// Not moving: show the resting pattern of a playing track (reduced motion) rather than flat bars.
+    let still: Bool
+    let color: NSColor
+    let barCount: Int
+    let height: CGFloat
+
+    func makeNSView(context: Context) -> EqualizerNSView { EqualizerNSView() }
+    func updateNSView(_ view: EqualizerNSView, context: Context) {
+        view.apply(.init(moving: moving, still: still, color: color, barCount: barCount, height: height))
+    }
+}
+
+private final class EqualizerNSView: NSView {
+    struct Style: Equatable { var moving: Bool; var still: Bool; var color: NSColor; var barCount: Int; var height: CGFloat }
+
+    private static let speeds: [Double] = [5.1, 6.7, 4.3, 7.4, 5.8]
+    private static let phases: [Double] = [0, 1.3, 2.1, 0.7, 2.9]
+    private static let resting: [CGFloat] = [0.5, 0.8, 0.6, 0.7, 0.5]
+    private var bars: [CALayer] = []
+    private var style: Style?
+
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Clicks go to the Island, not to the bars.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func apply(_ next: Style) {
+        guard next != style else { return }   // SwiftUI updates often; only a real change restarts the animation
+        style = next
+        rebuild()
     }
 
-    private func barHeight(_ i: Int, _ t: Double) -> CGFloat {
-        guard playing else { return 3 }
-        if reduceMotion { return height * [0.5, 0.8, 0.6, 0.7, 0.5][i % 5] }
-        let v = abs(sin(t * speeds[i % speeds.count] / 2 + phases[i % phases.count]))
-        return 3 + (height - 3) * CGFloat(0.25 + 0.75 * v)
+    /// Core Animation drops animations when a view leaves its window, so start them again when it returns.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { rebuild() }
+    }
+
+    private func rebuild() {
+        guard let style, let root = layer else { return }
+        bars.forEach { $0.removeFromSuperlayer() }
+        bars = (0..<style.barCount).map { i in
+            let bar = CALayer()
+            let h = style.moving ? value(i, at: 0, style) : (style.still ? style.height * Self.resting[i % 5] : 3)
+            bar.bounds = CGRect(x: 0, y: 0, width: 3, height: h)
+            bar.position = CGPoint(x: CGFloat(i) * 5 + 1.5, y: style.height / 2)
+            bar.cornerRadius = 1.5
+            bar.backgroundColor = style.color.cgColor
+            root.addSublayer(bar)
+            if style.moving {
+                // One full swing of |sin|, repeated forever.
+                let period = 2 * Double.pi / Self.speeds[i % 5]
+                let steps = 16
+                let move = CAKeyframeAnimation(keyPath: "bounds.size.height")
+                move.values = (0...steps).map { value(i, at: period * Double($0) / Double(steps), style) }
+                move.duration = period
+                move.repeatCount = .infinity
+                move.isRemovedOnCompletion = false
+                move.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 15)
+                bar.add(move, forKey: "equalize")
+            }
+            return bar
+        }
+    }
+
+    private func value(_ i: Int, at t: Double, _ style: Style) -> CGFloat {
+        let v = abs(sin(t * Self.speeds[i % 5] / 2 + Self.phases[i % 5]))
+        return 3 + (style.height - 3) * CGFloat(0.25 + 0.75 * v)
     }
 }
 

@@ -1044,5 +1044,7 @@ do {
     check(KikiPersona.voiceStyle.contains("Misbah Ansari"), "identity: persona knows its maker")
 }
 
+claudeCodeTests()
+
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

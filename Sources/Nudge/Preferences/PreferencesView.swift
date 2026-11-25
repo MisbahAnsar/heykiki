@@ -8,6 +8,7 @@ struct PreferencesView: View {
     @ObservedObject var pro: ProController
     @ObservedObject var license: LicenseManager
     @ObservedObject var rules: RuleEngine
+    var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
 
@@ -34,6 +35,7 @@ struct PreferencesView: View {
                     case .pro: ProTab(prefs: prefs, pro: pro, license: license)
                     case .rules: RulesTab(rules: rules, pro: pro)
                     case .askKiki: AskKikiTab()
+                    case .claudeCode: ClaudeCodeTab(claude: claude).kikiForm()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -53,7 +55,7 @@ struct PreferencesView: View {
 /// Which Settings tab is showing (lets heykiki://settings/<tab> open a specific tab).
 @MainActor
 final class SettingsRouter: ObservableObject {
-    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro, rules, askKiki
+    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro, rules, askKiki, claudeCode
         var title: String {
             switch self {
             case .general: return "General"
@@ -64,6 +66,7 @@ final class SettingsRouter: ObservableObject {
             case .pro: return "Pro"
             case .rules: return "Rules"
             case .askKiki: return "Ask Kiki"
+            case .claudeCode: return "Claude Code"
             }
         }
         var subtitle: String {
@@ -76,6 +79,7 @@ final class SettingsRouter: ObservableObject {
             case .pro: return "Kiki's natural voice, briefs, memory and helpers."
             case .rules: return "Things you told Kiki to do automatically."
             case .askKiki: return "Everything Kiki can do, with sentences to try."
+            case .claudeCode: return "See when Claude Code finishes or needs you, and answer it from the notch."
             }
         }
         var symbol: String {
@@ -88,6 +92,7 @@ final class SettingsRouter: ObservableObject {
             case .pro: return "sparkles"
             case .rules: return "bolt.fill"
             case .askKiki: return "questionmark.bubble.fill"
+            case .claudeCode: return "terminal.fill"
             }
         }
         var tint: KikiTint {
@@ -100,6 +105,7 @@ final class SettingsRouter: ObservableObject {
             case .pro: return .orange
             case .rules: return .yellow
             case .askKiki: return .teal
+            case .claudeCode: return .ink
             }
         }
     }

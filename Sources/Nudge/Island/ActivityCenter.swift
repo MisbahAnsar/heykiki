@@ -15,6 +15,7 @@ final class ActivityCenter: ObservableObject {
     private var noticePostedAt: Date { queue.first?.postedAt ?? .distantPast }
     private var mockPhase: AssistantPhase = .idle
     private var session: AISnapshot?
+    private var claude: ClaudePermissionCard?
     private var shownNoticeID: String?
     /// True while the Island is expanded: transient notices wait instead of replacing music/timer.
     private var holdTransient = false
@@ -49,6 +50,12 @@ final class ActivityCenter: ObservableObject {
     /// Kiki Actions session snapshot (from AISessionController). Outranks music, timer and notices.
     func setSession(_ s: AISnapshot) {
         session = s.stage.isActive ? s : nil
+        recompute()
+    }
+
+    /// The Claude Code permission request on screen, if any.
+    func setClaudeRequest(_ card: ClaudePermissionCard?) {
+        claude = card
         recompute()
     }
 
@@ -97,7 +104,7 @@ final class ActivityCenter: ObservableObject {
         if phase != assistantPhase { assistantPhase = phase }
         let assistantPhase = phase
         let next = IslandActivity.resolve(media: media, timer: timer, assistant: assistantPhase,
-                                          notice: notice, holdTransient: holdTransient)
+                                          notice: notice, holdTransient: holdTransient, claude: claude)
         if next != current { current = next }
         // The auto-dismiss clock starts only once the notice is actually on screen.
         if case .notice(let n) = next, shownNoticeID != n.id {

@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "Nudge", targets: ["Nudge"]),
         .executable(name: "NudgeSelfTest", targets: ["NudgeSelfTest"]),
+        .executable(name: "NudgeHook", targets: ["NudgeHook"]),
     ],
     targets: [
         // Pure, UI-free logic (models, layout math, bridge protocol, assistant scaffolding).
@@ -36,6 +37,8 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"]),
             ]
         ),
+        // The small command Claude Code runs for its hooks (bundled as HeyKiki.app/Contents/Helpers/heykiki-hook).
+        .executableTarget(name: "NudgeHook", dependencies: ["NudgeCore"], path: "Sources/NudgeHook"),
         // Dependency-free test runner (the machine has Command Line Tools only, no Xcode/XCTest guarantee).
         .executableTarget(name: "NudgeSelfTest", dependencies: ["NudgeCore"], path: "Sources/NudgeSelfTest"),
     ]

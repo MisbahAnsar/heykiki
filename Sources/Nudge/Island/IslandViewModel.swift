@@ -50,12 +50,14 @@ final class IslandViewModel: ObservableObject {
             return presentation == .expanded && session.stage == .needsApproval ? .aiApproval : .aiSession
         case .timer: return .timer
         case .notice: return .notice
+        case .claudePermission: return presentation == .expanded ? .aiApproval : .aiSession
         }
     }
 
     var layout: IslandLayout {
         var hint: AISizeHint?
         if case .assistant(let a) = activity, let session = a.session { hint = AISizing.hint(for: session) }
+        if case .claudePermission(let card) = activity { hint = card.sizeHint }
         return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
                                      floatingTopOffset: floatingTopOffset, ai: hint)
     }
