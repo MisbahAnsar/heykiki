@@ -28,6 +28,7 @@ final class NudgePreferences: ObservableObject {
     @Published var expandOnHover: Bool { didSet { defaults.set(expandOnHover, forKey: Keys.expandOnHover) } }
     @Published var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: Keys.hoverDelay) } }
     @Published var showTrackBanner: Bool { didSet { defaults.set(showTrackBanner, forKey: Keys.showTrackBanner) } }
+    @Published var showKikiInClosedNotch: Bool { didSet { defaults.set(showKikiInClosedNotch, forKey: Keys.showKikiInClosedNotch) } }
     @Published var display: DisplayChoice { didSet { defaults.set(display.rawValue, forKey: Keys.display) } }
     @Published var style: StyleChoice { didSet { defaults.set(style.rawValue, forKey: Keys.style) } }
     /// Extra gap below the menu bar for the floating pill.
@@ -96,7 +97,7 @@ final class NudgePreferences: ObservableObject {
     enum Keys {
         static let proVoice = "ProVoice", proSpokenAlerts = "ProSpokenAlerts", proBriefs = "ProBriefs"
         static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace", autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
-        static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
+        static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner", showKikiInClosedNotch = "ShowKikiInClosedNotch"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
         static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
@@ -112,7 +113,7 @@ final class NudgePreferences: ObservableObject {
     init(config: NudgeConfig, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true,
+            Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true, Keys.showKikiInClosedNotch: true,
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
             Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
@@ -128,6 +129,7 @@ final class NudgePreferences: ObservableObject {
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
         showTrackBanner = defaults.bool(forKey: Keys.showTrackBanner)
+        showKikiInClosedNotch = defaults.bool(forKey: Keys.showKikiInClosedNotch)
         display = DisplayChoice(rawValue: defaults.string(forKey: Keys.display) ?? "") ?? .builtIn
         style = StyleChoice(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .automatic
         floatingGap = defaults.double(forKey: Keys.floatingGap)

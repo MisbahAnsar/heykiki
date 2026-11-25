@@ -2,10 +2,11 @@ import AppKit
 import NudgeCore
 
 enum MacControlError: Error, CustomStringConvertible {
-    case appNotFound(String), playerWouldNot(String, String), noPermission, nothingFrontmost, songNotFound(String), shortcutNotFound(String), shortcutFailed(String), badLink(String)
+    case volumeFailed, appNotFound(String), playerWouldNot(String, String), noPermission, nothingFrontmost, songNotFound(String), shortcutNotFound(String), shortcutFailed(String), badLink(String)
     var description: String {
         switch self {
         case .appNotFound(let n): return "I couldn't find an app called “\(n)”."
+        case .volumeFailed: return "I couldn't change the volume on this output."
         case .playerWouldNot(let n, let v): return "I told \(n) to \(v), but it didn't. Allow HeyKiki to control \(n) in System Settings › Privacy & Security › Automation."
         case .noPermission: return "I need Accessibility permission to type and press keys. Allow HeyKiki in System Settings › Privacy & Security › Accessibility."
         case .nothingFrontmost: return "I couldn't tell which app to use. Open it first, then ask again."
@@ -67,8 +68,16 @@ final class ActionRunner {
         case .media(let m):
             return try await mediaCommand(m)
         case .volume(let v):
-            let src = v == nil ? "set volume with output muted" : "set volume output volume \(v!)"
-            AppleScriptRunner.shared.run(src)
+            // Setting a level also unmutes, otherwise "volume 20%" on a muted Mac would stay silent.
+            let src: String
+            if let v, v == ActionClauseParser.unmute { src = "set volume without output muted" }
+            else if let v { src = "set volume output volume \(v)\(v > 0 ? " without output muted" : "")" }
+            else { src = "set volume with output muted" }
+            let ok: Bool = await withCheckedContinuation { c in
+                AppleScriptRunner.shared.run(src) { r in if case .success = r { c.resume(returning: true) } else { c.resume(returning: false) } }
+            }
+            guard ok else { throw MacControlError.volumeFailed }
+            if v == ActionClauseParser.unmute { return "Unmuted." }
             return v == nil ? "Muted." : "Volume set to \(v!)%."
         case .startTimer(let m):
             startTimer(m)

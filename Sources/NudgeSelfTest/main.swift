@@ -1044,7 +1044,38 @@ do {
     check(KikiPersona.voiceStyle.contains("Misbah Ansari"), "identity: persona knows its maker")
 }
 
+do {
+    for (said, want) in [("volume 100%", 100), ("volume 20%", 20), ("Volume 20 percent", 20), ("volume twenty percent", 20), ("volume one hundred percent", 100),
+                         ("volume hundred", 100), ("set the volume to 45", 45), ("set volume to twenty five percent", 25), ("turn the volume up to eighty", 80),
+                         ("turn down the volume to 10%", 10), ("20% volume", 20), ("full volume", 100), ("max volume", 100), ("volume to the max", 100),
+                         ("half volume", 50), ("volume zero", 0), ("increase the volume to 60", 60), ("sound 30", 30), ("volume 150", 100)] {
+        check(RuleCommands.control(said) == [.volume(want)], "volume: \(said) → \(RuleCommands.control(said).map { "\($0)" } ?? "nil")")
+    }
+    check(RuleCommands.control("mute") == [.volume(nil)] && RuleCommands.control("mute the volume") == [.volume(nil)] && RuleCommands.control("mute my Mac") == [.volume(nil)], "volume: mute")
+    check(RuleCommands.control("unmute") == [.volume(ActionClauseParser.unmute)] && RuleCommands.control("unmute the sound") == [.volume(ActionClauseParser.unmute)], "volume: unmute")
+    check(RuleCommands.control("turn up the volume") == [.volume(70)] && RuleCommands.control("lower the volume") == [.volume(25)], "volume: up and down as before")
+    check(VolumePhrases.parse("that sounds great") == nil && VolumePhrases.parse("what is the volume of a sphere") == nil, "volume: unrelated sentences")
+    if case .control(let a)? = ProIntentRouter.route("volume 100%", now: Date(), calendar: .current) { check(a == [.volume(100)], "volume: routed") } else { check(false, "volume: routed") }
+    check(ProIntentRouter.route("volume 20%", now: Date(), calendar: .current)?.requiresPro == false, "volume: free")
+    check(RuleCommands.control("Bollywood 20%") == [.volume(20)] && VolumePhrases.parse("I watched a Bollywood film") == nil && VolumePhrases.parse("column 4 is wrong") == nil, "volume: common mishearing")
+    check(VolumePhrases.digits("twenty five, then a hundred.") == "25, then 100.", "volume: number words")
+
+    check(WakeWord.match("Hey Kiki, volume 20%") == "volume 20%", "wake: keeps numbers and percent")
+    check(WakeWord.match("Hey Kiki. Volume 100%.") == "Volume 100%", "wake: keeps the command as heard")
+    check(WakeWord.match("HeyKiki volume 20") == "volume 20", "wake: one word")
+    check(WakeWord.match("hey kitty pause the music") == "pause the music", "wake: kitty")
+    check(WakeWord.match("hey key key set a timer for 5 minutes") == "set a timer for 5 minutes", "wake: key key")
+    check(WakeWord.match("Play Kiki volume 100%") == "volume 100%" && WakeWord.match("Play kijiye volume 20%") == "volume 20%", "wake: Indian English mishearings")
+    check(WakeWord.match("play kitty music") == nil && WakeWord.match("play some music") == nil, "wake: ordinary requests don't wake")
+    check(WakeWord.match("Kiki volume 20%") == "volume 20%" && WakeWord.match("Kiki, pause the music") == "pause the music", "wake: name first, then a command")
+    check(WakeWord.match("kiki is a ghost") == nil && WakeWord.match("I told kiki to stop") == nil, "wake: talking about Kiki doesn't wake her")
+    check(WakeWord.match("KKK volume 30%") == "volume 30%" && WakeWord.match("ki volume 80") == "volume 80" && WakeWord.match("ki baat hai") == nil, "wake: clipped phrase")
+    check(WakeWord.match("Play ki ki volume 80") == "volume 80", "wake: heard as two syllables")
+    check(WakeWord.match("what's the volume 20") == nil && WakeWord.match("hey siri volume 20") == nil, "wake: needs Kiki")
+}
+
 claudeCodeTests()
+closedNotchTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

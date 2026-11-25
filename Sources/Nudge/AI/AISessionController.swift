@@ -129,7 +129,48 @@ final class AISessionController: ObservableObject {
         }
     }
 
+    // MARK: Hands-free ("Hey Kiki"): the wake listener owns the microphone; its progress shows as a listening session.
+
+    /// True while a "Hey Kiki" command is being spoken.
+    private(set) var handsFreeActive = false
+    /// Stop the hands-free microphone (another way of talking to Kiki took over, or the session was cancelled).
+    var stopHandsFree: () -> Void = {}
+    /// The "Done" button during a hands-free command.
+    var finishHandsFree: () -> Void = {}
+
+    func handsFreeBegan() {
+        resetTask?.cancel()
+        work?.cancel()
+        voice.cancel()
+        pro?.voice.stop()
+        front = ContextReader.frontApp() ?? front
+        if snapshot.stage == .listening && snapshot.typing { try? machine.apply(.cancel) }
+        handsFreeActive = true
+        send(.startListening(activeApp: front?.name))
+        onNeedsAttention?()
+        if prefs.pauseMusicWhileTalking { ducker.pause() }
+    }
+
+    func handsFreeHeard(_ text: String) { if handsFreeActive { send(.partialTranscript(text)) } }
+    func handsFreeLevel(_ level: Double) { if handsFreeActive { send(.level(level)) } }
+
+    func handsFreeFinished(_ text: String) {
+        guard handsFreeActive else { return }
+        handsFreeActive = false
+        // Only "Hey Kiki" and then nothing: close quietly rather than showing an error.
+        if text.isEmpty { dismiss(); onGaveUp?() } else { voiceFinished(text) }
+    }
+    var onGaveUp: (() -> Void)?
+
+    private func leaveHandsFree() {
+        guard handsFreeActive else { return }
+        handsFreeActive = false
+        stopHandsFree()
+    }
+
     func startVoice() {
+        leaveHandsFree()
+        stopHandsFree()
         resetTask?.cancel()
         work?.cancel()
         front = ContextReader.frontApp() ?? front
@@ -140,7 +181,10 @@ final class AISessionController: ObservableObject {
         Task { await voice.start() }
     }
 
-    func finishListening() { voice.holdToTalk = false; voice.stop() }
+    func finishListening() {
+        if handsFreeActive { finishHandsFree(); return }
+        voice.holdToTalk = false; voice.stop()
+    }
 
     private var holdStartedAt: Date?
     let ducker = MusicDucker()
@@ -164,6 +208,7 @@ final class AISessionController: ObservableObject {
     }
 
     func startTyping() {
+        leaveHandsFree()
         resetTask?.cancel()
         voice.cancel()
         if snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
@@ -175,6 +220,7 @@ final class AISessionController: ObservableObject {
     func submit(text: String, pasted: String? = nil, spoken: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        leaveHandsFree()
         resetTask?.cancel()
         voice.cancel()
         if front == nil { front = ContextReader.frontApp() }
@@ -202,6 +248,7 @@ final class AISessionController: ObservableObject {
     }
 
     func cancel() {
+        leaveHandsFree()
         voice.cancel()
         work?.cancel(); work = nil
         openPanel?.cancel(nil)

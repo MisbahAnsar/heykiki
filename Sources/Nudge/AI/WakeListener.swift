@@ -4,92 +4,254 @@ import Speech
 import NudgeCore
 
 /// Optional hands-free mode: listens, on this Mac only, for "Hey Kiki". Off by default.
-/// Audio is only handed to the on-device recogniser while someone is actually speaking (a simple
-/// loudness gate), nothing is stored, and nothing leaves the Mac. Pauses while Kiki is in use.
+///
+/// The microphone stays open, but sound is only handed to the on-device recogniser while someone is speaking: a request
+/// opens when the level stands clearly above the room's noise and is given the moment before it, so "Hey Kiki" isn't
+/// clipped. After the wake phrase the same stream carries on as the command, so words said in the same breath are kept.
+/// Nothing is stored and nothing leaves the Mac. Pauses while Kiki is in use.
 @MainActor
 final class WakeListener {
-    var onWake: ((String) -> Void)?   // command said in the same breath ("" if none)
+    /// The wake phrase was heard: show that Kiki is listening.
+    var onWake: () -> Void = {}
+    /// The command so far.
+    var onPartial: (String) -> Void = { _ in }
+    var onLevel: (Double) -> Void = { _ in }
+    /// The finished command ("" when nothing followed the wake phrase).
+    var onCommand: (String) -> Void = { _ in }
+
     private(set) var isRunning = false
+    /// Between the wake phrase and the end of the command.
+    private(set) var isCapturing = false
     private(set) var lastHeard = ""
+    private(set) var starts = 0
+
+    /// How long to wait for a command after just "Hey Kiki".
+    private static let waitForCommand: TimeInterval = 7
+
+    /// The last few seconds of sound, so a request opened mid-word (or reopened after the recogniser gave up) can be
+    /// given the whole utterance from where it started.
+    private final class Ring: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [(at: TimeInterval, buffer: AVAudioPCMBuffer)] = []
+        private var request: SFSpeechAudioBufferRecognitionRequest?
+        func append(_ b: AVAudioPCMBuffer) {
+            guard let copy = b.copyBuffer() else { return }
+            let now = Date.timeIntervalSinceReferenceDate
+            lock.lock(); defer { lock.unlock() }
+            items.append((now, copy))
+            while let first = items.first, now - first.at > 4 { items.removeFirst() }
+            request?.append(b)
+        }
+        /// Hands over everything heard since `since`, then keeps feeding live sound (in order, under one lock).
+        func open(_ r: SFSpeechAudioBufferRecognitionRequest, since: TimeInterval) {
+            lock.lock(); defer { lock.unlock() }
+            for item in items where item.at >= since { r.append(item.buffer) }
+            request = r
+        }
+        func close() { lock.lock(); request = nil; lock.unlock() }
+        func clear() { lock.lock(); items = []; request = nil; lock.unlock() }
+    }
 
     private let engine = AVAudioEngine()
+    private let ring = Ring()
+    /// Where the current stretch of speech began (a pause of 0.4 s starts a new one).
+    private var utteranceStart: TimeInterval = 0
+    private var lastLoud: TimeInterval = 0
+    /// Sound before this is already in the text and must not be fed again.
+    private var consumedUntil: TimeInterval = 0
+    private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    private var recycle: Timer?
-    private var settle: Timer?
-    private var loudUntil = Date.distantPast
-    private var tail: String?
+    private var configObserver: NSObjectProtocol?
+    private var ticker: Timer?
+    private var noiseFloor = 0.01
+    private var cooldownUntil = Date.distantPast
+    private var requestStarted = Date.distantPast
+    private var lastLevelSent = Date.distantPast
+    /// This request contains the wake phrase (later ones are pure command).
+    private var requestHasWake = false
+    private var requestHadText = false
+    /// The last text of this request that contained the wake phrase.
+    private var requestText = ""
+    private var committed = ""
+    private var latest = ""
+    private var wokeAt = Date.distantPast
+    private var lastChange = Date.distantPast
+
+    private var command: String { [committed, latest].filter { !$0.isEmpty }.joined(separator: " ") }
 
     func start() {
         guard !isRunning else { return }
-        guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized else { return }
-        guard let r = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-              r.supportsOnDeviceRecognition else { return }
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.requiresOnDeviceRecognition = true
-        req.shouldReportPartialResults = true
-        req.contextualStrings = VoiceCapture.vocabulary
-        request = req
+        guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return }
+        recognizer = r
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0 else { return }
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self, weak req] buffer, _ in
-            let loud = VoiceCapture.rms(buffer) > 0.015
-            guard let self else { return }
-            let now = Date()
-            if loud { self.gate.set(now.addingTimeInterval(0.8)) }
-            if self.gate.get() > now { req?.append(buffer) }
-        }
+        installTap(format)
         engine.prepare()
         do { try engine.start() } catch { input.removeTap(onBus: 0); return }
-        isRunning = true; tail = nil
-        task = r.recognitionTask(with: req) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let failed = error != nil || (result?.isFinal ?? false)
-            DispatchQueue.main.async {
+        isRunning = true
+        starts += 1
+        noiseFloor = 0.01
+        if configObserver == nil {
+            // A headset connecting changes the microphone's format: rebuild the tap and carry on.
+            configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, self.isRunning else { return }
-                    if let text { self.heard(text) }
-                    if failed && self.tail == nil { self.restart() }
+                    self.stop(); self.start()
                 }
             }
-        }
-        // The recogniser gives up after about a minute, so renew it quietly.
-        recycle = Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.tail == nil { self?.restart() } }
         }
     }
 
     func stop() {
-        recycle?.invalidate(); recycle = nil
-        settle?.invalidate(); settle = nil
-        if isRunning { engine.inputNode.removeTap(onBus: 0); engine.stop() }
-        request?.endAudio(); task?.cancel()
-        request = nil; task = nil; isRunning = false; tail = nil
+        guard isRunning else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        isRunning = false
+        endCapture()
+        closeRequest()
+        ring.clear()
     }
 
-    private func restart() { stop(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.start() } }
+    /// The "Done" button while listening.
+    func finishNow() {
+        if isCapturing { finish() }
+    }
 
-    private func heard(_ text: String) {
-        lastHeard = text
-        guard let t = WakeWord.match(text) else { return }
-        tail = t
-        // Wait for a short pause so a command said in the same breath is captured whole.
-        settle?.invalidate()
-        settle = Timer.scheduledTimer(withTimeInterval: t.isEmpty ? 0.7 : 1.2, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let final = self.tail else { return }
-                self.stop()
-                self.onWake?(final)
+    private func installTap(_ format: AVAudioFormat) {
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        let ring = self.ring
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+            ring.append(buffer)
+            let level = VoiceCapture.rms(buffer)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.heard(level: level) } }
+        }
+    }
+
+    private func heard(level: Double) {
+        guard isRunning else { return }
+        let loud = level > max(0.018, noiseFloor * 2.5)
+        let now = Date.timeIntervalSinceReferenceDate
+        if loud {
+            if now - lastLoud > 0.4 { utteranceStart = now }
+            lastLoud = now
+        } else if request == nil {
+            noiseFloor = noiseFloor * 0.97 + min(level, 0.2) * 0.03
+        }
+        if request == nil {
+            if loud, Date() >= cooldownUntil { openRequest() }
+        } else if !isCapturing, now - lastLoud > 1.5 || Date().timeIntervalSince(requestStarted) > 20 {
+            // Whatever was said had no wake phrase and is over (or is long background talk): drop it, so the next
+            // "Hey Kiki" starts a request of its own instead of being buried in, or overwritten by, old text.
+            consumedUntil = now
+            closeRequest()
+        }
+        if isCapturing, Date().timeIntervalSince(lastLevelSent) > 1.0 / 15.0 {
+            lastLevelSent = Date()
+            onLevel(level)
+        }
+    }
+
+    private func openRequest() {
+        guard let recognizer else { return }
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.requiresOnDeviceRecognition = true
+        req.shouldReportPartialResults = true
+        req.contextualStrings = VoiceCapture.vocabulary + ["volume", "volume 20 percent", "volume 100 percent", "set the volume", "mute"]
+        request = req
+        requestHasWake = false
+        requestHadText = false
+        requestStarted = Date()
+        ring.open(req, since: max(utteranceStart - 0.35, consumedUntil))
+        let mine = req
+        task = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            let text = result?.bestTranscription.formattedString
+            let ended = (result?.isFinal ?? false) || error != nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.request === mine else { return }
+                    if let text, !text.isEmpty { self.heard(text: text) }
+                    if ended, self.request === mine { self.requestEnded() }
+                }
             }
         }
     }
 
-    private let gate = Gate()
-    private final class Gate: @unchecked Sendable {
-        private let lock = NSLock(); private var v = Date.distantPast
-        func set(_ d: Date) { lock.lock(); v = d; lock.unlock() }
-        func get() -> Date { lock.lock(); defer { lock.unlock() }; return v }
+    private static func firstWord(_ s: String) -> String { s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first.map(String.init) ?? "" }
+
+    private func heard(text: String) {
+        lastHeard = text
+        requestHadText = true
+        defer { if WakeWord.match(text) != nil { requestText = text } }
+        if !isCapturing {
+            guard let tail = WakeWord.match(text) else { return }
+            isCapturing = true
+            requestHasWake = true
+            committed = ""; latest = tail
+            wokeAt = Date(); lastChange = Date()
+            ticker = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+            onWake()
+            if !tail.isEmpty { onPartial(command) }
+            return
+        }
+        let next: String
+        if requestHasWake, let tail = WakeWord.match(text) {
+            next = tail   // the same breath: what follows the wake phrase
+        } else if requestHasWake {
+            // After a pause the recogniser starts its text over, without the wake phrase: that is the command.
+            // (A correction of the same words keeps its first word; leave what we had.)
+            guard Self.firstWord(text) != Self.firstWord(requestText) else { return }
+            requestHasWake = false
+            if !latest.isEmpty { committed = command; latest = "" }
+            next = text
+        } else {
+            next = WakeWord.match(text) ?? text
+            if TranscriptStitcher.startsNewStretch(previous: latest, next: next) { committed = command }
+        }
+        if next != latest { latest = next; lastChange = Date(); onPartial(command) }
+    }
+
+    private func requestEnded() {
+        if isCapturing, !latest.isEmpty { committed = command; latest = "" }
+        // A request that heard nothing is retried with the same sound; one that produced words has used it.
+        if requestHadText { consumedUntil = Date.timeIntervalSinceReferenceDate }
+        closeRequest()
+        cooldownUntil = Date().addingTimeInterval(0.1)
+    }
+
+    private func closeRequest() {
+        ring.close()
+        request?.endAudio()
+        task?.cancel()
+        task = nil; request = nil
+    }
+
+    /// Ends the command after a short silence (or gives up if only the wake phrase was said).
+    private func tick() {
+        guard isCapturing else { return }
+        let quiet = Date().timeIntervalSince(lastChange)
+        let said = command
+        if said.isEmpty {
+            if Date().timeIntervalSince(wokeAt) > Self.waitForCommand { finish() }
+        } else if quiet > (said.last.map { ".?!".contains($0) } ?? false ? 1.0 : 1.5) || Date().timeIntervalSince(wokeAt) > 30 {
+            finish()
+        }
+    }
+
+    private func finish() {
+        let said = command.trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:"))
+        endCapture()
+        consumedUntil = Date.timeIntervalSinceReferenceDate
+        closeRequest()
+        cooldownUntil = Date().addingTimeInterval(0.6)
+        onCommand(said)
+    }
+
+    private func endCapture() {
+        ticker?.invalidate(); ticker = nil
+        isCapturing = false
+        committed = ""; latest = ""
     }
 }

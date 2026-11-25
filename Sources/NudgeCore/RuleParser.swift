@@ -12,6 +12,8 @@ public enum ActionClauseParser {
         guard i < m.numberOfRanges, m.range(at: i).location != NSNotFound, let r = Range(m.range(at: i), in: text) else { return nil }
         return String(text[r])
     }
+    /// `.volume(unmute)`: switch the sound back on at the level it had.
+    public static let unmute = -1
     private static func clean(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”'.,;:!?")) }
     static func cap(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
@@ -48,7 +50,12 @@ public enum ActionClauseParser {
         if rx("\\b(?:resume|play|start|continue|unpause)\\b.*\\b(?:music|spotify|playback|song|songs)\\b", in: u) != nil || rx("^(?:resume|unpause)(?: it| playback)?$", in: u) != nil { return [.media(.play)] }
         if rx("\\b(?:next|skip)\\b.*\\b(?:song|track)\\b|^skip$|^next$", in: u) != nil { return [.media(.next)] }
         if rx("\\b(?:previous|last|go back)\\b.*\\b(?:song|track)\\b", in: u) != nil { return [.media(.previous)] }
-        if let m = rx("(?:set|turn|put|change)?(?: the| my)? ?(?:volume|sound)(?: to| at)? (\\d{1,3}) ?%?", in: u), let n = group(m, 1, in: u).flatMap(Int.init) { return [.volume(min(100, n))] }
+        switch VolumePhrases.parse(c) {
+        case .set(let n)?: return [.volume(n)]
+        case .mute?: return [.volume(nil)]
+        case .unmute?: return [.volume(ActionClauseParser.unmute)]
+        case nil: break
+        }
         if rx("\\b(?:mute|silence)\\b(?: (?:my|the))?(?: mac| computer| sound| volume| audio)?$", in: u) != nil { return [.volume(nil)] }
         if rx("\\b(?:lower|turn down|reduce|decrease)\\b.*\\b(?:volume|sound)\\b", in: u) != nil { return [.volume(25)] }
         if rx("\\b(?:raise|turn up|increase)\\b.*\\b(?:volume|sound)\\b", in: u) != nil { return [.volume(70)] }

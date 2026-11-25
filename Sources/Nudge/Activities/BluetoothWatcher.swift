@@ -25,6 +25,8 @@ final class BluetoothWatcher: NSObject {
     var onEvent: ((IslandNotice) -> Void)?
     /// Device name and whether it connected (Kiki Rules).
     var onDevice: ((String, Bool) -> Void)?
+    /// A connected device's lowest battery level, or nil once it disconnects (for the closed notch).
+    var onBattery: ((String, Int?) -> Void)?
     private var enabled = false
     private var connectNote: IOBluetoothUserNotification?
     private var disconnectNotes: [String: IOBluetoothUserNotification] = [:]
@@ -113,6 +115,7 @@ final class BluetoothWatcher: NSObject {
         guard enabled, let device else { return }
         let key = device.addressString ?? device.name ?? ""
         disconnectNotes.removeValue(forKey: key)?.unregister()
+        onBattery?(device.name ?? "", nil)
         post(device, connected: false)
     }
 
@@ -139,6 +142,7 @@ final class BluetoothWatcher: NSObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.batteryLookupInFlight = false
+                    if self.enabled, let lowest = levels?.lowest, address.map({ self.disconnectNotes[$0] != nil }) ?? true { self.onBattery?(name, lowest) }
                     guard self.enabled, let levels, let label = levels.label, Date().timeIntervalSince(postedAt) < 8 else { return }
                     let low = (levels.lowest ?? 100) <= 20
                     self.onEvent?(IslandNotice(id: "bluetooth", symbol: symbol, title: title,

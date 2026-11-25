@@ -279,6 +279,7 @@ private struct GeneralTab: View {
                 Slider(value: $prefs.hoverDelay, in: 0.1...1.0) { Text("Hover delay") }
             }
             Toggle("Show track changes briefly", isOn: $prefs.showTrackBanner)
+            Toggle("Show Kiki in the closed notch", isOn: $prefs.showKikiInClosedNotch)
             Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
             Slider(value: $prefs.floatingGap, in: 0...40) { Text("Floating gap below menu bar") }
             Slider(value: $prefs.horizontalOffset, in: -400...400) { Text("Floating horizontal offset") }

@@ -45,6 +45,8 @@ public enum IslandContentKind: Equatable, Sendable {
     case aiApproval
     case timer
     case notice
+    /// Idle while Kiki is shown in the closed notch: as wide as a compact live activity.
+    case idleLive
 }
 
 public struct IslandLayout: Equatable, Sendable {
@@ -67,24 +69,28 @@ public enum IslandGeometry {
     /// Fixed, transparent panel size. Larger than any Island state; click-through outside the Island.
     public static let windowSize = CGSize(width: 760, height: 320)
     public static let wing: CGFloat = 40
+    /// Slightly narrower wings for the closed notch that shows Kiki.
+    public static let liveWing: CGFloat = 34
 
     /// `ai`: what Kiki is showing, so the expanded card is only as big as it needs to be.
     public static func layout(presentation: IslandPresentation, content: IslandContentKind, notch: NotchInfo,
-                              style: IslandStyle, floatingTopOffset: CGFloat, ai: AISizeHint? = nil) -> IslandLayout {
+                              style: IslandStyle, floatingTopOffset: CGFloat, ai: AISizeHint? = nil,
+                              compactWing: CGFloat = wing) -> IslandLayout {
         switch style {
-        case .attached: return attached(presentation, content, notch, ai)
-        case .floating: return floating(presentation, content, floatingTopOffset, ai)
+        case .attached: return attached(presentation, content, notch, ai, compactWing)
+        case .floating: return floating(presentation, content, floatingTopOffset, ai, compactWing)
         }
     }
 
-    private static func attached(_ p: IslandPresentation, _ c: IslandContentKind, _ notch: NotchInfo, _ ai: AISizeHint? = nil) -> IslandLayout {
+    private static func attached(_ p: IslandPresentation, _ c: IslandContentKind, _ notch: NotchInfo, _ ai: AISizeHint? = nil,
+                                 _ compactWing: CGFloat = wing) -> IslandLayout {
         let nw = notch.hasNotch ? notch.width : 184
         let nh = notch.hasNotch ? notch.height : max(notch.height, 30)
         // Compact ears stay tight to the hardware cut-out; expanded ears open into a smoother bezel blend.
         let compactEar: CGFloat = 5, hoverEar: CGFloat = 8, bigEar: CGFloat = 14
         func make(_ w: CGFloat, _ h: CGFloat, r: CGFloat, ear: CGFloat) -> IslandLayout {
             IslandLayout(size: CGSize(width: w + 2 * ear, height: h), bottomRadius: r, earRadius: ear,
-                         topOffset: 0, notchInset: nh, wingWidth: wing)
+                         topOffset: 0, notchInset: nh, wingWidth: compactWing)
         }
         switch (p, c) {
         case (.expanded, .media):
@@ -96,7 +102,7 @@ public enum IslandGeometry {
             return c == .aiSession ? make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar) : make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
         case (.expanded, .timer):
             return make(max(nw + 210, 400), nh + 108, r: 30, ear: bigEar)
-        case (.expanded, .idle):
+        case (.expanded, .idle), (.expanded, .idleLive):
             return make(max(nw + 160, 360), nh + 78, r: 28, ear: bigEar)
         case (.expanded, .notice), (_, .notice):
             return make(max(nw + 160, 360), nh + 58, r: 24, ear: bigEar)
@@ -105,18 +111,20 @@ public enum IslandGeometry {
         case (.hovered, .idle):
             return make(nw + 36, nh + 10, r: 16, ear: hoverEar)
         case (.hovered, _):
-            return make(nw + 2 * wing + 16, nh + 6, r: 16, ear: hoverEar)
+            return make(nw + 2 * compactWing + 16, nh + 6, r: 16, ear: hoverEar)
         case (.compact, .idle):
             return make(nw, nh, r: 11, ear: compactEar)
         case (.compact, _):
-            return make(nw + 2 * wing, nh, r: 13, ear: compactEar)
+            return make(nw + 2 * compactWing, nh, r: 13, ear: compactEar)
         }
     }
 
-    private static func floating(_ p: IslandPresentation, _ c: IslandContentKind, _ top: CGFloat, _ ai: AISizeHint? = nil) -> IslandLayout {
+    private static func floating(_ p: IslandPresentation, _ c: IslandContentKind, _ top: CGFloat, _ ai: AISizeHint? = nil,
+                                 _ compactWing: CGFloat = wing) -> IslandLayout {
+        let narrower = 2 * (wing - compactWing)
         func make(_ w: CGFloat, _ h: CGFloat, r: CGFloat? = nil) -> IslandLayout {
             IslandLayout(size: CGSize(width: w, height: h), bottomRadius: r ?? h / 2, earRadius: 0,
-                         topOffset: top, notchInset: 0, wingWidth: wing)
+                         topOffset: top, notchInset: 0, wingWidth: compactWing)
         }
         switch (p, c) {
         case (.expanded, .media): return make(400, 150, r: 34)
@@ -125,13 +133,13 @@ public enum IslandGeometry {
             if let ai { return make(ai.width, AISizing.chrome + 20 + ai.contentHeight, r: 30) }
             return c == .aiSession ? make(470, 196, r: 32) : make(490, 278, r: 32)
         case (.expanded, .timer): return make(380, 124, r: 32)
-        case (.expanded, .idle): return make(340, 92, r: 32)
+        case (.expanded, .idle), (.expanded, .idleLive): return make(340, 92, r: 32)
         case (.expanded, .notice), (_, .notice): return make(350, 66)
         case (.expanded, .mediaBump), (_, .mediaBump): return make(328, 54)
         case (.hovered, .idle): return make(148, 36)
-        case (.hovered, _): return make(220, 40)
+        case (.hovered, _): return make(220 - narrower, 40)
         case (.compact, .idle): return make(128, 32)
-        case (.compact, _): return make(204, 36)
+        case (.compact, _): return make(204 - narrower, 36)
         }
     }
 

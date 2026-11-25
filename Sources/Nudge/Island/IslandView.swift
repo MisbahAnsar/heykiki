@@ -99,12 +99,15 @@ private struct IslandSurface: View {
         case .expanded: p = "x"
         default: p = "c"
         }
+        // The closed ghost layout keeps one identity, so the ghost stays put while only the right wing changes.
+        if model.usesLiveView { return "c.live" }
         // AI session and its approval step share one identity so the Island morphs instead of cross-fading.
         let kind = model.contentKind == .aiApproval ? IslandContentKind.aiSession : model.contentKind
         return "\(p).\(kind).\(model.activity?.transitionKey ?? "idle")"
     }
 
     private var accessibilityLabel: String {
+        if model.usesLiveView && model.activity == nil { return "Kiki is running" }
         switch model.activity {
         case .media(let m)?: return "HeyKiki. \(m.isPlaying ? "Playing" : "Paused"): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)")"
         case .assistant(let a)?: return "Kiki. \(a.label)"
@@ -124,6 +127,9 @@ private struct IslandContent: View {
     var body: some View {
         let attached = model.style == .attached
         Group {
+            if model.usesLiveView {
+                ClosedIslandView(activity: model.activity, closed: model.closed, layout: layout, attached: attached, reduceMotion: model.reduceMotion)
+            } else {
             switch (model.presentation, model.activity) {
             case (.expanded, .claudePermission(let c)?):
                 ClaudePermissionView(card: c, topInset: attached ? layout.notchInset : 0, actions: actions.claude)
@@ -159,6 +165,7 @@ private struct IslandContent: View {
                 CompactAssistantView(phase: a, layout: layout, attached: attached)
             case (_, .none):
                 Color.clear
+            }
             }
         }
         .frame(width: layout.bodyWidth, height: layout.size.height, alignment: .top)
@@ -394,7 +401,7 @@ private struct NoticeButtonStyle: ButtonStyle {
 
 // MARK: - Focus timer
 
-private extension FocusTimerState {
+extension FocusTimerState {
     var tint: Color { kind == .focus ? Color(red: 1.0, green: 0.62, blue: 0.26) : Color(red: 0.35, green: 0.85, blue: 0.75) }
 }
 

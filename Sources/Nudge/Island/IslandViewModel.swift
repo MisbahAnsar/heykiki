@@ -17,6 +17,9 @@ final class IslandViewModel: ObservableObject {
     /// Expanded idle view is showing the focus-timer presets instead of the clock.
     @Published var timerPicker = false
     @Published private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    /// "Show Kiki in the closed notch".
+    @Published private(set) var showsKiki: Bool
+    let closed: ClosedNotchModel
 
     private(set) var isPinned = false
     private var suppressHoverExpandUntilExit = false
@@ -28,8 +31,16 @@ final class IslandViewModel: ObservableObject {
     /// Controller hooks (window focus, haptics).
     var onExpandedChange: ((_ expanded: Bool, _ wantsKeyFocus: Bool) -> Void)?
 
-    init(prefs: NudgePreferences, activities: ActivityCenter) {
+    init(prefs: NudgePreferences, activities: ActivityCenter, closed: ClosedNotchModel) {
         self.prefs = prefs
+        self.closed = closed
+        showsKiki = prefs.showKikiInClosedNotch
+        prefs.$showKikiInClosedNotch.removeDuplicates().dropFirst()
+            .sink { [weak self] on in
+                guard let self else { return }
+                withAnimation(self.expandAnimation) { self.showsKiki = on }
+            }
+            .store(in: &cancellables)
         activities.$current
             .sink { [weak self] a in self?.setActivity(a) }
             .store(in: &cancellables)
@@ -43,7 +54,7 @@ final class IslandViewModel: ObservableObject {
 
     var contentKind: IslandContentKind {
         switch activity {
-        case .none: return .idle
+        case .none: return ClosedNotch.idleContent(showKiki: showsKiki, presentation: presentation)
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
         case .assistant(let a):
             guard let session = a.session else { return .assistant }
@@ -54,12 +65,16 @@ final class IslandViewModel: ObservableObject {
         }
     }
 
+    /// The ghost-and-signal layout is on screen.
+    var usesLiveView: Bool { ClosedNotch.usesLiveView(showKiki: showsKiki, presentation: presentation, content: contentKind) }
+
     var layout: IslandLayout {
         var hint: AISizeHint?
         if case .assistant(let a) = activity, let session = a.session { hint = AISizing.hint(for: session) }
         if case .claudePermission(let card) = activity { hint = card.sizeHint }
         return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
-                                     floatingTopOffset: floatingTopOffset, ai: hint)
+                                     floatingTopOffset: floatingTopOffset, ai: hint,
+                                     compactWing: usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing)
     }
 
     var expandAnimation: Animation {

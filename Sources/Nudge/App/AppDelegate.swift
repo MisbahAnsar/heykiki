@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var rules: RuleEngine!
     private(set) var runner: ActionRunner!
     private var claude: ClaudeCodeController!
+    private let closedNotch = ClosedNotchModel()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
@@ -86,7 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.ai.submit(text: text)
         }
         ai.runner = runner
-        calendar.onRefresh = { [weak self] in self?.rules.reschedule() }
+        calendar.onRefresh = { [weak self] in self?.rules.reschedule(); self?.updateClosedMeeting() }
+        bluetooth.onBattery = { [weak self] device, percent in self?.closedNotch.setBattery(device: device, percent: percent) }
         battery.onSnapshot = { [weak self] prev, cur in
             self?.rules.handle(.battery(percent: cur.percent, previousPercent: prev?.percent, onAC: cur.onAC, previousOnAC: prev?.onAC))
         }
@@ -114,7 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
         onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
 
-        let model = IslandViewModel(prefs: prefs, activities: activities)
+        let model = IslandViewModel(prefs: prefs, activities: activities, closed: closedNotch)
+        pro.voice.$isSpeaking.removeDuplicates()
+            .sink { [weak self] on in self?.closedNotch.setSpeaking(on) }.store(in: &cancellables)
         claude = ClaudeCodeController(developerMode: prefs.developerMode)
         var actions = IslandActions(
             perform: { [weak self] in self?.media.perform($0) },
@@ -220,22 +224,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wake: WakeListener?
     private var wakeTimer: Timer?
 
-    /// Hands-free "Hey Kiki": listen only while enabled and Kiki is idle.
+    /// Hands-free "Hey Kiki": listen only while enabled and Kiki is free (idle, or showing a finished answer).
     private func setUpWakeWord() {
         let w = WakeListener()
         wake = w
-        w.onWake = { [weak self] command in
-            guard let self else { return }
-            if command.isEmpty { self.ai.startVoice() }
-            else { self.island.model.expand(pinned: true, wantsKeyFocus: false); self.ai.submit(text: command, spoken: true) }
-        }
+        w.onWake = { [weak self] in self?.ai.handsFreeBegan() }
+        w.onPartial = { [weak self] t in self?.ai.handsFreeHeard(t) }
+        w.onLevel = { [weak self] l in self?.ai.handsFreeLevel(l) }
+        w.onCommand = { [weak self] t in self?.ai.handsFreeFinished(t) }
+        ai.stopHandsFree = { [weak w] in w?.stop() }
+        ai.finishHandsFree = { [weak w] in w?.finishNow() }
+        ai.onGaveUp = { [weak self] in self?.island.model.collapse() }
         wakeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let w = self.wake else { return }
-                let idle = !self.ai.isActive
-                if self.prefs.handsFree && idle { w.start() } else if w.isRunning { w.stop() }
+                let stage = self.ai.snapshot.stage
+                // Not while Kiki is talking: she mustn't wake herself.
+                let free = w.isCapturing || ((stage == .idle || stage.isTerminal) && !self.pro.voice.isSpeaking)
+                if self.prefs.handsFree && free { w.start() } else { w.stop() }
             }
         }
+        wakeTimer?.tolerance = 0.3
         prefs.$handsFree.removeDuplicates().sink { on in
             guard on else { return }
             Task { @MainActor in _ = await VoiceCapture.requestPermissions() }
@@ -301,6 +310,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var devMeeting: MeetingCandidate?
     private var appliedBluetooth: Bool?
 
+    /// The closed notch counts down to the next meeting (nothing while Calendar is off).
+    private func updateClosedMeeting() {
+        closedNotch.setMeeting(start: prefs.calendarEnabled ? (devMeeting ?? calendar.next)?.start : nil)
+    }
+
     private func applyActivityPreferences() {
         // Only a fresh off→on switch by the user may show a macOS prompt; launch never does.
         let askCalendar = appliedCalendar == false && prefs.calendarEnabled
@@ -312,6 +326,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if prefs.downloadsEnabled { downloads.start() } else { downloads.stop() }
         calendar.leadMinutes = prefs.calendarLeadMinutes
         if prefs.calendarEnabled { calendar.start(requestIfNeeded: askCalendar) } else { calendar.stop() }
+        updateClosedMeeting()
+        if !prefs.bluetoothEnabled { closedNotch.clearBatteries() }
         // Volume HUD: opt-in. CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
         if prefs.volumeHUDEnabled { volume.start() } else { volume.stop() }
         if prefs.clipboardEnabled { clipboard.start() } else { clipboard.stop() }
@@ -435,6 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                    link: URL(string: "https://meet.google.com/abc-defg-hij")))
         case "calendar-next":
             // Sample next meeting for the expanded Island ("off" clears it; a number sets minutes from now).
+            defer { updateClosedMeeting() }
             if arg == "off" { devMeeting = nil; return }
             let start = Date().addingTimeInterval((arg.flatMap(Double.init) ?? 25) * 60)
             devMeeting = MeetingCandidate(id: "dev", title: "Design sync (sample)", start: start, end: start.addingTimeInterval(1800),
@@ -529,7 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
+            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "wake": ["running": wake?.isRunning ?? false, "capturing": wake?.isCapturing ?? false, "heard": wake?.lastHeard ?? "", "starts": wake?.starts ?? 0], "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -745,6 +762,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
                 if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
+            case "closed-battery":   // heykiki://dev/closed-battery/15|off: a sample low battery for the closed notch
+                closedNotch.setBattery(device: "dev", percent: parts.dropFirst().first.flatMap(Int.init))
             case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",
                  "volume", "clipboard", "bluetooth", "calendar-next", "calendar-start":
                 devTrigger(parts[0], parts.dropFirst().first)

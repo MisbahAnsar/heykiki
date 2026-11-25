@@ -18,6 +18,9 @@ final class IslandPanel: NSPanel {
         isMovableByWindowBackground = false
         hidesOnDeactivate = false
         isFloatingPanel = true
+        // Set again: `isFloatingPanel` drops the level to "floating" (below the menu bar), which hid the Island
+        // behind the black menu bar strip over full-screen apps.
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         becomesKeyOnlyIfNeeded = true
         isReleasedWhenClosed = false
         animationBehavior = .none
