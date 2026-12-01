@@ -33,6 +33,18 @@ final class ClaudeCodeController: ObservableObject {
     @Published private(set) var status: ClaudeHookInstaller.Status = .notConnected
     /// The last Connect / Disconnect problem, or why HeyKiki can't listen.
     @Published private(set) var problem: String?
+    /// Connect was pressed and is being applied (a short, visible step).
+    @Published private(set) var connecting = false
+    /// Set right after a successful Connect, until the first real event arrives.
+    @Published private(set) var justConnected = false
+    /// When a real Claude Code session last reached HeyKiki, and how many have since the app started.
+    @Published private(set) var lastEvent: Date?
+    @Published private(set) var eventCount = 0
+    @Published private(set) var test: TestState = .idle
+    @Published private(set) var usage: Usage?
+
+    enum TestState: Equatable { case idle, sending, passed, failed }
+    struct Usage: Equatable { var today: ClaudeUsageSummary; var week: ClaudeUsageSummary; var updated: Date }
 
     var post: (IslandNotice) -> Void = { _ in }
     var show: (ClaudePermissionCard?) -> Void = { _ in }
@@ -66,6 +78,7 @@ final class ClaudeCodeController: ObservableObject {
     private var terminalObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
     private(set) var received = 0
+    var listening: Bool { server != nil }
 
     init(developerMode: Bool) {
         self.developerMode = developerMode
@@ -118,6 +131,12 @@ final class ClaudeCodeController: ObservableObject {
 
     private func handle(_ event: ClaudeHookEvent, terminal: String?, reply: ClaudeReply?) {
         received += 1
+        if event.sessionID == Self.testSession {
+            test = .passed
+        } else {
+            lastEvent = Date(); eventCount += 1; justConnected = false
+            scheduleUsageRefresh()
+        }
         switch event.kind {
         case .stop:
             drop(session: event.sessionID)
@@ -254,6 +273,19 @@ final class ClaudeCodeController: ObservableObject {
     /// Reads the settings file (never writes). Called when the Settings section appears and after the buttons.
     func refreshStatus() { status = installer.status() }
 
+    /// The Connect button: shows "Connecting…" for a moment, then applies the change.
+    func beginConnect() {
+        guard !connecting else { return }
+        connecting = true; problem = nil; test = .idle
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            connect()
+            connecting = false
+            justConnected = status == .connected
+            refreshUsage()
+        }
+    }
+
     func connect() {
         problem = nil
         guard FileManager.default.isExecutableFile(atPath: helperURL.path) else {
@@ -265,10 +297,68 @@ final class ClaudeCodeController: ObservableObject {
     }
 
     func disconnect() {
-        problem = nil
+        problem = nil; justConnected = false; test = .idle
         do { try installer.disconnect() } catch { problem = String(describing: error) }
         answerAll(.none)
         refreshStatus()
+    }
+
+    // MARK: Test and usage
+
+    private static let testSession = "heykiki-test"
+
+    /// Runs the real hook helper with a made-up "finished" event, so the whole path is checked:
+    /// helper → local socket → this app → the notch.
+    func sendTest() {
+        guard test != .sending else { return }
+        test = .sending
+        let helper = helperURL
+        Task.detached {
+            let p = Process()
+            p.executableURL = helper
+            let input = Pipe()
+            p.standardInput = input
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            let payload = #"{"hook_event_name":"Stop","session_id":"heykiki-test","cwd":"/HeyKiki test"}"#
+            do {
+                try p.run()
+                input.fileHandleForWriting.write(Data(payload.utf8))
+                try? input.fileHandleForWriting.close()
+                p.waitUntilExit()
+            } catch {}
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await MainActor.run { [weak self] in if self?.test == .sending { self?.test = .failed } }
+        }
+    }
+
+    private var usageWork: DispatchWorkItem?
+    private var usageReading = false
+
+    private func scheduleUsageRefresh() {
+        usageWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refreshUsage() } }
+        usageWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: w)
+    }
+
+    /// Reads Claude Code's own session logs (counts only) on a background queue.
+    func refreshUsage() {
+        guard !usageReading else { return }
+        usageReading = true
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: startOfDay) ?? startOfDay
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let r = ClaudeUsageReader.summarize(root: root, since: [startOfDay, weekAgo])
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.usageReading = false
+                    if r.count == 2 { self.usage = Usage(today: r[0], week: r[1], updated: Date()) }
+                }
+            }
+        }
     }
 
     // MARK: Developer

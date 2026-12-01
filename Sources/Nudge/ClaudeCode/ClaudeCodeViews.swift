@@ -81,26 +81,21 @@ struct ClaudePermissionView: View {
 struct ClaudeCodeTab: View {
     @ObservedObject var claude: ClaudeCodeController
 
-    private var statusText: String {
-        switch claude.status {
-        case .notConnected: return "Not connected"
-        case .connected: return "Connected"
-        case .error: return "Error"
-        }
-    }
+    private var connected: Bool { claude.status == .connected }
 
     var body: some View {
         Form {
-            Section("Connection") {
-                LabeledContent("Status") { Text(statusText).foregroundStyle(.secondary) }
+            Section {
+                header
+                steps
+                actions
                 if case .error(let why) = claude.status { Text(why).font(.caption).foregroundStyle(.red) }
                 if let problem = claude.problem { Text(problem).font(.caption).foregroundStyle(.red) }
-                HStack {
-                    Button("Connect") { claude.connect() }.disabled(claude.status == .connected)
-                    Button("Disconnect") { claude.disconnect() }.disabled(claude.status == .notConnected)
-                }
-                Text("Connect adds a hook to \(claude.settingsDisplayPath) (a backup is saved first); Disconnect removes it at any time.")
+                Text("Connect adds a hook to \(claude.settingsDisplayPath) (a backup is saved first). Disconnect removes it and puts the file back exactly as it was.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if connected {
+                Section("Your Claude Code usage") { usage }
             }
             Section("In the notch") {
                 Toggle("Tell me when Claude finishes", isOn: $claude.finishedAlerts)
@@ -115,6 +110,107 @@ struct ClaudeCodeTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { claude.refreshStatus() }
+        .animation(.easeInOut(duration: 0.2), value: claude.status)
+        .animation(.easeInOut(duration: 0.2), value: claude.eventCount)
+        .onAppear { claude.refreshStatus(); if claude.status == .connected { claude.refreshUsage() } }
+    }
+
+    // MARK: Connection
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "terminal.fill")
+                .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(connected ? Color.green : Color.gray.opacity(0.55)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Claude Code").font(.system(size: 14, weight: .semibold))
+                Text(headline).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            pill
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var headline: String {
+        if claude.connecting { return "Adding the hook…" }
+        if !connected { return "Connect once, then see Claude Code in your notch." }
+        if let last = claude.lastEvent { return "Last heard from Claude Code \(last.formatted(.relative(presentation: .named)))." }
+        return "Ready. Start or restart a Claude Code session to see it here."
+    }
+
+    private var pill: some View {
+        let (text, color): (String, Color) = claude.connecting ? ("Connecting…", .orange) : connected ? ("Connected", .green) : ("Not connected", .secondary)
+        return HStack(spacing: 5) {
+            if claude.connecting { ProgressView().controlSize(.mini) } else { Circle().fill(color).frame(width: 7, height: 7) }
+            Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Capsule().fill(color.opacity(0.12)))
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            step("Hook added to Claude Code", done: connected, busy: claude.connecting)
+            step("HeyKiki is listening on this Mac", done: claude.listening && connected, busy: false)
+            step(claude.eventCount > 0 || claude.test == .passed ? "Claude Code reached HeyKiki" : "Waiting for Claude Code: start or restart a session",
+                 done: claude.eventCount > 0 || claude.test == .passed, busy: connected && claude.eventCount == 0 && claude.test != .passed && claude.test != .failed)
+            if claude.test == .failed { Text("The test didn't arrive. Quit and reopen HeyKiki, then try again.").font(.caption).foregroundStyle(.red).padding(.leading, 24) }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func step(_ text: String, done: Bool, busy: Bool) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                else if busy { ProgressView().controlSize(.mini) }
+                else { Image(systemName: "circle").foregroundStyle(.tertiary) }
+            }
+            .frame(width: 16, height: 16)
+            Text(text).font(.system(size: 12)).foregroundStyle(done ? Color.primary : Color.secondary)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if connected {
+                Button(claude.test == .sending ? "Testing…" : "Send a test") { claude.sendTest() }
+                    .disabled(claude.test == .sending)
+                Button("Disconnect", role: .destructive) { claude.disconnect() }
+            } else {
+                Button { claude.beginConnect() } label: { Text(claude.connecting ? "Connecting…" : "Connect Claude Code") }
+                    .buttonStyle(.borderedProminent).disabled(claude.connecting)
+            }
+        }
+    }
+
+    // MARK: Usage
+
+    @ViewBuilder private var usage: some View {
+        if let u = claude.usage {
+            HStack(alignment: .top, spacing: 12) {
+                tile("Today", u.today)
+                tile("Last 7 days", u.week)
+            }
+            Text("Read from Claude Code's own logs on this Mac. Only counts are used; nothing is uploaded.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading usage…").font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func tile(_ title: String, _ s: ClaudeUsageSummary) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Text(s.isEmpty ? "–" : ClaudeUsageSummary.short(s.totalTokens)).font(.system(size: 22, weight: .semibold, design: .rounded))
+            Text(s.isEmpty ? "No activity" : "tokens · \(s.messages) replies · \(s.sessions) session\(s.sessions == 1 ? "" : "s")")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            if let p = s.topProject { Text("Most in \(p)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
 }

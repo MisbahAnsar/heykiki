@@ -16,83 +16,78 @@ struct ExpandedIdleView: View {
         .padding(.bottom, 12)
     }
 
+    private static func greeting(_ date: Date) -> String {
+        switch Calendar.current.component(.hour, from: date) {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default: return "Late night"
+        }
+    }
+
     private var clock: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if let m = actions.nextMeeting() {
-                        // Next meeting replaces the date line: "Design sync · in 25 min".
-                        HStack(spacing: 5) {
-                            Image(systemName: m.service == nil ? "calendar" : "video.fill").font(.system(size: 9.5, weight: .semibold))
-                            Text(m.title).lineLimit(1).truncationMode(.tail)
-                            Text("· \(CalendarLogic.relative(to: m.start, now: ctx.date))").fixedSize()
-                            if actions.laterMeetings() > 0 { Text("· +\(actions.laterMeetings()) later").fixedSize().opacity(0.7) }
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(m.start.timeIntervalSince(ctx.date) <= 5 * 60 ? Color.orange : Color.white.opacity(0.6))
-                        .frame(maxWidth: 230, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Next meeting \(m.title), \(CalendarLogic.relative(to: m.start, now: ctx.date))")
-                    } else {
-                        Text(ctx.date, format: .dateTime.weekday(.wide).month(.abbreviated).day())
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.5))
-                    }
+            let meeting = actions.nextMeeting()
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Self.greeting(ctx.date))
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
                     Text(ctx.date, format: .dateTime.hour().minute())
-                        .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color.white)
+                        .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color.white)
+                        .lineLimit(1).fixedSize()
+                    detail(ctx.date, meeting: meeting)
                 }
-                Spacer(minLength: 8)
-                if actions.nextMeeting() != nil {
-                    // The meeting line needs the room; battery stays in the menu bar and Battery notices.
-                    EmptyView()
-                } else if let battery = BatteryMonitor.read() {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Image(systemName: BatteryLogic.symbol(percent: battery.percent, charging: battery.isCharging))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(battery.percent <= 20 && !battery.onAC ? Color.orange : Color.white.opacity(0.7))
-                        Text("\(battery.percent)%")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(0.55))
+                Spacer(minLength: 4)
+                HStack(spacing: 7) {
+                    if let m = meeting, let link = m.link, m.start.timeIntervalSince(ctx.date) <= 15 * 60 {
+                        Button { actions.openURL(link) } label: { Image(systemName: "video.fill").font(.system(size: 12, weight: .semibold)) }
+                            .buttonStyle(IslandButtonStyle(diameter: 30))
+                            .help("Join \(m.title) (\(m.service ?? "link"))")
+                            .accessibilityLabel("Join \(m.title)")
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Battery \(battery.percent) percent\(battery.isCharging ? ", charging" : "")")
-                    .padding(.trailing, 4)
-                } else {
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.4))
-                        Text("Nothing playing")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.45))
+                    PillButton(title: "Ask Kiki", symbol: "mic.fill", prominent: true, action: actions.ai.startVoice)
+                        .fixedSize()
+                        .help("Hold ⌃Space to talk, let go to send")
+                    if actions.timerAvailable() {
+                        Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
+                            Image(systemName: "timer").font(.system(size: 13, weight: .semibold))
+                        }
+                        .buttonStyle(IslandButtonStyle(diameter: 30))
+                        .help("Start a focus timer")
+                        .accessibilityLabel("Start a focus timer")
                     }
-                }
-                if let m = actions.nextMeeting(), let link = m.link, m.start.timeIntervalSince(ctx.date) <= 15 * 60 {
-                    Button { actions.openURL(link) } label: {
-                        Image(systemName: "video.fill").font(.system(size: 13, weight: .semibold))
-                    }
-                    .buttonStyle(IslandButtonStyle(diameter: 34))
-                    .padding(.leading, 8)
-                    .help("Join \(m.title) (\(m.service ?? "link"))")
-                    .accessibilityLabel("Join \(m.title)")
-                }
-                Button(action: actions.ai.startVoice) {
-                    Image(systemName: "mic.fill").font(.system(size: 14, weight: .semibold))
-                }
-                .buttonStyle(IslandButtonStyle(diameter: 34))
-                .padding(.leading, 8)
-                .help("Ask Kiki (hold ⌃Space to talk, let go to send)")
-                .accessibilityLabel("Ask Kiki")
-                if actions.timerAvailable() {
-                    Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
-                        Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
-                    }
-                    .buttonStyle(IslandButtonStyle(diameter: 34))
-                    .padding(.leading, 6)
-                    .accessibilityLabel("Start a focus timer")
                 }
             }
+        }
+    }
+
+    /// The third line: your next meeting, or the date with the battery level.
+    @ViewBuilder private func detail(_ now: Date, meeting: MeetingCandidate?) -> some View {
+        if let m = meeting {
+            HStack(spacing: 4) {
+                Image(systemName: m.service == nil ? "calendar" : "video.fill").font(.system(size: 9.5, weight: .semibold))
+                Text(m.title).lineLimit(1).truncationMode(.tail)
+                Text("· \(CalendarLogic.relative(to: m.start, now: now))").fixedSize()
+            }
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(m.start.timeIntervalSince(now) <= 5 * 60 ? Color.orange : Color.white.opacity(0.6))
+            .frame(maxWidth: 170, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Next meeting \(m.title), \(CalendarLogic.relative(to: m.start, now: now))")
+        } else {
+            HStack(spacing: 6) {
+                Text(now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                if let b = BatteryMonitor.read() {
+                    HStack(spacing: 2) {
+                        Image(systemName: BatteryLogic.symbol(percent: b.percent, charging: b.isCharging))
+                        Text("\(b.percent)%")
+                    }
+                    .foregroundStyle(b.percent <= 20 && !b.onAC ? Color.orange : Color.white.opacity(0.5))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Battery \(b.percent) percent\(b.isCharging ? ", charging" : "")")
+                }
+            }
+            .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.white.opacity(0.45)).lineLimit(1).fixedSize()
         }
     }
 
