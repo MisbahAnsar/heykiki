@@ -27,14 +27,14 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            Kiki.canvas
+            KikiCanvas().ignoresSafeArea()
             VStack(spacing: 0) {
                 ZStack {
                     switch page {
-                    case .welcome: WelcomePage().transition(slide)
-                    case .activities: ActivitiesPage(prefs: prefs).transition(slide)
-                    case .permissions: PermissionsPage(prefs: prefs, permissions: permissions).transition(slide)
-                    case .done: DonePage(prefs: prefs).transition(slide)
+                    case .welcome: WelcomePage()
+                    case .activities: ActivitiesPage(prefs: prefs)
+                    case .permissions: PermissionsPage(prefs: prefs, permissions: permissions)
+                    case .done: DonePage(prefs: prefs)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -45,16 +45,12 @@ struct OnboardingView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .environment(\.colorScheme, .light)
+        .environment(\.kikiIsGlass, prefs.theme == .glass)
         .onChange(of: page) { _, p in
             if p == .permissions { permissions.startPolling(owner: "tour") } else { permissions.stopPolling(owner: "tour") }
         }
         .onAppear { if page == .permissions { permissions.startPolling(owner: "tour") } }
         .onDisappear { permissions.stopPolling(owner: "tour") }
-    }
-
-    private var slide: AnyTransition {
-        .asymmetric(insertion: .opacity.combined(with: .offset(x: 28)), removal: .opacity.combined(with: .offset(x: -28)))
     }
 
     private var footer: some View {
@@ -68,7 +64,6 @@ struct OnboardingView: View {
                     .buttonStyle(KikiPrimaryButton())
                     .keyboardShortcut(.defaultAction)
             }
-            // Simple step indicator: four segments + "2 of 4 · Activities", always centred in the footer.
             VStack(spacing: 7) {
                 HStack(spacing: 5) {
                     ForEach(Page.allCases, id: \.self) { p in
@@ -78,15 +73,13 @@ struct OnboardingView: View {
                 }
                 Text("\(page.rawValue + 1) of \(Page.allCases.count) · \(page.label)")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(Kiki.ink3)
-                    .contentTransition(.numericText())
             }
-            .animation(.easeOut(duration: 0.2), value: page)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count), \(page.label)")
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 16)
-        .background(Color.white)
+        .background(KikiSurface())
         .overlay(alignment: .top) { Rectangle().fill(Kiki.line).frame(height: 1) }
     }
 
@@ -101,7 +94,7 @@ struct OnboardingView: View {
 
     private func go(_ d: Int) {
         guard let p = Page(rawValue: page.rawValue + d) else { return }
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { page = p }
+        page = p
     }
 }
 
@@ -188,8 +181,7 @@ private struct ActivitiesPage: View {
             .padding(12)
             .kikiGlass(radius: 16, opacity: on ? 0.74 : 0.55, shadow: on)
             .contentShape(Rectangle())
-            .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { on.toggle() } }
-            .animation(.easeOut(duration: 0.15), value: on)
+            .onTapGesture { on.toggle() }
         }
     }
 }
@@ -267,7 +259,7 @@ private struct DonePage: View {
             HStack(spacing: 14) {
                 Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Kiki.ink)
                     .padding(.horizontal, 9).frame(width: 96, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Kiki.canvas))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Kiki.selection))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Kiki.line))
                 Text(text).font(.system(size: 13)).foregroundStyle(Kiki.ink)
                 Spacer()
@@ -290,14 +282,12 @@ private struct PageHeader: View {
     }
 }
 
-/// A small drawing of the Island under a notch — illustrative only, not live content.
+/// A still drawing of the Island under a notch — illustrative only, not live content.
 private struct IslandIllustration: View {
-    @LocalState private var expanded = false
-
     var body: some View {
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white)
+                .fill(Kiki.card)
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
                 .overlay(alignment: .top) {
                     // A faint menu bar.
@@ -313,49 +303,36 @@ private struct IslandIllustration: View {
                     .padding(.horizontal, 14).frame(height: 22)
                 }
                 .frame(width: 460, height: 128)
-                .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
-            UnevenRoundedRectangle(bottomLeadingRadius: expanded ? 26 : 10, bottomTrailingRadius: expanded ? 26 : 10, style: .continuous)
+            UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
                 .fill(Color.black)
-                .frame(width: expanded ? 340 : 140, height: expanded ? 96 : 22)
-                .shadow(color: Color(red: 1, green: 0.6, blue: 0.3).opacity(expanded ? 0.35 : 0), radius: 18, y: 6)
+                .frame(width: 340, height: 96)
+                .shadow(color: Color(red: 1, green: 0.6, blue: 0.3).opacity(0.3), radius: 18, y: 6)
                 .overlay(alignment: .top) {
-                    if expanded {
-                        HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(LinearGradient(colors: [Color(red: 1, green: 0.55, blue: 0.35), Color(red: 1, green: 0.80, blue: 0.40)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .overlay(Image(systemName: "music.note").font(.system(size: 18, weight: .bold)).foregroundStyle(.white.opacity(0.9)))
-                                .frame(width: 52, height: 52)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().fill(Color.white.opacity(0.92)).frame(width: 124, height: 8)
-                                Capsule().fill(Color.white.opacity(0.45)).frame(width: 82, height: 7)
-                                HStack(spacing: 15) {
-                                    Image(systemName: "backward.fill"); Image(systemName: "pause.fill"); Image(systemName: "forward.fill")
-                                }
-                                .font(.system(size: 11)).foregroundStyle(Color.white).padding(.top, 3)
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(LinearGradient(colors: [Color(red: 1, green: 0.55, blue: 0.35), Color(red: 1, green: 0.80, blue: 0.40)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .overlay(Image(systemName: "music.note").font(.system(size: 18, weight: .bold)).foregroundStyle(.white.opacity(0.9)))
+                            .frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Capsule().fill(Color.white.opacity(0.92)).frame(width: 124, height: 8)
+                            Capsule().fill(Color.white.opacity(0.45)).frame(width: 82, height: 7)
+                            HStack(spacing: 15) {
+                                Image(systemName: "backward.fill"); Image(systemName: "pause.fill"); Image(systemName: "forward.fill")
                             }
-                            Spacer()
-                            KikiMiniBars()
+                            .font(.system(size: 11)).foregroundStyle(Color.white).padding(.top, 3)
                         }
-                        .padding(.horizontal, 18).padding(.top, 28)
-                        .transition(.opacity)
+                        Spacer()
+                        HStack(spacing: 2.5) {
+                            ForEach([10.0, 16, 8, 13], id: \.self) { h in
+                                Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.8, blue: 0.4), Color(red: 1, green: 0.5, blue: 0.3)],
+                                                              startPoint: .top, endPoint: .bottom)).frame(width: 3, height: h)
+                            }
+                        }
                     }
+                    .padding(.horizontal, 18).padding(.top, 28)
                 }
         }
         .accessibilityHidden(true)
-        .onAppear {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.78).delay(0.5)) { expanded = true }
-        }
-    }
-}
-
-private struct KikiMiniBars: View {
-    var body: some View {
-        HStack(spacing: 2.5) {
-            ForEach([10.0, 16, 8, 13], id: \.self) { h in
-                Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.8, blue: 0.4), Color(red: 1, green: 0.5, blue: 0.3)],
-                                              startPoint: .top, endPoint: .bottom)).frame(width: 3, height: h)
-            }
-        }
     }
 }

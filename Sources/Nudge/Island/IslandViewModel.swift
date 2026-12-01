@@ -19,6 +19,8 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     /// "Show Kiki in the closed notch".
     @Published private(set) var showsKiki: Bool
+    /// The Glass theme: free-standing Island styles are frosted glass instead of black (attached stays black to match the notch).
+    @Published private(set) var glass: Bool
     let closed: ClosedNotchModel
 
     private(set) var isPinned = false
@@ -35,6 +37,13 @@ final class IslandViewModel: ObservableObject {
         self.prefs = prefs
         self.closed = closed
         showsKiki = prefs.showKikiInClosedNotch
+        glass = prefs.theme == .glass
+        prefs.$theme.removeDuplicates().dropFirst()
+            .sink { [weak self] t in
+                guard let self else { return }
+                withAnimation(self.subtleAnimation) { self.glass = t == .glass }
+            }
+            .store(in: &cancellables)
         prefs.$showKikiInClosedNotch.removeDuplicates().dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }

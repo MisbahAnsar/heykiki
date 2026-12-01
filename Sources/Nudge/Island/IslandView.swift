@@ -74,10 +74,15 @@ private struct IslandSurface: View {
     var body: some View {
         ZStack(alignment: .top) {
             // Pitch black — must match the hardware notch / bezel exactly when attached.
-            shape.fill(Color.black)
+            if floating && model.glass {
+                KikiVisualEffect(material: .hudWindow)
+                shape.fill(Color.black.opacity(0.30))
+            } else {
+                shape.fill(Color.black)
+            }
             if floating {
                 shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center))
-                shape.stroke(Color.white.opacity(model.style.isSide || model.style == .dock ? 0.13 : 0.08), lineWidth: 0.75)
+                shape.stroke(Color.white.opacity(model.glass ? 0.22 : (model.style.isSide || model.style == .dock ? 0.13 : 0.08)), lineWidth: 0.75)
             }
             IslandContent(model: model, layout: layout, actions: actions)
                 .padding(.horizontal, layout.earRadius)

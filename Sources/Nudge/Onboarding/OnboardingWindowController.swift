@@ -24,7 +24,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isMovableByWindowBackground = true
-        w.appearance = NSAppearance(named: .aqua)   // the sky design is light-only
+        w.isOpaque = false                           // Glass shows the desktop through the window
+        w.backgroundColor = .clear
         w.title = "Welcome to HeyKiki"
         w.isReleasedWhenClosed = false
         w.delegate = self

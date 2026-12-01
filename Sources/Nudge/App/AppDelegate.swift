@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
+        // Light / Dark / Match macOS / Glass for every HeyKiki window and menu.
+        NSApp.appearance = prefs.theme.appearance
+        prefs.$theme.removeDuplicates().sink { NSApp.appearance = $0.appearance }.store(in: &cancellables)
         ContextReader.startTracking()
         // The scripted demo assistant (developer mode only) exercises the Island's demo states; real Kiki sessions run in AISessionController.
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
@@ -439,7 +442,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.isMovableByWindowBackground = true
-            w.appearance = NSAppearance(named: .aqua)   // the sky design is light-only
+            w.isOpaque = false                           // Glass shows the desktop through the window
+            w.backgroundColor = .clear
             w.isReleasedWhenClosed = false
             w.center()
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in

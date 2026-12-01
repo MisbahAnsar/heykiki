@@ -43,8 +43,8 @@ struct PreferencesView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(Kiki.canvas)
-        .environment(\.colorScheme, .light)
+        .background { KikiCanvas().ignoresSafeArea() }
+        .environment(\.kikiIsGlass, prefs.theme == .glass)
         .tint(Kiki.sun)
         .onChange(of: router.tab) { _, t in
             if t == .permissions { permissions.startPolling(owner: "settings") } else { permissions.stopPolling(owner: "settings") }
@@ -152,7 +152,7 @@ private struct SettingsSidebar: View {
                     }
                     .padding(.horizontal, 8).frame(height: 36)
                     .background {
-                        if selected { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kiki.canvas) }
+                        if selected { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kiki.selection) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -176,7 +176,7 @@ private struct SettingsSidebar: View {
         }
         .padding(.horizontal, 12).padding(.bottom, 16)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.white)
+        .background { KikiSurface().ignoresSafeArea() }
         .overlay(alignment: .trailing) { Rectangle().fill(Kiki.line).frame(width: 1) }
     }
 
@@ -191,10 +191,8 @@ private extension View {
     func kikiForm() -> some View {
         self.formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
+            .kikiGlass(radius: 18, opacity: 1)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
             .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 24)
     }
 }
@@ -269,6 +267,9 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
+            Picker("Theme", selection: $prefs.theme) {
+                ForEach(NudgePreferences.ThemeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
             Picker("Style", selection: $prefs.style) {
                 ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
             }

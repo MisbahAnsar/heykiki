@@ -103,8 +103,7 @@ struct ProTab: View {
                     TextField("Paste your license key", text: $keyField)
                         .textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced))
                         .padding(.horizontal, 10).frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Kiki.line))
+                        .kikiField()
                         .onSubmit { activate() }
                     Button(license.busy ? "Checking…" : "Activate") { activate() }
                         .buttonStyle(KikiPrimaryButton(compact: true)).disabled(license.busy || keyField.trimmingCharacters(in: .whitespaces).isEmpty)

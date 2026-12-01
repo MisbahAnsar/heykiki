@@ -25,6 +25,28 @@ final class NudgePreferences: ObservableObject {
         }
     }
 
+    /// The look of HeyKiki's own windows (Settings, welcome tour) and, for Glass, the floating Island.
+    enum ThemeChoice: String, CaseIterable, Identifiable {
+        case system, light, dark, glass
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .system: return "Match macOS"
+            case .light: return "Light"
+            case .dark: return "Dark"
+            case .glass: return "Glass"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .system: return "circle.lefthalf.filled"
+            case .light: return "sun.max.fill"
+            case .dark: return "moon.fill"
+            case .glass: return "sparkles.rectangle.stack.fill"
+            }
+        }
+    }
+
     enum SideChoice: String, CaseIterable, Identifiable {
         case left, right
         var id: String { rawValue }
@@ -38,6 +60,7 @@ final class NudgePreferences: ObservableObject {
     @Published var showTrackBanner: Bool { didSet { defaults.set(showTrackBanner, forKey: Keys.showTrackBanner) } }
     @Published var showKikiInClosedNotch: Bool { didSet { defaults.set(showKikiInClosedNotch, forKey: Keys.showKikiInClosedNotch) } }
     @Published var display: DisplayChoice { didSet { defaults.set(display.rawValue, forKey: Keys.display) } }
+    @Published var theme: ThemeChoice { didSet { defaults.set(theme.rawValue, forKey: Keys.theme) } }
     @Published var style: StyleChoice { didSet { defaults.set(style.rawValue, forKey: Keys.style) } }
     /// Extra gap below the menu bar for the floating pill.
     @Published var floatingGap: Double { didSet { defaults.set(floatingGap, forKey: Keys.floatingGap) } }
@@ -113,7 +136,7 @@ final class NudgePreferences: ObservableObject {
         static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace", autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner", showKikiInClosedNotch = "ShowKikiInClosedNotch"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
-        static let sideEdge = "SideEdge", edgeGap = "EdgeGap", sideVerticalOffset = "SideVerticalOffset"
+        static let theme = "Theme", sideEdge = "SideEdge", edgeGap = "EdgeGap", sideVerticalOffset = "SideVerticalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
         static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
         static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
@@ -131,7 +154,7 @@ final class NudgePreferences: ObservableObject {
             Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true, Keys.showKikiInClosedNotch: true,
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
-            Keys.sideEdge: SideChoice.right.rawValue, Keys.edgeGap: 8.0, Keys.sideVerticalOffset: 0.0,
+            Keys.theme: ThemeChoice.dark.rawValue, Keys.sideEdge: SideChoice.right.rawValue, Keys.edgeGap: 8.0, Keys.sideVerticalOffset: 0.0,
             Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
             Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
             Keys.battery: true, Keys.downloads: true, Keys.calendar: true, Keys.calendarLead: CalendarLogic.defaultLead,
@@ -150,6 +173,7 @@ final class NudgePreferences: ObservableObject {
         style = StyleChoice(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .automatic
         floatingGap = defaults.double(forKey: Keys.floatingGap)
         horizontalOffset = defaults.double(forKey: Keys.horizontalOffset)
+        theme = ThemeChoice(rawValue: defaults.string(forKey: Keys.theme) ?? "") ?? .dark
         sideEdge = SideChoice(rawValue: defaults.string(forKey: Keys.sideEdge) ?? "") ?? .right
         edgeGap = min(40, max(0, defaults.double(forKey: Keys.edgeGap)))
         sideVerticalOffset = defaults.double(forKey: Keys.sideVerticalOffset)

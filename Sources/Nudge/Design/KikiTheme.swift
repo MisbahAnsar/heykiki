@@ -8,14 +8,26 @@ import NudgeCore
 // (The Island itself stays black so it blends with the hardware notch.)
 
 enum Kiki {
-    static let ink = Color(red: 0.07, green: 0.08, blue: 0.11)
-    static let ink2 = Color(red: 0.25, green: 0.28, blue: 0.34)
-    static let ink3 = Color(red: 0.42, green: 0.45, blue: 0.51)
+    /// A colour that follows the window's appearance (Light / Dark), so every window re-colours at once.
+    static func dynamic(light: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 1), dark: (CGFloat, CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let c = isDark ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
+        })
+    }
+    private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> (CGFloat, CGFloat, CGFloat, CGFloat) { (r, g, b, a) }
+
+    static let ink = dynamic(light: rgb(0.07, 0.08, 0.11), dark: rgb(0.95, 0.95, 0.97))
+    static let ink2 = dynamic(light: rgb(0.25, 0.28, 0.34), dark: rgb(0.78, 0.79, 0.83))
+    static let ink3 = dynamic(light: rgb(0.42, 0.45, 0.51), dark: rgb(0.62, 0.64, 0.69))
+    /// The near-black of the mascot tile and the Island: the same in every theme.
+    static let night = Color(red: 0.07, green: 0.08, blue: 0.11)
     static let sun = Color(red: 0.98, green: 0.50, blue: 0.12)
-    static let green = Color(red: 0.10, green: 0.60, blue: 0.34)
-    static let amber = Color(red: 0.85, green: 0.50, blue: 0.02)
-    static let red = Color(red: 0.86, green: 0.24, blue: 0.22)
-    static let blue = Color(red: 0.16, green: 0.45, blue: 0.93)
+    static let green = dynamic(light: rgb(0.10, 0.60, 0.34), dark: rgb(0.28, 0.80, 0.52))
+    static let amber = dynamic(light: rgb(0.85, 0.50, 0.02), dark: rgb(0.98, 0.68, 0.22))
+    static let red = dynamic(light: rgb(0.86, 0.24, 0.22), dark: rgb(1.0, 0.43, 0.40))
+    static let blue = dynamic(light: rgb(0.16, 0.45, 0.93), dark: rgb(0.40, 0.65, 1.0))
     static let gray = Color(red: 0.45, green: 0.47, blue: 0.52)
 
     static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded) }
@@ -27,29 +39,100 @@ enum Kiki {
 }
 
 extension Kiki {
-    /// Website tokens: page wash #f6f6f3, hairline #e9e9e5, muted card #fbfbf9.
-    static let canvas = Color(red: 0.965, green: 0.965, blue: 0.953)
-    static let line = Color(red: 0.914, green: 0.914, blue: 0.898)
-    static let cardMuted = Color(red: 0.984, green: 0.984, blue: 0.976)
+    /// Website tokens: page wash #f6f6f3, hairline #e9e9e5, muted card #fbfbf9 (and their dark twins).
+    static let canvas = dynamic(light: rgb(0.965, 0.965, 0.953), dark: rgb(0.075, 0.078, 0.088))
+    static let line = dynamic(light: rgb(0.914, 0.914, 0.898), dark: rgb(1, 1, 1, 0.10))
+    static let cardMuted = dynamic(light: rgb(0.984, 0.984, 0.976), dark: rgb(0.105, 0.108, 0.12))
+    /// Cards, the sidebar and text fields.
+    static let card = dynamic(light: rgb(1, 1, 1), dark: rgb(0.135, 0.14, 0.155))
+    static let sidebar = dynamic(light: rgb(1, 1, 1), dark: rgb(0.105, 0.108, 0.12))
+    /// Selected row / pressed button: a soft tint over whatever is behind.
+    static let selection = dynamic(light: rgb(0, 0, 0, 0.055), dark: rgb(1, 1, 1, 0.10))
+    /// Main buttons: black in Light, white in Dark.
+    static let primaryTop = dynamic(light: rgb(0.20, 0.21, 0.25), dark: rgb(1, 1, 1))
+    static let primaryBottom = dynamic(light: rgb(0.07, 0.08, 0.11), dark: rgb(0.86, 0.87, 0.90))
+    static let onPrimary = dynamic(light: rgb(1, 1, 1), dark: rgb(0.07, 0.08, 0.11))
+}
+
+// MARK: - Theme
+
+extension NudgePreferences.ThemeChoice {
+    /// What to force on every window: nil follows macOS (Match macOS and Glass).
+    var appearance: NSAppearance? {
+        switch self {
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        case .system, .glass: return nil
+        }
+    }
+}
+
+private struct KikiIsGlassKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The Glass theme is on: windows are see-through and cards are frosted.
+    var kikiIsGlass: Bool {
+        get { self[KikiIsGlassKey.self] }
+        set { self[KikiIsGlassKey.self] = newValue }
+    }
+}
+
+/// The macOS frosted-glass backdrop behind a window (needs a non-opaque window).
+struct KikiVisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .underWindowBackground
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material; v.blendingMode = .behindWindow; v.state = .active
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}
+
+/// Window background: flat in Light and Dark, frosted glass in Glass.
+struct KikiCanvas: View {
+    @Environment(\.kikiIsGlass) private var glass
+    var body: some View {
+        if glass { KikiVisualEffect() } else { Kiki.canvas }
+    }
+}
+
+/// A flat surface for a bar or panel (sidebar, bottom bar): opaque normally, a light frosted wash in Glass.
+struct KikiSurface: View {
+    var fill: Color = Kiki.sidebar
+    @Environment(\.kikiIsGlass) private var glass
+    var body: some View {
+        if glass { Rectangle().fill(.ultraThinMaterial) } else { Rectangle().fill(fill) }
+    }
 }
 
 /// Card like the website: white (a muted off-white when `opacity` is low, e.g. granted or switched-off rows),
-/// a hairline border and a soft shadow. (`opacity` is kept so call sites read the same as before.)
+/// a hairline border and a soft shadow. In Dark it is a raised dark card; in Glass a frosted one.
 struct KikiGlass: ViewModifier {
     var radius: CGFloat = 18
     var opacity: Double = 0.62
     var shadow = true
+    @Environment(\.kikiIsGlass) private var glass
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
-            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(opacity < 0.6 ? Kiki.cardMuted : Color.white))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
-            .shadow(color: Color.black.opacity(shadow ? 0.04 : 0), radius: 3, y: 1)
+            .background {
+                if glass {
+                    shape.fill(.thinMaterial).opacity(opacity < 0.6 ? 0.6 : 1)
+                } else {
+                    shape.fill(opacity < 0.6 ? Kiki.cardMuted : Kiki.card)
+                }
+            }
+            .overlay(shape.strokeBorder(glass ? Color.primary.opacity(0.12) : Kiki.line, lineWidth: 1))
+            .shadow(color: Color.black.opacity(shadow ? (glass ? 0.08 : 0.04) : 0), radius: 3, y: 1)
     }
 }
 
 extension View {
     func kikiGlass(radius: CGFloat = 18, opacity: Double = 0.62, shadow: Bool = true) -> some View {
         modifier(KikiGlass(radius: radius, opacity: opacity, shadow: shadow))
+    }
+    /// Text field / inline panel fill.
+    func kikiField(radius: CGFloat = 8) -> some View {
+        modifier(KikiGlass(radius: radius, opacity: 1, shadow: false))
     }
 }
 
@@ -102,15 +185,15 @@ struct KikiPrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: compact ? 12 : 14, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Kiki.onPrimary)
             .padding(.horizontal, compact ? 14 : 20)
             .frame(height: compact ? 28 : 38)
             .background(
-                Capsule().fill(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.25), Kiki.ink], startPoint: .top, endPoint: .bottom))
+                Capsule().fill(LinearGradient(colors: [Kiki.primaryTop, Kiki.primaryBottom], startPoint: .top, endPoint: .bottom))
                     .opacity(configuration.isPressed ? 0.78 : 1)
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
-            .shadow(color: Kiki.ink.opacity(0.22), radius: compact ? 4 : 8, y: compact ? 2 : 4)
+            .shadow(color: Color.black.opacity(0.22), radius: compact ? 4 : 8, y: compact ? 2 : 4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
@@ -125,7 +208,7 @@ struct KikiSecondaryButton: ButtonStyle {
             .foregroundStyle(Kiki.ink)
             .padding(.horizontal, compact ? 13 : 18)
             .frame(height: compact ? 28 : 38)
-            .background(Capsule().fill(configuration.isPressed ? Kiki.canvas : Color.white))
+            .background(Capsule().fill(configuration.isPressed ? Kiki.selection : Kiki.card))
             .overlay(Capsule().strokeBorder(Kiki.line))
             .shadow(color: Color.black.opacity(0.04), radius: 2, y: 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -150,7 +233,7 @@ struct KikiGhost: View {
             ghostShape(Color.white)
                 .frame(width: size * 0.62, height: size * 0.62)
                 .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Kiki.ink))
+                .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Kiki.night))
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
         case .floating:
             ZStack {
@@ -165,7 +248,7 @@ struct KikiGhost: View {
                     .animation(Self.bobAnimation, value: bob)
                 ZStack {
                     // Dark eyes show through the ghost artwork's eye holes.
-                    Capsule().fill(Kiki.ink).frame(width: size * 0.44, height: size * 0.16).offset(y: -size * 0.075)
+                    Capsule().fill(Kiki.night).frame(width: size * 0.44, height: size * 0.16).offset(y: -size * 0.075)
                     ghostShape(Color.white)
                 }
                 .frame(width: size, height: size)

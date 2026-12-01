@@ -100,6 +100,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(ask)
         menu.addItem(make("Type to Kiki…", #selector(askType)))
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
+        let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+        let themeMenu = NSMenu()
+        for t in NudgePreferences.ThemeChoice.allCases {
+            let i = make(t.title, #selector(pickTheme(_:)))
+            i.representedObject = t.rawValue
+            i.state = prefs.theme == t ? .on : .off
+            i.image = NSImage(systemSymbolName: t.symbol, accessibilityDescription: nil)
+            themeMenu.addItem(i)
+        }
+        themeItem.submenu = themeMenu
+        menu.addItem(themeItem)
         menu.addItem(make("Welcome Tour…", #selector(openTour)))
         if prefs.developerMode {
             menu.addItem(.separator())
@@ -141,6 +152,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func previous() { app.perform(.previous) }
     @objc private func toggleIsland() { app.toggleIsland() }
     @objc private func openSettings() { app.openPreferences() }
+    @objc private func pickTheme(_ sender: NSMenuItem) {
+        if let t = (sender.representedObject as? String).flatMap(NudgePreferences.ThemeChoice.init(rawValue:)) { prefs.theme = t }
+    }
     @objc private func openTour() { app.openOnboarding() }
     @objc private func toggleMock() { app.setMockMedia(!app.isMockMediaOn) }
     @objc private func assistantDemo() { app.runAssistantDemo() }
