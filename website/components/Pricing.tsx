@@ -6,24 +6,25 @@ import { DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
 type Row = [string, boolean]
 
 const free: Row[] = [
-  ['the island in your notch', true],
-  ['spotify app & spotify in brave', true],
-  ['focus timers', true],
-  ['battery, downloads, clipboard', true],
-  ['calendar with join button', true],
-  ['bluetooth & volume', true],
-  ['kiki answers your questions, in her voice (5,000 characters a month)', true],
-  ['spoken alerts, briefs & memory', false],
+  ['the island, with kiki in the closed notch', true],
+  ['music, timers, battery, downloads & clipboard', true],
+  ['calendar with join button, bluetooth & volume', true],
+  ['talk with ⌃space or “hey kiki” (beta)', true],
+  ['songs, volume & timers by voice', true],
+  ['ask questions, explain text, summarize a folder', true],
+  ['claude code alerts & approvals', true],
+  ['kiki’s voice, 5,000 characters a month', true],
+  ['rules, app control & rewriting', false],
 ]
 const pro: Row[] = [
   ['everything in free', true],
   ['kiki’s voice with no monthly limit', true],
-  ['spoken alerts, briefs & recaps', true],
-  ['morning brief & daily recap', true],
-  ['deep work & wind-down modes', true],
-  ['clipboard memory by voice', true],
-  ['quick capture to notes & reminders', true],
-  ['spoken alerts, so you never miss a thing', true],
+  ['open apps & sites, type, send (asks first) & run shortcuts', true],
+  ['rewrite, translate & draft replies', true],
+  ['rules: say it once, it keeps working', true],
+  ['spoken alerts, morning brief & daily recap', true],
+  ['reminders & notes by voice', true],
+  ['clipboard memory, deep work & wind down', true],
 ]
 
 function Card({ name, blurb, price, unit, image, cta, href, rows, featured = false }: {
@@ -68,7 +69,7 @@ export function Pricing() {
     <section id="pricing" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="pricing-title">
       <div className="grid gap-6 md:grid-cols-2 md:items-end">
         <h2 id="pricing-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
-          start free. go pro when you want kiki to talk back.
+          start free. go pro when you want kiki to do more.
         </h2>
         <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two plans, no tricks. the notch is free forever. pro is a license key you paste into heykiki — no account needed.</p>
       </div>
@@ -85,7 +86,7 @@ export function Pricing() {
         />
         <Card
           name="pro"
-          blurb="kiki’s voice, memory and modes."
+          blurb="kiki runs your apps, rules and day."
           price={`$${PRO_PRICE}`}
           unit="a month · after a 7-day free trial"
           image="/sky/strip-gold.jpg"

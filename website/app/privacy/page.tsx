@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="19 november 2026"
+      updated="2 december 2026"
       intro="the short version: the free app runs on your mac and doesn’t need an account. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
@@ -16,6 +16,9 @@ export default function Privacy() {
           <li>everything (music, timers, battery, downloads, calendar, clipboard clips, bluetooth, volume) is read and shown on your mac. none of it is sent to us.</li>
           <li>there is no account, no analytics and no tracking in the app.</li>
           <li>one optional network call: album artwork is looked up from Apple’s public iTunes Search API using the song title and artist. you can turn it off in settings › music.</li>
+          <li><b>talking to kiki.</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; nothing is saved or sent to us.</li>
+          <li><b>kiki’s voice.</b> the free app includes a monthly allowance of her natural voice. as described under pro below, the sentence she is about to say is sent to our server to make the audio.</li>
+          <li><b>claude code</b> (only if you press connect). heykiki adds a hook to your claude code settings file after saving a backup, and keeps a copy for restoring it on your mac until you disconnect. claude code’s events reach heykiki over a local connection on your mac, and optional spoken updates use the macOS voice. none of this is sent to us.</li>
           <li>if you choose to connect your own ollama or openai-compatible provider for kiki’s actions, the text you ask about goes to that provider. it is off by default and heykiki shows you what will be sent and asks first.</li>
         </ul>
       </section>
@@ -25,7 +28,8 @@ export default function Privacy() {
           <li><b>kiki’s voice.</b> when kiki speaks with the natural voice, the sentence she is about to say is sent to our server, which asks <a href="https://cartesia.ai">Cartesia</a> to turn it into audio and returns the audio to your mac. we don’t store the text or the audio. Cartesia handles the request under its own privacy policy.</li>
           <li><b>your license key.</b> when you activate a key, the app sends the key and your mac’s name to our server, which checks it with Dodo Payments. the app re-checks about once a day so cancelled or refunded subscriptions stop working.</li>
           <li><b>what kiki remembers</b> stays on your mac in <code>~/Library/Application Support/HeyKiki</code>: things you copied recently (up to 40 items for 3 days; passwords and api keys are skipped), your focus sessions and streak, promises you asked her to remember, and your first name from your mac account. “erase kiki’s memory” in settings › pro clears it.</li>
-          <li><b>reminders, notes and replies.</b> kiki adds a reminder or note only when you ask her to (with an optional confirmation in settings), shows reminders in the notch when they are due, and drafts replies only to copy them after you approve. she never sends a message for you.</li>
+          <li><b>reminders, notes and replies.</b> kiki adds a reminder or note only when you ask her to (with an optional confirmation in settings), shows reminders in the notch when they are due, and drafts replies only to copy them after you approve.</li>
+          <li><b>acting in other apps and rules.</b> when you ask, kiki can open apps and websites, look at the addresses of your browser tabs to reuse one that is already open, type into the app you’re using, press return to send, and run your macOS shortcuts. she asks before sending, replacing text or running a shortcut unless you’ve chosen “always allow”. your rules are saved on your mac.</li>
         </ul>
       </section>
       <section>
@@ -34,7 +38,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>macOS permissions</h2>
-        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify and brave (music).</p>
+        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, music and your browser (playing music and opening tabs when you ask).</p>
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>

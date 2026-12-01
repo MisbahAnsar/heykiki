@@ -1,15 +1,17 @@
 import Image from 'next/image'
 import { Tile, type Tint } from './Tile'
 import { GhostMark } from './GhostMark'
-import { IconBell, IconClipboard, IconMoon, IconNote, IconSunrise, IconWave } from './Icons'
+import { IconBell, IconClipboard, IconLaptop, IconMoon, IconNote, IconSparkle, IconSunrise, IconWave } from './Icons'
 
 const items: { tint: Tint; icon: React.ReactNode; title: string; text: string }[] = [
-  { tint: 'butter', icon: <IconSunrise />, title: 'morning brief', text: 'open your laptop and kiki gives you the day in 20 seconds: meetings, timers, what’s waiting.' },
+  { tint: 'butter', icon: <IconSunrise />, title: 'morning brief & recap', text: 'open your laptop and kiki gives you the day in 20 seconds: meetings, timers, what’s waiting.' },
   { tint: 'coral', icon: <IconBell />, title: 'never miss a thing', text: 'a quiet word in your ear before the meeting, the deadline or the reminder you set.' },
-  { tint: 'grape', icon: <IconMoon />, title: 'deep work & wind down', text: '“focus 50 minutes” sets the timer, the music and the quiet. one sentence.' },
+  { tint: 'sun', icon: <IconSparkle />, title: 'say a rule once', text: '“when my battery hits 30%, tell me to plug in.” she repeats it back, you approve, and it keeps working.' },
+  { tint: 'teal', icon: <IconLaptop />, title: 'runs your apps', text: '“open github on brave”, “open spotify and notes”, “run my morning shortcut”. open sites reuse the tab you already have.' },
+  { tint: 'rose', icon: <IconWave />, title: 'writes with you', text: 'select text and say “make this polite” or “translate to hindi”. she can type it for you, and asks before sending.' },
+  { tint: 'grape', icon: <IconMoon />, title: 'deep work & wind down', text: '“start deep work” begins a 50-minute focus block and keeps everything but meetings quiet.' },
   { tint: 'sky', icon: <IconClipboard />, title: 'clipboard memory', text: '“what did i copy before lunch?” kiki finds it. it stays on your mac.' },
   { tint: 'leaf', icon: <IconNote />, title: 'quick capture', text: '“remind me to call ammi at 7.” filed to reminders or notes in one breath.' },
-  { tint: 'rose', icon: <IconWave />, title: 'a voice you like', text: 'warm and instant, not a robot. interrupt it anytime, pick the voice you want.' },
 ]
 
 export function Kiki() {
@@ -26,7 +28,7 @@ export function Kiki() {
           <h2 id="kiki-title" className="mt-5 text-[clamp(34px,4.6vw,54px)] font-medium leading-[1.02] tracking-[-0.045em]">
             kiki talks back. <span className="font-serif text-[1.08em] italic tracking-[-0.02em] text-ink-2">like a friend who keeps your day.</span>
           </h2>
-          <p className="mt-3 max-w-[560px] text-[16.5px] leading-[1.6] text-ink-2">hold ⌃⌥space and just say it. kiki notices what matters on your mac and speaks up only when it should.</p>
+          <p className="mt-3 max-w-[560px] text-[16.5px] leading-[1.6] text-ink-2">hold ⌃space and just say it. with pro, kiki does things on your mac, remembers your rules and speaks up only when it should.</p>
           <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
             {items.map((it) => (
               <li key={it.title} className="flex gap-3.5">
@@ -38,7 +40,7 @@ export function Kiki() {
               </li>
             ))}
           </ul>
-          <p className="mt-8 border-t border-ink/10 pt-5 text-[13px] text-ink-3">voice is opt-in. on-device by default — cloud voice only when you turn it on. some pro features are rolling out through launch.</p>
+          <p className="mt-8 border-t border-ink/10 pt-5 text-[13px] text-ink-3">your speech is turned into text on your mac. to say a reply out loud, only that sentence goes to our voice server.</p>
         </div>
       </div>
     </section>

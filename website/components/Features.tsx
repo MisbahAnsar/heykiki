@@ -1,13 +1,13 @@
 import Image from 'next/image'
 import { InlineTile, Tile, type Tint } from './Tile'
 import {
-  IconBattery, IconCalendar, IconClipboard, IconDownload, IconHeadphones, IconMusic, IconTimer, IconVolume, IconBell, IconSparkle,
+  IconBattery, IconCalendar, IconClipboard, IconDownload, IconHeadphones, IconMusic, IconTimer, IconVolume, IconBell, IconSparkle, IconWave, IconLaptop,
 } from './Icons'
 
 export function WorksWith() {
   const items: [string, string][] = [
     ['spotify app', '#1fb866'], ['spotify in brave', '#ff7d1f'], ['apple calendar', '#ff5c5c'], ['google meet', '#2f7bf2'],
-    ['zoom', '#2f7bf2'], ['teams', '#8d5cf0'], ['airpods', '#6b6b74'],
+    ['zoom', '#2f7bf2'], ['teams', '#8d5cf0'], ['airpods', '#6b6b74'], ['claude code', '#d97757'],
   ]
   return (
     <div className="wrap mt-10 flex flex-col gap-3 sm:mt-12 md:flex-row md:items-center md:justify-between">
@@ -74,6 +74,9 @@ const small: Feature[] = [
   { tint: 'grape', icon: <IconClipboard />, title: 'clipboard', text: 'a quick clip of what you copied. passwords and api keys are skipped.', pill: <MiniPill icon={<IconClipboard className="size-3.5" />} label="copied · heykiki.lol/pricing" /> },
   { tint: 'sky', icon: <IconHeadphones />, title: 'bluetooth', text: 'airpods, keyboards and mice say hi when they connect.', pill: <MiniPill icon={<IconHeadphones className="size-3.5" />} label="AirPods Pro connected" /> },
   { tint: 'teal', icon: <IconVolume />, title: 'volume', text: 'the level and mute, right in the notch where your eyes already are.', pill: <MiniPill icon={<IconVolume className="size-3.5" />} label="volume" bar /> },
+  { tint: 'grape', icon: <IconSparkle />, title: 'always there', text: 'a little ghost sits in the closed notch with one thing worth knowing: a timer, a meeting soon or your music. it stays over full-screen apps, and you can switch it off.', pill: <MiniPill icon={<IconSparkle className="size-3.5" />} label="design sync in 8m" /> },
+  { tint: 'sun', icon: <IconWave />, title: 'just say it', text: 'hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk.', pill: <MiniPill icon={<IconWave className="size-3.5" />} label="hey kiki, volume 20%" /> },
+  { tint: 'coral', icon: <IconLaptop />, title: 'claude code', text: 'know when claude code finishes or needs you, and allow or deny its requests from the notch. you connect it yourself and can disconnect any time.', pill: <MiniPill icon={<IconLaptop className="size-3.5" />} label="Claude Code · billing · Done" /> },
 ]
 
 function MiniPill({ icon, label, bar = false }: { icon: React.ReactNode; label: string; bar?: boolean }) {

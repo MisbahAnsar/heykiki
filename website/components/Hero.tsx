@@ -39,7 +39,7 @@ export function Hero() {
 
         <p className="mt-7 max-w-[640px] text-[19px] leading-[1.6] text-ink-2 text-pretty sm:text-[20px]">
           a tiny ghost in your notch that runs your mac’s day. <Chip dot="#1fb866">music</Chip> <Chip dot="#ff7d1f">timers</Chip> and{' '}
-          <Chip dot="#ff5c5c">meetings</Chip> live in the island, and kiki talks back when you need a hand.
+          <Chip dot="#ff5c5c">meetings</Chip> live in the island. say “hey kiki” or hold ⌃space, and she answers, sets timers and changes the volume.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">

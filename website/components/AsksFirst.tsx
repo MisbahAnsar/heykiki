@@ -4,9 +4,9 @@ import { IconHand, IconLaptop, IconLock, IconKey } from './Icons'
 
 const points = [
   { tint: 'sun' as const, icon: <IconHand />, title: 'kiki asks first', text: 'every permission gets a card that says why, in plain words, and one allow button. nothing turns on behind your back.' },
-  { tint: 'sky' as const, icon: <IconLaptop />, title: 'runs on your mac', text: 'no account, no cloud by default. your music, clips and calendar stay on your disk.' },
+  { tint: 'sky' as const, icon: <IconLaptop />, title: 'runs on your mac', text: 'no account needed. your speech becomes text on your mac, and your music, clips and calendar stay there.' },
   { tint: 'grape' as const, icon: <IconLock />, title: 'secrets stay secret', text: 'copies from password managers and things that look like api keys are never shown.' },
-  { tint: 'leaf' as const, icon: <IconKey />, title: 'no ban risk', text: 'no extensions, no logins, no automating your accounts. it reads what’s already on screen.' },
+  { tint: 'leaf' as const, icon: <IconKey />, title: 'your say-so', text: 'no extensions or logins. before kiki sends something, replaces your text or runs a shortcut, she shows it and waits, unless you choose “always allow”.' },
 ]
 
 export function AsksFirst() {
@@ -52,7 +52,7 @@ export function How() {
     { n: '01', title: 'download it', text: 'a normal mac app from heykiki.lol. drag it to applications. no account, no card.' },
     { n: '02', title: 'pick what shows', text: 'music, timers, battery, downloads, calendar… switch on only what you want.' },
     { n: '03', title: 'allow what you like', text: 'kiki asks for each permission with a reason. skip any of them.' },
-    { n: '04', title: 'hover the notch', text: 'that’s it. going pro later? paste your license key in settings.' },
+    { n: '04', title: 'hover the notch', text: 'hover it, or hold ⌃space and talk. going pro later? paste your license key in settings.' },
   ]
   return (
     <section className="wrap pb-24 sm:pb-32" aria-labelledby="how-title">
