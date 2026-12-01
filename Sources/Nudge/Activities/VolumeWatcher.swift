@@ -14,7 +14,6 @@ final class VolumeWatcher {
     private var started = false
     private var lastLevel: Double?
     private var lastMuted: Bool?
-    private var suppressUntil = Date.distantPast
     private var deviceListener: AudioObjectPropertyListenerBlock?
     private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
     private var listenedAddresses: [AudioObjectPropertyAddress] = []
@@ -32,10 +31,6 @@ final class VolumeWatcher {
         started = false
         lastLevel = nil
         lastMuted = nil
-    }
-
-    func suppressBriefly(_ seconds: TimeInterval = 0.4) {
-        suppressUntil = Date().addingTimeInterval(seconds)
     }
 
     // MARK: - Device
@@ -128,7 +123,6 @@ final class VolumeWatcher {
         if abs((lastLevel ?? -1) - level) < 0.008, lastMuted == muted { return }
         lastLevel = level
         lastMuted = muted
-        guard Date() >= suppressUntil else { return }
         onChange?(level, muted)
     }
 

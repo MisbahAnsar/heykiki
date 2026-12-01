@@ -36,7 +36,7 @@ final class NudgePreferences: ObservableObject {
     @Published var horizontalOffset: Double { didSet { defaults.set(horizontalOffset, forKey: Keys.horizontalOffset) } }
     @Published var spotifyEnabled: Bool { didSet { defaults.set(spotifyEnabled, forKey: Keys.spotify) } }
     @Published var spotifyWebEnabled: Bool { didSet { defaults.set(spotifyWebEnabled, forKey: Keys.spotifyWeb) } }
-    /// Optional: reads artwork/progress via Brave's "Allow JavaScript from Apple Events". Off by default.
+    /// Reads artwork/progress through Brave's "Allow JavaScript from Apple Events" when Brave allows it. On by default; falls back to the tab title.
     @Published var spotifyWebEnhanced: Bool { didSet { defaults.set(spotifyWebEnhanced, forKey: Keys.spotifyWebEnhanced) } }
     @Published var artworkLookup: Bool { didSet { defaults.set(artworkLookup, forKey: Keys.artworkLookup) } }
     @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
@@ -70,8 +70,8 @@ final class NudgePreferences: ObservableObject {
     @Published var pauseMusicWhileTalking: Bool { didSet { defaults.set(pauseMusicWhileTalking, forKey: Keys.pauseMusic) } }
     @Published var handsFree: Bool { didSet { defaults.set(handsFree, forKey: Keys.handsFree) } }
     @Published var aiVoiceShortcut: Bool { didSet { defaults.set(aiVoiceShortcut, forKey: Keys.aiVoiceShortcut) } }
-    /// Not persisted: the voice shortcut that actually registered (⌃⌥Space, or ⌃⌥M if another app owns it).
-    @Published var voiceShortcutLabel = "⌃⌥Space"
+    /// Not persisted: the voice shortcut that actually registered (⌃Space; ⌃⌥Space or ⌃⌥M when another app owns it).
+    @Published var voiceShortcutLabel = "⌃Space"
     @Published var voiceShortcutNote = ""
     /// Last folder the user picked for "summarize this folder" (also where draft fixes may be written).
     var aiLastProject: String? {

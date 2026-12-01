@@ -95,12 +95,6 @@ public struct NowPlaying: Equatable, Sendable {
         guard let duration, duration > 0, let e = currentElapsed(at: date) else { return nil }
         return min(1, max(0, e / duration))
     }
-
-    /// Equality that ignores the elapsed-time bookkeeping; used to avoid needless UI updates.
-    public func isSameDisplay(as other: NowPlaying) -> Bool {
-        trackKey == other.trackKey && status == other.status && artworkURL == other.artworkURL
-            && duration == other.duration && album == other.album && isAdvertisement == other.isAdvertisement
-    }
 }
 
 public enum MediaCommand: Equatable, Sendable {

@@ -1,46 +1,46 @@
 import AppKit
 import Carbon
-import ApplicationServices
 import SwiftUI
 import Combine
-import ServiceManagement
 import EventKit
 import NudgeCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var config = NudgeConfig.load()
-    private var prefs: NudgePreferences!
-    private let media = MediaCenter()
-    private var activities: ActivityCenter!
-    private var island: IslandController!
+    var prefs: NudgePreferences!
+    let media = MediaCenter()
+    var activities: ActivityCenter!
+    var island: IslandController!
     private var statusItem: StatusItemController!
     private var hotKey: HotKey?
     private var preferencesWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
-    private var assistant: AssistantService!
+    var assistant: AssistantService!
     private(set) var ai: AISessionController!
-    private var voiceHotKey: HotKey?
-    private var escHotKey: HotKey?
+    var voiceHotKey: HotKey?
+    var escHotKey: HotKey?
     let focusTimer = FocusTimerController()
     private let battery = BatteryMonitor()
     private let downloads = DownloadsWatcher()
-    private let calendar = CalendarWatcher()
+    let calendar = CalendarWatcher()
     private let volume = VolumeWatcher()
     private let clipboard = ClipboardWatcher()
     private let bluetooth = BluetoothWatcher()
-    private var onboarding: OnboardingWindowController!
+    var onboarding: OnboardingWindowController!
     private(set) var pro: ProController!
     private(set) var license: LicenseManager!
     private(set) var rules: RuleEngine!
     private(set) var runner: ActionRunner!
-    private var claude: ClaudeCodeController!
-    private let closedNotch = ClosedNotchModel()
+    var claude: ClaudeCodeController!
+    let closedNotch = ClosedNotchModel()
+    /// Developer mode only: the window runFullScreenTest uses.
+    var fullScreenTestWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         prefs = NudgePreferences(config: config)
         ContextReader.startTracking()
-        // AI: no live provider yet. Developer mode uses the scripted mock to exercise the UI states.
+        // The scripted demo assistant (developer mode only) exercises the Island's demo states; real Kiki sessions run in AISessionController.
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
         activities = ActivityCenter(media: media, assistant: assistant, timer: focusTimer)
         ai = AISessionController(prefs: prefs)
@@ -221,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
     }
 
-    private var wake: WakeListener?
+    var wake: WakeListener?
     private var wakeTimer: Timer?
 
     /// Hands-free "Hey Kiki": listen only while enabled and Kiki is free (idle, or showing a finished answer).
@@ -307,11 +307,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Last applied on/off for permission-gated activities (nil before the first apply at launch).
     private var appliedCalendar: Bool?
     /// Developer mode only: a sample "next meeting" for screenshots (heykiki://dev/calendar-next).
-    private var devMeeting: MeetingCandidate?
+    var devMeeting: MeetingCandidate?
     private var appliedBluetooth: Bool?
 
     /// The closed notch counts down to the next meeting (nothing while Calendar is off).
-    private func updateClosedMeeting() {
+    func updateClosedMeeting() {
         closedNotch.setMeeting(start: prefs.calendarEnabled ? (devMeeting ?? calendar.next)?.start : nil)
     }
 
@@ -328,7 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if prefs.calendarEnabled { calendar.start(requestIfNeeded: askCalendar) } else { calendar.stop() }
         updateClosedMeeting()
         if !prefs.bluetoothEnabled { closedNotch.clearBatteries() }
-        // Volume HUD: opt-in. CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
+        // Volume HUD: CoreAudio listeners only while enabled (no polling); macOS still shows its own HUD.
         if prefs.volumeHUDEnabled { volume.start() } else { volume.stop() }
         if prefs.clipboardEnabled { clipboard.start() } else { clipboard.stop() }
         if prefs.bluetoothEnabled { bluetooth.start(requestIfNeeded: askBluetooth); bluetooth.recheck() } else { bluetooth.stop() }
@@ -361,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.model.collapse()
     }
 
-    private func timerFinished(_ t: FocusTimerState) {
+    func timerFinished(_ t: FocusTimerState) {
         rules?.handle(.timerFinished)
         let length = t.total >= 60 ? "\(Int((t.total / 60).rounded())) min" : "\(Int(t.total.rounded())) s"
         activities.post(IslandNotice(symbol: t.kind == .focus ? "checkmark.circle.fill" : "cup.and.saucer.fill",
@@ -416,69 +416,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activities.dismissNotice()
     }
 
-    /// Developer-only triggers for screenshots/tests (heykiki://dev/... and the Developer menu).
-    func devTrigger(_ name: String, _ arg: String? = nil) {
-        guard prefs.developerMode else { return }
-        switch name {
-        case "timer":
-            let seconds = arg.flatMap(Double.init) ?? 10
-            focusTimer.start(.focus, minutes: seconds / 60)
-        case "timer-pause": focusTimer.togglePause()
-        case "timer-picker":
-            island.model.expand(pinned: true, wantsKeyFocus: false)
-            island.model.timerPicker = true
-        case "timer-done":
-            if focusTimer.state != nil { focusTimer.finishNow() } else { timerFinished(.start(.focus, duration: 25 * 60)) }
-        case "battery":
-            let e: BatteryEvent
-            switch arg {
-            case "unplugged": e = .disconnected(percent: 76)
-            case "low": e = .low(percent: 20, threshold: 20)
-            default: e = .connected(percent: 76, charging: true)
-            }
-            activities.post(Self.batteryNotice(e))
-        case "download":
-            // A sample file inside HeyKiki's own support folder (never the user's Downloads).
-            guard let dir = NudgeConfig.defaultFileURL?.deletingLastPathComponent() else { return }
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let f = dir.appendingPathComponent("Quarterly-report-sample.pdf")
-            if !FileManager.default.fileExists(atPath: f.path) { try? Data("%PDF-1.4\n% HeyKiki sample\n".utf8).write(to: f) }
-            activities.post(Self.downloadNotice(f))
-        case "calendar":
-            let start = Date().addingTimeInterval(5 * 60)
-            activities.post(CalendarWatcher.notice(title: "Design sync (sample)", start: start,
-                                                   time: start.formatted(date: .omitted, time: .shortened),
-                                                   link: URL(string: "https://meet.google.com/abc-defg-hij")))
-        case "calendar-next":
-            // Sample next meeting for the expanded Island ("off" clears it; a number sets minutes from now).
-            defer { updateClosedMeeting() }
-            if arg == "off" { devMeeting = nil; return }
-            let start = Date().addingTimeInterval((arg.flatMap(Double.init) ?? 25) * 60)
-            devMeeting = MeetingCandidate(id: "dev", title: "Design sync (sample)", start: start, end: start.addingTimeInterval(1800),
-                                          link: URL(string: "https://meet.google.com/abc-defg-hij"))
-        case "calendar-start":
-            let start = Date()
-            activities.post(CalendarWatcher.notice(for: MeetingCandidate(id: "dev", title: "Design sync (sample)", start: start,
-                                                                         end: start.addingTimeInterval(1800),
-                                                                         link: URL(string: "https://meet.google.com/abc-defg-hij")), kind: .start))
-        case "volume":
-            let pct = arg.flatMap(Double.init).map { min(100, max(0, $0)) } ?? 62
-            activities.post(Self.volumeNotice(level: pct / 100, muted: arg == "mute"))
-        case "clipboard":
-            activities.post(IslandNotice(id: "clipboard", symbol: "doc.on.clipboard.fill",
-                                         title: SystemHUD.clipPreview("Ship the notch polish tonight"),
-                                         subtitle: "Copied", tone: .neutral, duration: 3.2, isTransient: true))
-        case "bluetooth":
-            let disconnect = arg == "off"
-            activities.post(IslandNotice(id: "bluetooth",
-                                         symbol: BluetoothLogic.symbol(name: "AirPods Pro", major: BluetoothLogic.majorAudio, minor: 0x06),
-                                         title: BluetoothLogic.title(name: "AirPods Pro", connected: !disconnect),
-                                         tone: disconnect ? .neutral : .positive, duration: 3.5, isTransient: true,
-                                         accessory: disconnect ? "" : (BluetoothBattery.Levels(left: 80, right: 75).label ?? "")))
-        default: break
-        }
-    }
-
     private func toggle(_ on: Bool, name: String, make: () -> MediaSource) {
         if on && !media.has(named: name) { media.add(make()) }
         if !on && media.has(named: name) { media.remove(named: name) }
@@ -487,21 +424,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Public actions (menus, URL scheme)
 
     var developerMode: Bool { prefs.developerMode }
-    var isMockMediaOn: Bool { media.has(named: "Preview") }
 
     func toggleIsland() { island.model.toggleFromHotKey() }
     func perform(_ c: MediaCommand) { media.perform(c) }
-
-    func setMockMedia(_ on: Bool) {
-        if on && !media.has(named: "Preview") { media.add(MockMediaSource()) }
-        if !on { media.remove(named: "Preview") }
-    }
-
-    func runAssistantDemo() { assistant.startListening() }
-
-    func showDemoNotice() {
-        activities.post(IslandNotice(symbol: "bell.fill", title: "Design review in 5 minutes", subtitle: "Room 4 · HeyKiki demo"))
-    }
 
     func openPreferences() {
         if preferencesWindow == nil {
@@ -527,187 +452,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesWindow?.makeKeyAndOrderFront(nil)
     }
 
-    /// Developer diagnostics used by the test scripts (only in developer mode).
-    func writeDebugState() {
-        guard prefs.developerMode, let dir = NudgeConfig.defaultFileURL?.deletingLastPathComponent() else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let m = island.model
-        let r = island.islandScreenRect, f = island.panelFrame
-        var o: [String: Any] = [
-            "presentation": "\(m.presentation)", "contentKind": "\(m.contentKind)", "style": m.style.rawValue,
-            "notch": ["hasNotch": m.notch.hasNotch, "width": m.notch.width, "height": m.notch.height],
-            "islandRect": [r.minX, r.minY, r.width, r.height], "panelFrame": [f.minX, f.minY, f.width, f.height],
-            "ignoresMouseEvents": island.ignoresMouseEvents,
-            "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "accessibilityTrustedNow": AXIsProcessTrusted(), "islandStickySpace": island?.isPinnedInOwnSpace ?? false, "islandFrame": island.map { NSStringFromRect($0.panelFrame) } ?? "", "spotifyWebControlPath": SpotifyWebSource.lastControlPath.rawValue, "spotifyWebControlHint": SpotifyWebSource.controlHint ?? "", "artworkLookupEnabled": prefs.artworkLookup, "artworkLookupLast": ArtworkLookup.shared.lastStatus,
-            "timer": focusTimer.state.map { ["kind": $0.kind.rawValue, "remaining": $0.remaining(), "running": $0.isRunning] as [String: Any] } ?? NSNull(),
-            "battery": BatteryMonitor.read().map { ["percent": $0.percent, "onAC": $0.onAC, "charging": $0.isCharging] as [String: Any] } ?? NSNull(),
-            "downloads": "\(DownloadsWatcher.status)", "calendar": "\(CalendarWatcher.status)", "calendarNext": calendar.next.map { ["startsIn": Int($0.start.timeIntervalSinceNow), "hasJoinLink": $0.link != nil] as [String: Any] } ?? NSNull(), "bluetooth": "\(BluetoothWatcher.status)",
-            "volumeHUD": prefs.volumeHUDEnabled, "onboardingVersion": prefs.onboardingCompletedVersion, "onboardingVisible": onboarding.isVisible,
-            "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
-            "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
-            "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "wake": ["running": wake?.isRunning ?? false, "capturing": wake?.isCapturing ?? false, "heard": wake?.lastHeard ?? "", "starts": wake?.starts ?? 0], "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
-        ]
-        if let np = media.nowPlaying {
-            o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
-                               "status": np.status.rawValue, "elapsed": np.currentElapsed() ?? -1, "instance": np.instanceID,
-                               "statusKnown": np.statusKnown, "artwork": np.artworkURL?.absoluteString ?? ""]
-        }
-        if let data = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: dir.appendingPathComponent("debug-state.json"))
-        }
-    }
-
-    private func aiDebug() -> [String: Any] {
-        let sn = ai.snapshot
-        return ["stage": sn.stage.rawValue, "typing": sn.typing, "transcript": sn.transcript, "plan": sn.plan, "provider": sn.provider,
-                "planSource": ai.lastPlanSource, "classifier": ai.lastClassifierReply, "app": sn.activeApp ?? "",
-                "steps": sn.steps.map { ["id": $0.id, "title": $0.title, "status": $0.status.rawValue, "detail": $0.detail] },
-                "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count, "payload": String($0.payload.prefix(240))] as [String: Any] } ?? NSNull(),
-                "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? ""] as [String: Any] } ?? NSNull(),
-                "error": sn.errorMessage ?? "", "retryable": sn.retryable,
-                "appleModel": AppleOnDeviceProvider.statusText, "escHotKey": escHotKey != nil, "voiceHotKey": voiceHotKey != nil, "voiceShortcut": prefs.voiceShortcutLabel,
-                "micStatus": VoiceCapture.micStatus.rawValue, "speechStatus": VoiceCapture.speechStatus.rawValue,
-                "accessibilityTrusted": ContextReader.accessibilityTrusted]
-    }
-
-    /// Developer-only AI hooks (heykiki://dev/ai/...): previews for screenshots, and real runs without the picker.
-    private func devAI(_ parts: [String], _ url: URL) {
-        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
-        switch parts.first ?? "" {
-        case "ask":
-            ai.devProjectOverride = arg("project").map { URL(fileURLWithPath: $0) }
-            var pasted: String?
-            if let f = arg("pastefile") { pasted = try? String(contentsOfFile: f, encoding: .utf8) }
-            if arg("expand") != "0" { island.model.expand(pinned: true, wantsKeyFocus: false) }
-            ai.submit(text: arg("text") ?? "", pasted: pasted, spoken: arg("spoken") == "1")
-        case "transcribe":
-            guard let f = arg("file") else { return }
-            ai.devProjectOverride = arg("project").map { URL(fileURLWithPath: $0) }
-            Task { @MainActor in
-                do {
-                    let text = try await VoiceCapture.transcribeFile(URL(fileURLWithPath: f))
-                    Log.app.info("AI dev transcript: \(text, privacy: .public)")
-                    if arg("run") == "1" { self.ai.submit(text: text) } else { self.ai.devShowTranscript(text) }
-                } catch {
-                    Log.app.error("AI dev transcribe failed: \(String(describing: error), privacy: .public)")
-                    self.ai.devShowTranscript("[transcription failed: \(error)]")
-                }
-                self.writeDebugState()
-            }
-        case "approve": ai.approve()
-        case "always": ai.alwaysAllow()
-        case "reject": ai.reject()
-        case "cancel": ai.cancel()
-        case "retry": ai.retry()
-        case "dismiss": ai.dismiss()
-        case "type": ai.startTyping()
-        case "voice": ai.toggleVoice()
-        case "hold": ai.shortcutDown()
-        case "release": ai.shortcutUp()
-        case "view": ai.viewResult()
-        case "provider": if let p = arg("kind").flatMap(ProviderKind.init(rawValue:)) { prefs.aiProvider = p }
-        case "preview":
-            let name = parts.dropFirst().first ?? "listening"
-            if name == "background" { island.model.collapse() } else { island.model.expand(pinned: true, wantsKeyFocus: false) }
-            ai.devPreview(name)
-        default: break
-        }
-    }
-
-    /// Developer-only rule hooks (heykiki://dev/rules/...): feed events to the rules engine without the real hardware.
-    private func devRules(_ parts: [String], _ url: URL) {
-        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
-        switch parts.first ?? "" {
-        case "battery":
-            let pct = Int(arg("percent") ?? "29") ?? 29, prev = Int(arg("prev") ?? "31") ?? 31
-            rules.handle(.battery(percent: pct, previousPercent: prev, onAC: arg("ac") == "1", previousOnAC: arg("prevac").map { $0 == "1" } ?? (arg("ac") == "1")))
-        case "bluetooth": rules.handle(.bluetooth(name: arg("name") ?? "AirPods Pro", connected: arg("connected") != "0"))
-        case "download": rules.handle(.download(filename: arg("name") ?? "HeyKiki.dmg"))
-        case "timer": rules.handle(.timerFinished)
-        case "app": rules.handle(.appOpened(name: arg("name") ?? "Xcode", bundleID: nil))
-        case "wake": rules.handle(.wake)
-        case "clear": rules.removeAll()
-        case "run": if let r = rules.rules.first(where: { $0.id.hasPrefix(arg("id") ?? "") || $0.description.lowercased().contains((arg("text") ?? "\u{0}").lowercased()) }) { rules.execute(r, force: true) }
-        default: break
-        }
-        writeDebugState()
-    }
-
-    /// Developer-only Pro hooks (heykiki://dev/pro/...): trigger each Pro behaviour without waiting for its real moment.
-    private func devPro(_ parts: [String], _ url: URL) {
-        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        func arg(_ k: String) -> String? { q.first { $0.name == k }?.value }
-        switch parts.first ?? "" {
-        case "brief": pro.deliver(parts.dropFirst().first == "recap" ? .recap : .morning, markDone: false)
-        case "speak": pro.say(arg("text") ?? "Hi, I'm Kiki.")
-        case "intro": pro.hearKiki()
-        case "lock": pro.devStatusOverride = .locked
-        case "free-used": pro.devSetFreeUsed(Int(arg("n") ?? "0") ?? 0)
-        case "trial-set": pro.devSetTrial(used: Int(arg("used") ?? "0") ?? 0, daysAgo: Double(arg("daysAgo") ?? "1") ?? 1)
-        case "license": if let k = arg("key") { Task { await license.activate(k); writeDebugState() } }
-        case "license-revalidate": Task { await license.revalidate(force: true); writeDebugState() }
-        case "license-clear": Task { await license.deactivate(); writeDebugState() }
-        case "unlock": pro.devStatusOverride = nil
-        case "force-pro": pro.devStatusOverride = .active   // testing only: behave as Pro without a licence
-        case "clip": if let t = arg("text") { pro.noteCopied(t) }
-        case "focus":
-            // A finished focus session (minutes) so streaks/coaching can be exercised.
-            pro.focusFinished(.start(.focus, duration: (Double(arg("minutes") ?? "25") ?? 25) * 60))
-        case "mode": pro.setMode(["deepwork": .deepWork, "winddown": .windDown][parts.dropFirst().first ?? ""] ?? .normal)
-        case "promise": pro.addPromise(arg("text") ?? "send the report", due: Double(arg("in") ?? "").map { Date().addingTimeInterval($0) })
-        case "meeting":
-            // A meeting 5 minutes away: posts the heads-up the way the Calendar watcher would, with Kiki's spoken brief.
-            let start = Date().addingTimeInterval(5 * 60)
-            ProController.devMeeting = MeetingCandidate(id: "dev-pro", title: "Design sync", start: start, end: start.addingTimeInterval(1800),
-                                                        link: URL(string: "https://meet.google.com/abc-defg-hij"))
-            devTrigger("calendar")
-        case "battery-low": devTrigger("battery", "low")
-        case "timer-done": devTrigger("timer-done")
-        default: break
-        }
-        writeDebugState()
-    }
-
-    /// Developer mode only: draws each visible HeyKiki window into a PNG under Application Support/HeyKiki/snapshots
-    /// (works while the screen is locked or asleep, when screencapture cannot). Our own windows only.
-    private func snapshotWindows(name: String) {
-        guard let dir = NudgeConfig.defaultFileURL?.deletingLastPathComponent().appendingPathComponent("snapshots", isDirectory: true) else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for (i, w) in NSApp.windows.enumerated() where w.isVisible {
-            guard let v = w.contentView, v.bounds.width > 1, v.bounds.height > 1,
-                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
-            v.cacheDisplay(in: v.bounds, to: rep)
-            let kind = w is NSPanel ? "island" : "window\(i)"
-            if let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: dir.appendingPathComponent("\(name)-\(kind).png"))
-            }
-        }
-    }
-
-    /// Developer mode only: opens a throwaway window of our own, takes it full screen (a Space
-    /// transition) and back, then closes it. Used to check the Island stays pinned at the notch.
-    private var fullScreenTestWindow: NSWindow?
-    private func runFullScreenTest() {
-        guard fullScreenTestWindow == nil else { return }
-        let w = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 640, height: 400),
-                         styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "HeyKiki full-screen test"
-        w.isReleasedWhenClosed = false
-        w.collectionBehavior = [.fullScreenPrimary]
-        w.backgroundColor = .systemTeal
-        fullScreenTestWindow = w
-        NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { w.toggleFullScreen(nil) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { w.toggleFullScreen(nil) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 9.5) { [weak self] in
-            w.close(); self?.fullScreenTestWindow = nil
-        }
-    }
-
     // MARK: URL scheme  heykiki://toggle | expand | collapse | control/<toggle|next|previous> | preferences | dev/...
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -729,46 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "control": if let c = parts.first.flatMap(MediaCommand.init(urlName:)) { media.perform(c) }
         case "dev":
             guard prefs.developerMode else { return }
-            switch parts.first {
-            case "mock-media": setMockMedia(parts.dropFirst().first != "off")
-            case "assistant-demo": runAssistantDemo()
-            case "ai": devAI(Array(parts.dropFirst()), url)
-            case "pro": devPro(Array(parts.dropFirst()), url)
-            case "rules": devRules(Array(parts.dropFirst()), url)
-            #if DEBUG
-            case "claude": claude.debugDecide(parts.dropFirst().first ?? ""); writeDebugState()
-            #endif
-            case "media":   // heykiki://dev/media/pause|play|toggle: the same path as the notch buttons
-                let w = parts.dropFirst().first
-                media.perform(w == "pause" ? .pause : (w == "play" ? .play : .togglePlayPause))
-            case "spotify":   // heykiki://dev/spotify?q=blinding%20lights&keys=tab,return
-                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                                let q = items.first(where: { $0.name == "q" })?.value ?? "blinding lights"
-                Task { @MainActor in
-                                        do { _ = try await self.runner.perform(.playMusic(q, app: "Spotify")) } catch { Log.app.error("spotify dev: \(String(describing: error))") }
-                }
-            case "notice": showDemoNotice()
-            case "snapshot": snapshotWindows(name: parts.dropFirst().first ?? "snap")
-            case "fullscreen-test": runFullScreenTest()
-            case "webtrack":
-                let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                if let t = q.first(where: { $0.name == "title" })?.value, let a = q.first(where: { $0.name == "artist" })?.value {
-                    (media.source(named: "Spotify Web") as? SpotifyWebSource)?.devInject(title: t, artist: a)
-                }
-            case "state": writeDebugState()
-            case "skip-ax": ContextReader.devSkipAX = parts.dropFirst().first != "off"
-            case "select-all": TextInjector.devSelectAll()
-            case "onboarding":
-                let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
-                if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
-            case "hover": island.model.setHovering(parts.dropFirst().first != "off")
-            case "closed-battery":   // heykiki://dev/closed-battery/15|off: a sample low battery for the closed notch
-                closedNotch.setBattery(device: "dev", percent: parts.dropFirst().first.flatMap(Int.init))
-            case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",
-                 "volume", "clipboard", "bluetooth", "calendar-next", "calendar-start":
-                devTrigger(parts[0], parts.dropFirst().first)
-            default: break
-            }
+            handleDeveloperURL(parts, url)
         default: break
         }
     }

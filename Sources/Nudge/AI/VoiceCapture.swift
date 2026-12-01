@@ -219,7 +219,6 @@ final class VoiceCapture {
         task = r.recognitionTask(with: req) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let ended = (result?.isFinal ?? false) || error != nil
-            let error = error
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.request === mine else { return }   // an old request's late answer

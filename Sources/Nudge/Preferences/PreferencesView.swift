@@ -1,5 +1,6 @@
 import SwiftUI
 import ServiceManagement
+import Combine
 import NudgeCore
 
 struct PreferencesView: View {

@@ -12,7 +12,6 @@ final class ActivityCenter: ObservableObject {
     /// Notices queue up; only the first is eligible to show, and never while an AI session is active.
     private var queue: [(notice: IslandNotice, postedAt: Date)] = []
     private var notice: IslandNotice? { queue.first?.notice }
-    private var noticePostedAt: Date { queue.first?.postedAt ?? .distantPast }
     private var mockPhase: AssistantPhase = .idle
     private var session: AISnapshot?
     private var claude: ClaudePermissionCard?
@@ -84,11 +83,6 @@ final class ActivityCenter: ObservableObject {
         if !queue.isEmpty { queue.removeFirst() }
         shownNoticeID = nil
         recompute()
-    }
-
-    var currentNotice: IslandNotice? {
-        if case .notice(let n) = current { return n }
-        return nil
     }
 
     func setHoldTransient(_ hold: Bool) {

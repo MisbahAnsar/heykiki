@@ -89,9 +89,6 @@ public enum KikiPersona {
         default: return "Hey, still up"
         }
     }
-
-    /// Short personality-flavoured confirmations so Kiki doesn't sound like a log file.
-    public static func confirm(_ what: String) -> String { "Done. \(what)" }
 }
 
 /// What Kiki remembers about you between launches (small, local, deletable).

@@ -68,16 +68,16 @@ Spotify login and no Spotify API:
   1. If Brave › View › Developer › **Allow JavaScript from Apple Events** is on, HeyKiki clicks the web
      player's own buttons (`data-testid` `control-button-playpause`, `control-button-skip-forward`,
      `control-button-skip-back`). This needs no Accessibility permission. It is on by default in
-     Settings › Media ("Use Brave JavaScript when allowed").
+     Settings › Music ("Use Brave JavaScript when allowed").
   2. Otherwise HeyKiki sends system media keys, which needs **Accessibility** for HeyKiki.
   3. If neither is allowed, the Island shows one line, "Can't control Spotify in Brave", with the
-     setting to enable (at most every 20 s), and Settings › Media shows the same hint.
+     setting to enable (at most every 20 s), and Settings › Music shows the same hint.
   The Island flips play/pause immediately, then checks the tab for about 1 s (polling every 0.35 s
   while a press is pending). If the tab didn't change, it reverts and shows the hint. Pausing or
   playing in Brave itself is picked up on the next 2 s poll.
 - **Artwork**:
   - With Brave's JavaScript allowed, HeyKiki uses the largest `navigator.mediaSession` artwork.
-  - Otherwise, if **Look up album artwork** is on (default; Settings › Media), HeyKiki asks Apple's public
+  - Otherwise, if **Look up album artwork** is on (default; Settings › Music), HeyKiki asks Apple's public
     iTunes Search API once per song with only the normalized title and first artist
     (`itunes.apple.com/search`, no cookies, 6 s timeout, your region's store). The best match
     (exact/prefix title + an overlapping artist) is upscaled to 600×600, cached in memory and on disk
@@ -89,7 +89,7 @@ Spotify login and no Spotify API:
 Other sources can be added by implementing the `MediaSource` protocol (see `docs/PLAN.md`).
 
 ## Island activities
-All four are native, need no installs or network, and can be switched off in **Settings › Activities**.
+All are native, need no installs or network, and can be switched off in **Settings › Activities** (the README also covers clipboard clips, Bluetooth and the volume HUD).
 Music and a running timer always win over short notices. While you have the Island expanded on music
 or a timer, short notices wait and appear once it collapses. They dismiss themselves after a few
 seconds and never change the layout of what's underneath.
@@ -99,7 +99,7 @@ seconds and never change the layout of what's underneath.
 | **Focus timer** | on | Timer button in the expanded Island (when nothing is playing) → **25** focus / **5** break / custom minutes (−/+, remembered). Also under menu bar › Focus Timer (25, 5, 15, 45, 60, pause/resume, stop). Compact: countdown ring + time. Expanded: big time, progress bar, pause/resume, stop. Ends with a gentle notice and a quiet "Glass" sound (sound can be turned off). The timer outranks music in the Island; music keeps playing. |
 | **Battery** | on | Event-driven (`IOPSNotificationCreateRunLoopSource`, no polling). Brief notice with percentage when the charger connects ("Charging", bolt icon) or disconnects ("On battery"), and once at 20% and once at 10% while on battery. Silent on Macs without a battery. |
 | **Downloads** | on | kqueue `DispatchSource` on `~/Downloads` (no polling). When a new file appears and its size is stable, shows its Finder icon and name; click the notice to reveal it in Finder. `.crdownload`, `.download`, `.part`, `.partial`, `.tmp`, `.opdownload`, `.filepart`, `.aria2`, hidden and `~$` files are ignored. macOS asks once for Downloads folder access; if denied, Settings shows how to allow it and nothing else happens. |
-| **Calendar** | **off** | EventKit. Full calendar access is requested only when you turn it on. About 5 minutes before the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
+| **Calendar** | on (after you allow Calendars) | EventKit. It starts only once Calendar access is allowed (Settings › Permissions); launch never prompts. A set time before (1, 5, 10 or 15 min; default 5) the next timed event (all-day events are skipped) shows the title and "in 5 min · 5:18 PM", with a **Join** button if the event's URL, location or notes contain a Google Meet, Zoom or Teams link (it only opens the link). One timer per upcoming event; refreshes on calendar changes and on wake. |
 
 ## Kiki Actions (on-device AI)
 Hold ⌃Space (or press the mic button), say what you want, let go. Or click the keyboard button and type.
@@ -107,7 +107,7 @@ Nothing leaves the Mac unless you deliberately add a remote provider.
 
 | Action | What it reads | Writes |
 |---|---|---|
-| **Explain selected text** | The selection in the front app via Accessibility (`AXSelectedText`). Never simulates ⌘C. | nothing |
+| **Explain selected text** | The selection in the front app via Accessibility (`AXSelectedText`). Apps that don't expose it (browsers, Electron) get one ⌘C, and your clipboard is put back. | nothing |
 | **Explain what you copied** | The clipboard, only when you explicitly say "copied"/"clipboard" | nothing |
 | **Summarize a folder** | A folder you pick (read-only). Skips `.git`, `node_modules`, `.build`, `build`, `DerivedData`, `Pods`, large (>64 KB) and binary files, and secret-looking files (`.env`, keys, certificates, credentials) | nothing |
 | **Diagnose an error** | The error you selected, typed or pasted | Optionally a draft note `KIKI_FIX.md` (or a new `.md`) in the project root, **only after you approve the diff**; an existing `KIKI_FIX.md` is backed up first (`KIKI_FIX.md.kiki-backup-<time>`). It never overwrites your own notes or source files. |
@@ -123,7 +123,7 @@ needs approval (diff) → completed / error (Retry re-runs only the failed step)
 the Island shows a progress ring. Esc or Cancel stops it and cancellation reaches every step.
 AI sessions outrank music, timers and notices; notices wait until the session closes.
 
-**Providers** (Settings › Assistant):
+**Providers** (Settings › Kiki voice):
 - **Speech → text**: Apple on-device speech recognition (`requiresOnDeviceRecognition`). Audio is not
   recorded or stored. The mic runs only while listening.
 - **On-device model (default)**: Apple Intelligence via FoundationModels (macOS 26+). If Apple
@@ -147,7 +147,7 @@ For Spotify Web (Brave), you may see:
 - **Automation › Brave Browser**, the first time HeyKiki reads Brave's tabs. If you deny it, the
   Island shows one notice and HeyKiki checks only every 30 s after that.
 - **Accessibility**, the first time you press a web player control while Brave's JavaScript from
-  Apple Events is off. HeyKiki asks at most once per launch. Settings › Media shows the status and has a
+  Apple Events is off. HeyKiki asks at most once per launch. Settings › Music shows the status and has a
   **Grant…** button. Without it (and without Brave's JavaScript setting) controls cannot reach the tab;
   metadata still works. Accessibility is also what lets "explain selected text" read the selection.
 - Media keys go to whatever macOS considers the current Now Playing app. If another app took over
@@ -188,7 +188,7 @@ Nothing is required to run. For later use:
 | Variable | Purpose |
 |---|---|
 | `HEYKIKI_SPOTIFY_CLIENT_ID` | Reserved for a future Spotify Web API integration (unused today) |
-| `HEYKIKI_AI_PROVIDER`, `HEYKIKI_AI_MODEL`, `HEYKIKI_AI_API_KEY` | Legacy placeholders. Kiki Actions use Settings › Assistant, and the remote API key lives in the Keychain, never in files |
+| `HEYKIKI_AI_PROVIDER`, `HEYKIKI_AI_MODEL`, `HEYKIKI_AI_API_KEY` | Legacy placeholders. Kiki Actions use Settings › Kiki voice, and the remote API key lives in the Keychain, never in files |
 | `HEYKIKI_DEVELOPER_MODE` | `1` enables `heykiki://dev/...` URLs and the Developer menu |
 
 Values that look like placeholders (`YOUR_…`, `<…>`, `changeme`) are ignored. Never commit real keys.
@@ -277,7 +277,7 @@ defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back 
   "explain selected text" (needs Accessibility, not granted during testing); Ollama and
   OpenAI-compatible providers (no server/key configured); TTS. The on-device model's answers can be
   shallow or wrong: always review a draft before approving.
-- If another app owns ⌃Space, HeyKiki falls back to ⌃⌥Space, then ⌃⌥M, and Settings › Assistant shows which
+- If another app owns ⌃Space, HeyKiki falls back to ⌃⌥Space, then ⌃⌥M, and Settings › Kiki voice shows which
   shortcut is active.
 - **Space switching:** the test Mac has a single desktop Space, so ⌃←/⌃→ swipes were not tested; only
   the full-screen transition was.
@@ -321,7 +321,8 @@ defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back 
 ```
 Package.swift            NudgeCore (library), Nudge (app target, ships as HeyKiki.app), NudgeSelfTest (test runner)
 Sources/NudgeCore/       models, arbiter, geometry, parsing, assistant protocol, config
-Sources/Nudge/           App/ Window/ Island/ Media/ AI/ Activities/ Preferences/ Support/
+Sources/Nudge/           App/ Window/ Island/ Media/ AI/ Pro/ ClaudeCode/ Activities/ Onboarding/ Preferences/ Design/ Support/
+Sources/NudgeHook/       Claude Code hook command
 Sources/NudgeSelfTest/   dependency-free tests
 Resources/Info.plist     bundle id lol.heykiki.app, LSUIElement, NSAppleEventsUsageDescription, heykiki:// scheme
 scripts/                 build-app.sh, signing-identity.sh, run.sh, smoke-test.sh, activities-test.sh, make-icon.swift

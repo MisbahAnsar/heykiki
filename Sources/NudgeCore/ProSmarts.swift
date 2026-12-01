@@ -40,7 +40,7 @@ public enum ReplyRequest {
     public static func literal(_ instruction: String) -> String {
         var t = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return t }
-        t = t.prefix(1).uppercased() + t.dropFirst()
+        t = t.capitalizedFirst
         if !".!?".contains(t.last!) { t += "." }
         return t
     }
@@ -126,7 +126,6 @@ public enum IntentClassifier {
     public static func parse(_ reply: String, utterance: String, now: Date = Date(), calendar: Calendar = .current) -> ProIntent? {
         guard let o = JSONExtract.object(in: reply), let intent = (o["intent"] as? String)?.lowercased() else { return nil }
         func str(_ k: String) -> String { ((o[k] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-        func cap(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
         switch intent {
         case "remind", "reminder":
             let task = str("task")
@@ -134,10 +133,10 @@ public enum IntentClassifier {
             let whenText = str("when")
             var due = whenText.isEmpty ? nil : NaturalDate.extract(from: whenText, now: now, calendar: calendar).date
             if due == nil { due = NaturalDate.extract(from: utterance, now: now, calendar: calendar).date }
-            return .capture(QuickCapture(kind: .reminder, title: cap(NaturalDate.extract(from: task, now: now, calendar: calendar).rest.isEmpty ? task : NaturalDate.extract(from: task, now: now, calendar: calendar).rest), due: due))
+            return .capture(QuickCapture(kind: .reminder, title: (NaturalDate.extract(from: task, now: now, calendar: calendar).rest.isEmpty ? task : NaturalDate.extract(from: task, now: now, calendar: calendar).rest).capitalizedFirst, due: due))
         case "note":
             let task = str("task"); guard task.count >= 2, task.count <= 600 else { return nil }
-            return .capture(QuickCapture(kind: .note, title: cap(task)))
+            return .capture(QuickCapture(kind: .note, title: task.capitalizedFirst))
         case "promise":
             let task = str("task"); guard task.count >= 2, task.count <= 140 else { return nil }
             let due = NaturalDate.extract(from: str("when").isEmpty ? utterance : str("when"), now: now, calendar: calendar).date

@@ -100,9 +100,12 @@ final class RuleEngine: ObservableObject {
         onFire?(rule)
         Task { @MainActor [weak self] in
             for a in rule.actions {
-                do { try await self?.runner?.perform(a, ruleID: rule.id) }
-                catch { Log.app.error("Rule action failed: \(String(describing: error), privacy: .public)")
-                        self?.runner?.post(IslandNotice(id: "rule-error", symbol: "exclamationmark.triangle.fill", title: "A Kiki rule couldn't finish", subtitle: String(describing: error), tone: .warning, duration: 6, isTransient: false)) }
+                do {
+                    try await self?.runner?.perform(a, ruleID: rule.id)
+                } catch {
+                    Log.app.error("Rule action failed: \(String(describing: error), privacy: .public)")
+                    self?.runner?.post(IslandNotice(id: "rule-error", symbol: "exclamationmark.triangle.fill", title: "A Kiki rule couldn't finish", subtitle: String(describing: error), tone: .warning, duration: 6, isTransient: false))
+                }
             }
         }
     }

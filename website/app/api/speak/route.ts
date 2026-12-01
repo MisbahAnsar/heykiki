@@ -1,4 +1,6 @@
 import { entitlementFor } from '@/lib/entitlement'
+import { json } from '@/lib/http'
+import { clientIp, rateLimited } from '@/lib/ratelimit'
 
 // HeyKiki's voice server: the app sends text, this turns it into Kiki's voice with Cartesia.
 // The Cartesia key lives only in this server's environment (never in the app or the repo).
@@ -8,43 +10,26 @@ export const dynamic = 'force-dynamic'
 const MAX_CHARS = 600
 const WINDOW_MS = 60_000
 const MAX_PER_WINDOW = 20
-const hits = new Map<string, number[]>()
-
-function limited(key: string): boolean {
-  const now = Date.now()
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS)
-  if (recent.length >= MAX_PER_WINDOW) { hits.set(key, recent); return true }
-  recent.push(now)
-  hits.set(key, recent)
-  if (hits.size > 5000) hits.clear()
-  return false
-}
-
-function json(status: number, error: string) {
-  return new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } })
-}
-
 const SPEECH_SPEED = 1.25
 
 export async function POST(req: Request) {
   const apiKey = process.env.CARTESIA_API_KEY
   const voiceId = process.env.CARTESIA_VOICE_ID
-  if (!apiKey || !voiceId) return json(503, 'voice is not configured')
+  if (!apiKey || !voiceId) return json(503, { error: 'voice is not configured' })
   const ent = await entitlementFor(req)
-  if (!ent.ok) return json(ent.status, ent.reason)
+  if (!ent.ok) return json(ent.status, { error: ent.reason })
 
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
-  if (limited(ip)) return json(429, 'slow down')
+  if (rateLimited('speak', clientIp(req), MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
 
   let text = ''
   try {
     const body = (await req.json()) as { text?: unknown }
     text = typeof body.text === 'string' ? body.text.trim() : ''
   } catch {
-    return json(400, 'bad request')
+    return json(400, { error: 'bad request' })
   }
-  if (!text) return json(400, 'text is required')
-  if (text.length > MAX_CHARS) return json(413, `text is limited to ${MAX_CHARS} characters`)
+  if (!text) return json(400, { error: 'text is required' })
+  if (text.length > MAX_CHARS) return json(413, { error: `text is limited to ${MAX_CHARS} characters` })
 
   const upstream = await fetch('https://api.cartesia.ai/tts/bytes', {
     method: 'POST',
@@ -59,7 +44,7 @@ export async function POST(req: Request) {
     }),
   }).catch(() => null)
 
-  if (!upstream) return json(502, 'voice service unreachable')
-  if (!upstream.ok) return json(502, 'voice service error')
+  if (!upstream) return json(502, { error: 'voice service unreachable' })
+  if (!upstream.ok) return json(502, { error: 'voice service error' })
   return new Response(upstream.body, { status: 200, headers: { 'content-type': 'audio/wav', 'cache-control': 'no-store' } })
 }

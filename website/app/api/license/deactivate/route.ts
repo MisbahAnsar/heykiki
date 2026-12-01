@@ -1,10 +1,9 @@
 import { cleanKey, cleanText, dodoPost } from '@/lib/dodo'
+import { json } from '@/lib/http'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
 // Frees this Mac's activation so the key can be used on another Mac.
 export async function POST(req: Request) {

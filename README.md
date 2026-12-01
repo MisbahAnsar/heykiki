@@ -27,7 +27,7 @@ website (not the Mac App Store, whose sandbox would block the Automation/Accessi
 | **Volume HUD** | on | Shows volume and mute in the notch, for the volume keys and any other change. macOS still shows its own volume popup too. |
 
 Also: a clean 4-step **welcome tour** (reopen from the menu bar › Welcome Tour…), and **Settings** with
-General, Permissions, Activities, Music and Kiki voice. On notch-less displays the Island becomes a
+General, Permissions, Activities, Music, Kiki voice, Pro, Rules, Ask Kiki and Claude Code. On notch-less displays the Island becomes a
 floating capsule under the menu bar. The app is a menu-bar accessory (no Dock icon).
 
 **Kiki voice actions** (hold ⌃Space, or use the mic button in the Island): explain selected text, explain
@@ -58,7 +58,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift run NudgeSelfTest                      # self-tests (587 passing)
+swift run NudgeSelfTest                      # self-tests (873 passing)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
@@ -83,7 +83,8 @@ Download and "get pro" buttons are placeholders until the Dodo checkout link and
 
 ```
 Sources/NudgeCore/      UI-free logic: models, arbiter, geometry, parsing, AI action validation, config
-Sources/Nudge/          the app: App/ Window/ Island/ Media/ Activities/ AI/ Assistant/ Onboarding/ Preferences/ Design/ Support/
+Sources/Nudge/          the app: App/ Window/ Island/ Media/ Activities/ AI/ Pro/ ClaudeCode/ Onboarding/ Preferences/ Design/ Support/
+Sources/NudgeHook/      the small command Claude Code runs for its hooks (bundled as Contents/Helpers/heykiki-hook)
 Sources/NudgeSelfTest/  dependency-free test runner
 Resources/              Info.plist (bundle id lol.heykiki.app), menu bar icons
 scripts/                build, run, signing, smoke and activity tests, icon generator

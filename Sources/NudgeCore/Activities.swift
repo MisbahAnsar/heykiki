@@ -13,9 +13,6 @@ public struct FocusTimerState: Equatable, Sendable {
     /// Set while paused.
     public var remainingWhenPaused: TimeInterval?
 
-    public static let focusPreset: TimeInterval = 25 * 60
-    public static let breakPreset: TimeInterval = 5 * 60
-
     public static func start(_ kind: Kind, duration: TimeInterval, now: Date = Date()) -> FocusTimerState {
         FocusTimerState(kind: kind, total: max(1, duration), endsAt: now.addingTimeInterval(max(1, duration)), remainingWhenPaused: nil)
     }

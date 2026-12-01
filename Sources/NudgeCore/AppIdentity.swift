@@ -4,7 +4,6 @@ import Foundation
 /// only so `LegacyMigration` can carry a user's data over from the old identity.
 public enum AppIdentity {
     public static let name = "HeyKiki"
-    public static let assistantName = "Kiki"
     public static let bundleID = "lol.heykiki.app"
     public static let urlScheme = "heykiki"
     /// Folder under ~/Library/Application Support.

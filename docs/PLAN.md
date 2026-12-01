@@ -37,17 +37,22 @@ NudgeCore (pure Swift, unit-tested by NudgeSelfTest)
   AIProviders       ProviderKind, prompts, JSON reply parsing
   ArtworkMatching   iTunes result normalisation / scoring / upscaling
   NudgeConfig       env > config.json > defaults, placeholders ignored
+  More core files   Pro*, Rules/RuleParser, ClaudeCode/, ClosedNotch, WakeWord, VolumePhrases, AppCommands, SiteDirectory, StringExtensions
 
 HeyKiki (AppKit + SwiftUI app)
-  App/       NudgeMain (@main, single instance), AppDelegate (wiring, heykiki:// URLs), StatusItemController
+  App/       NudgeMain (@main, single instance), AppDelegate +Developer (wiring, heykiki:// URLs), StatusItemController
   Window/    IslandPanel (NSPanel), IslandController (placement, mouse monitors, key focus), StickySpace
-  AI/        AISessionController, Providers (Apple / Ollama / OpenAI-compatible), VoiceCapture, ContextReader, ResultPanel
-  Island/    IslandViewModel (state machine), IslandView, IslandShape, components, ActivityCenter
-  Media/     MediaSource protocol, MediaCenter, SpotifySource, SpotifyWebSource, ArtworkLookup, MediaKeys, MockMediaSource, AppleScriptRunner
+  AI/        AISessionController (+Actions, +Pro, +Chat, +Developer), FileWriter, Providers, VoiceCapture, ContextReader, ResultPanel
+  Island/    IslandViewModel (state machine), IslandView, IslandMediaViews, IslandTimerViews, IslandNoticeView, IslandIdleView, IslandAssistantDemoViews, IslandShape, components, ActivityCenter
+  Media/     MediaSource protocol, MediaCenter, ScriptablePlayerSource (SpotifySource), SpotifyWebSource, ArtworkLookup, MediaKeys, MockMediaSource, AppleScriptRunner
   Activities/ FocusTimerController (one-shot end timer), BatteryMonitor (IOPS run-loop source),
-             DownloadsWatcher (kqueue DispatchSource), CalendarWatcher (EventKit, one timer)
-  Preferences/ PreferencesView (General / Media / Activities / Assistant)
-  Support/   NudgePreferences, ArtworkStore, HotKey (Carbon), LocalState, Log
+             DownloadsWatcher (kqueue DispatchSource), CalendarWatcher, VolumeWatcher, ClipboardWatcher, BluetoothWatcher
+  Pro/       ProController, LicenseManager, RuleEngine, KikiVoice, MacControl, TextInjector, settings tabs
+  ClaudeCode/ ClaudeCodeController, ClaudeCodeViews
+  Onboarding/ OnboardingView, OnboardingWindowController, PermissionCenter
+  Preferences/ PreferencesView
+  Design/    KikiTheme
+  Support/   NudgePreferences, ArtworkStore, HotKey (Carbon), LocalState, Log, Pasteboard
 ```
 
 ### Adding a media source later

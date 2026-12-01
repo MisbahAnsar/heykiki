@@ -1074,6 +1074,7 @@ do {
     check(WakeWord.match("what's the volume 20") == nil && WakeWord.match("hey siri volume 20") == nil, "wake: needs Kiki")
 }
 
+check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == "" && "éclair".capitalizedFirst == "Éclair" && "abc".dropFirst().capitalizedFirst == "Bc", "text: capitalizedFirst")
 claudeCodeTests()
 closedNotchTests()
 

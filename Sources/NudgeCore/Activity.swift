@@ -19,8 +19,8 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
     }
 }
 
-/// Voice / agent states the Island knows how to render. The live AI is not wired up yet;
-/// a future `AssistantService` implementation only needs to emit these.
+/// Voice / agent states the Island knows how to render. `.session` is a real Kiki session (AISessionController);
+/// the other non-idle cases come from the developer-mode assistant demo (`MockAssistantService`).
 public enum AssistantPhase: Equatable, Sendable {
     case idle
     /// `level` is a normalized microphone level 0...1 used to drive the waveform.

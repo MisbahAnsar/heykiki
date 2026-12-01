@@ -15,7 +15,6 @@ public enum ActionClauseParser {
     /// `.volume(unmute)`: switch the sound back on at the level it had.
     public static let unmute = -1
     private static func clean(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”'.,;:!?")) }
-    static func cap(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
     /// Splits "a, b and c" / "a then b" into clauses without breaking quoted text.
     static func clauses(_ text: String) -> [String] {
@@ -35,15 +34,15 @@ public enum ActionClauseParser {
         let u = c.lowercased()
         // tell/remind/notify me …
         if let m = rx("^(?:please )?(?:tell|remind|notify|alert|ping|nudge) me(?: (?:to|that|about|of))? (.+)$", in: c), let body = group(m, 1, in: c) {
-            let msg = cap(clean(body))
+            let msg = clean(body).capitalizedFirst
             // "tell me" with an obvious media/other action is handled below; plain text is a notice + spoken line
             if !msg.isEmpty { return [.notify(msg), .speak(spoken(msg))] }
         }
         if let m = rx("^(?:please )?(?:say|speak|announce)(?: out loud)? (.+)$", in: c), let body = group(m, 1, in: c) {
-            let msg = cap(clean(body)); if !msg.isEmpty { return [.notify(msg), .speak(msg)] }
+            let msg = clean(body).capitalizedFirst; if !msg.isEmpty { return [.notify(msg), .speak(msg)] }
         }
         if let m = rx("^(?:show|display|flash|post)(?: me)?(?: a)?(?: notice| message| notification)?(?: (?:saying|that says|with))? (.+) (?:in|on) the notch$", in: c), let body = group(m, 1, in: c) {
-            return [.notify(cap(clean(body)))]
+            return [.notify(clean(body).capitalizedFirst)]
         }
         if rx("\\b(?:pause|stop|silence)\\b.*\\b(?:music|spotify|playback|song|songs|audio|player)\\b", in: u) != nil { return [.media(.pause)] }
         if rx("^(?:pause|stop)(?: it| playback)?$", in: u) != nil { return [.media(.pause)] }
@@ -91,7 +90,7 @@ public enum ActionClauseParser {
         let aliases = ["vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "chrome": "Google Chrome", "x code": "Xcode", "whats app": "WhatsApp",
                        "system settings": "System Settings", "settings": "System Settings", "preferences": "System Settings", "terminal": "Terminal", "system preferences": "System Settings", "brave": "Brave Browser", "chat gpt": "ChatGPT", "chatgpt": "ChatGPT", "apple music": "Music", "music app": "Music", "app store": "App Store", "facetime": "FaceTime", "textedit": "TextEdit", "photos": "Photos", "finder": "Finder", "grok": "Grok"]
         let key = spoken.lowercased()
-        return aliases[key] ?? spoken.split(separator: " ").map { cap(String($0)) }.joined(separator: " ")
+        return aliases[key] ?? spoken.split(separator: " ").map { $0.capitalizedFirst }.joined(separator: " ")
     }
 
     /// First-person wording for speech: "plug in my charger" → "plug in your charger".
@@ -347,7 +346,7 @@ public enum RuleClassifier {
             guard let at = (a["type"] as? String)?.lowercased() else { continue }
             let v = str(a, "value")
             switch at {
-            case "notify": if !v.isEmpty { actions.append(.notify(ActionClauseParser.cap(v))); actions.append(.speak(ActionClauseParser.spoken(ActionClauseParser.cap(v)))) }
+            case "notify": if !v.isEmpty { actions.append(.notify(v.capitalizedFirst)); actions.append(.speak(ActionClauseParser.spoken(v.capitalizedFirst))) }
             case "speak": if !v.isEmpty { actions.append(.speak(v)) }
             case "media": if let m = RuleMedia(rawValue: v.lowercased()) { actions.append(.media(m)) }
             case "volume": if v.lowercased() == "mute" { actions.append(.volume(nil)) } else if let n = Int(v.filter(\.isNumber)), (0...100).contains(n) { actions.append(.volume(n)) }

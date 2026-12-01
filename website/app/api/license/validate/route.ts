@@ -1,10 +1,9 @@
 import { cleanKey, cleanText, dodoPost } from '@/lib/dodo'
+import { json } from '@/lib/http'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
 // Is this key (and, if given, this Mac's activation) still valid? Subscriptions that are cancelled,
 // on hold or refunded make the key invalid on Dodo's side.

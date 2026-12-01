@@ -5,7 +5,7 @@ import NudgeCore
 
 /// HeyKiki Pro: Kiki's voice, spoken alerts, briefs, clipboard memory, quick capture, voice modes,
 /// focus coaching, meeting briefs/promises. This object owns the data and the behaviour; the Island
-/// and Settings only observe it. Licence checking will plug into `licenseActive` later.
+/// and Settings only observe it. The licence manager sets `licenseActive`.
 @MainActor
 final class ProController: ObservableObject {
     @Published private(set) var status: ProStatus = .locked
@@ -34,7 +34,6 @@ final class ProController: ObservableObject {
     var isOnboardingVisible: () -> Bool = { false }
 
     private let prefs: NudgePreferences
-    private let defaults = UserDefaults.standard
     private var promiseTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var autoBriefTask: Task<Void, Never>?
@@ -262,11 +261,6 @@ final class ProController: ObservableObject {
 
     func addPromise(_ text: String, due: Date?) {
         promises.append(Promise(text: text, due: due))
-        save(); scheduleNextPromise()
-    }
-
-    func completePromise(_ id: String) {
-        if let i = promises.firstIndex(where: { $0.id == id }) { promises[i].done = true }
         save(); scheduleNextPromise()
     }
 

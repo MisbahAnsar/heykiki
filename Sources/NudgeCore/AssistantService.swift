@@ -1,8 +1,7 @@
 import Foundation
 
-/// Contract for the future voice / agent assistant. The Island only observes `phase`;
-/// a real implementation (speech capture, LLM calls, tool execution) can be dropped in later
-/// without touching any UI or window code.
+/// Contract for the Island's scripted assistant demo (developer mode: `MockAssistantService`). Real Kiki sessions run in
+/// `AISessionController` and reach the Island as `AssistantPhase.session`. The Island only observes `phase`.
 @MainActor
 public protocol AssistantService: AnyObject {
     var isAvailable: Bool { get }
@@ -15,7 +14,8 @@ public protocol AssistantService: AnyObject {
     func cancel()
 }
 
-/// Configuration placeholders for the future assistant. Nothing here is used to make network calls yet.
+/// Legacy configuration placeholders (HEYKIKI_AI_* and config.json "assistant"). Kiki's real provider settings live in
+/// Settings › Kiki voice; nothing here makes network calls.
 public struct AssistantConfiguration: Sendable, Equatable {
     public var provider: String      // e.g. "openai", "anthropic", "local" (placeholder)
     public var model: String         // placeholder
@@ -29,7 +29,7 @@ public struct AssistantConfiguration: Sendable, Equatable {
     public var isConfigured: Bool { provider != "none" && !provider.isEmpty }
 }
 
-/// Default: no assistant. Keeps the Island free of AI UI until a provider is configured.
+/// Outside developer mode: no demo assistant, so the Island never shows the demo states.
 @MainActor
 public final class NoopAssistantService: AssistantService {
     public init() {}

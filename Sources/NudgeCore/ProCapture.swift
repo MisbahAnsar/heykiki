@@ -188,10 +188,10 @@ public struct QuickCapture: Equatable, Sendable {
                              "add a reminder to ", "add a reminder ", "make a reminder to ", "reminder to ", "reminder: ", "ping me to ", "ping me ", "don't let me forget to ", "dont let me forget to ", "don't forget to ", "alert me to ", "nudge me to "]) {
             let (d, rest) = NaturalDate.extract(from: tail, now: now, calendar: calendar)
             let title = rest.isEmpty ? tail : rest
-            return QuickCapture(kind: .reminder, title: title.prefix(1).uppercased() + title.dropFirst(), due: d)
+            return QuickCapture(kind: .reminder, title: title.capitalizedFirst, due: d)
         }
         if let tail = after(["note that ", "take a note ", "make a note ", "note down ", "jot down ", "jot this down ", "save a note ", "save this note ", "add a note ", "create a note ", "note: ", "write down ", "write this down "]) {
-            return QuickCapture(kind: .note, title: tail.prefix(1).uppercased() + tail.dropFirst())
+            return QuickCapture(kind: .note, title: tail.capitalizedFirst)
         }
         return nil
     }
@@ -213,7 +213,7 @@ public struct ScheduledReminder: Codable, Equatable, Sendable, Identifiable {
         var t = title.prefix(1).lowercased() + title.dropFirst()
         for (a, b) in [(" my ", " your "), (" me ", " you ")] { t = t.replacingOccurrences(of: a, with: b) }
         if t.hasPrefix("my ") { t = "your " + t.dropFirst(3) }
-        return "Reminder. " + t.prefix(1).uppercased() + t.dropFirst() + "."
+        return "Reminder. " + t.capitalizedFirst + "."
     }
 }
 

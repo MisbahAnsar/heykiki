@@ -2,7 +2,7 @@ import AppKit
 import Security
 import NudgeCore
 
-/// Pro licence: activate a key from the website purchase, remember it in the Keychain, re-check it with the
+/// Pro licence: activate a key from the website purchase, remember it, re-check it with the
 /// server about once a day, and keep Pro working offline for a week. Talks only to HeyKiki's server, which
 /// forwards to Dodo Payments. The licence is stored in a private file (see Storage below).
 @MainActor
@@ -157,13 +157,16 @@ final class LicenseManager: ObservableObject {
             guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return }
             let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
             guard let r = try? dec.decode(LicenseRecord.self, from: d) else { return }
-            await MainActor.run {
-                guard let self, self.record == nil else { return }
-                self.record = r
-                Self.save(r)
-                self.onChange?()
-            }
+            await self?.adoptMigrated(r)
             SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account] as CFDictionary)
         }
+    }
+
+    /// Keeps a licence found by the Keychain migration, unless one was activated in the meantime.
+    private func adoptMigrated(_ r: LicenseRecord) {
+        guard record == nil else { return }
+        record = r
+        Self.save(r)
+        onChange?()
     }
 }
