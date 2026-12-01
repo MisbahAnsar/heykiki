@@ -1,4 +1,5 @@
 import SwiftUI
+import NudgeCore
 
 /// The Island silhouette.
 /// - `earRadius > 0`: attached to the top edge, with circular concave "ears" that blend into the
@@ -58,21 +59,34 @@ struct IslandShape: Shape {
 /// Content transition: soft blur + fade + tiny scale from the top, the way iOS live activities morph.
 struct BlurFade: ViewModifier {
     let amount: Double
+    var anchor: UnitPoint = .top
     func body(content: Content) -> some View {
         content
             .opacity(1 - amount)
             .blur(radius: 8 * amount)
-            .scaleEffect(1 - 0.05 * amount, anchor: .top)
+            .scaleEffect(1 - 0.05 * amount, anchor: anchor)
     }
 }
 
 extension AnyTransition {
-    static func islandContent(reduceMotion: Bool) -> AnyTransition {
+    static func islandContent(reduceMotion: Bool, anchor: UnitPoint = .top) -> AnyTransition {
         if reduceMotion { return .opacity.animation(.easeInOut(duration: 0.15)) }
         return .asymmetric(
-            insertion: .modifier(active: BlurFade(amount: 1), identity: BlurFade(amount: 0))
+            insertion: .modifier(active: BlurFade(amount: 1, anchor: anchor), identity: BlurFade(amount: 0, anchor: anchor))
                 .animation(.easeOut(duration: 0.3).delay(0.07)),
-            removal: .modifier(active: BlurFade(amount: 1), identity: BlurFade(amount: 0))
+            removal: .modifier(active: BlurFade(amount: 1, anchor: anchor), identity: BlurFade(amount: 0, anchor: anchor))
                 .animation(.easeIn(duration: 0.13)))
+    }
+}
+
+extension IslandEdge {
+    /// Where an Island anchored to this edge scales and fades from.
+    var unitPoint: UnitPoint {
+        switch self {
+        case .top: return .top
+        case .bottom: return .bottom
+        case .left: return .leading
+        case .right: return .trailing
+        }
     }
 }

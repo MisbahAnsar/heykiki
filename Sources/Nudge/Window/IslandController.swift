@@ -50,6 +50,10 @@ final class IslandController {
             }.store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
+        // The Dock moved, resized or switched auto-hide: keep the above-Dock and side pills clear of it.
+        DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.dock.prefchanged"))
+            .debounce(for: .milliseconds(600), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
         prefs.objectWillChange
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
@@ -90,26 +94,47 @@ final class IslandController {
         case .automatic: style = notch.hasNotch ? .attached : .floating
         case .attached: style = .attached
         case .floating: style = .floating
+        case .dock: style = .dock
+        case .side: style = prefs.sideEdge == .left ? .sideLeft : .sideRight
         }
-        // Notch centre from the real auxiliary areas, falling back to the screen's mid-point.
-        var centerX = frame.midX
-        if notch.hasNotch, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-            centerX = frame.minX + (l.maxX + r.minX) / 2 - (l.minX)
-            if !(frame.minX...frame.maxX).contains(centerX) { centerX = frame.midX }
+        let target: NSRect
+        let offset: CGFloat
+        switch style {
+        case .attached, .floating:
+            // Notch centre from the real auxiliary areas, falling back to the screen's mid-point.
+            var centerX = frame.midX
+            if notch.hasNotch, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
+                centerX = frame.minX + (l.maxX + r.minX) / 2 - (l.minX)
+                if !(frame.minX...frame.maxX).contains(centerX) { centerX = frame.midX }
+            }
+            if style == .floating || !notch.hasNotch { centerX += prefs.horizontalOffset }
+            let size = IslandGeometry.windowSize
+            target = NSRect(origin: NSPoint(x: (centerX - size.width / 2).rounded(), y: frame.maxY - size.height), size: size)
+            offset = (notch.hasNotch ? notch.height : menuBar) + CGFloat(prefs.floatingGap)
+        case .dock:
+            target = IslandGeometry.dockWindowFrame(screen: frame, visible: screen.visibleFrame, dock: Self.readDock(),
+                                                    horizontalOffset: prefs.horizontalOffset)
+            offset = CGFloat(prefs.edgeGap)
+        case .sideLeft, .sideRight:
+            target = IslandGeometry.sideWindowFrame(style, screen: frame, visible: screen.visibleFrame, dock: Self.readDock(),
+                                                    verticalOffset: prefs.sideVerticalOffset)
+            offset = CGFloat(prefs.edgeGap)
         }
-        if style == .floating || !notch.hasNotch { centerX += prefs.horizontalOffset }
-        let size = IslandGeometry.windowSize
-        let origin = NSPoint(x: (centerX - size.width / 2).rounded(), y: frame.maxY - size.height)
-        let target = NSRect(origin: origin, size: size)
         if panel.frame != target { panel.setFrame(target, display: true, animate: false) }
-        let topOffset = (notch.hasNotch ? notch.height : menuBar) + CGFloat(prefs.floatingGap)
-        model.updateGeometry(notch: notch, style: style, floatingTopOffset: topOffset)
+        model.updateGeometry(notch: notch, style: style, floatingTopOffset: offset)
         Log.window.info("Island on \(screen.localizedName, privacy: .public) notch=\(notch.hasNotch) w=\(notch.width) h=\(notch.height)")
+    }
+
+    /// The Dock's settings, read from its own preferences (`visibleFrame` does not account for an auto-hidden Dock).
+    private static func readDock() -> DockInfo {
+        let d = UserDefaults(suiteName: "com.apple.dock")
+        return DockInfo.parse(position: d?.string(forKey: "orientation"), autoHide: d?.object(forKey: "autohide") as? Bool,
+                              tileSize: (d?.object(forKey: "tilesize") as? NSNumber)?.doubleValue)
     }
 
     /// The Island's current rect in screen coordinates (AppKit, y up).
     var islandScreenRect: NSRect {
-        let r = IslandGeometry.islandRect(model.layout)
+        let r = IslandGeometry.islandRect(model.layout, style: model.style)
         let f = panel.frame
         return NSRect(x: f.minX + r.minX, y: f.maxY - r.minY - r.height, width: r.width, height: r.height)
     }
@@ -141,12 +166,22 @@ final class IslandController {
         }) { monitors.append(k) }
     }
 
+    /// Developer hook: re-evaluate hover against the cursor where it is now (synthetic mouse moves don't reach the monitors).
+    func devTrackMouse() { trackMouse() }
+
     private func trackMouse() {
         let p = NSEvent.mouseLocation
         // Slightly generous hit area so the Island is easy to reach from the very top edge.
-        let inside = islandScreenRect.insetBy(dx: -4, dy: -4).contains(p)
+        var hover = islandScreenRect.insetBy(dx: -4, dy: -4)
+        let inside = hover.contains(p)
+        // Flinging the mouse against the screen edge counts as reaching a side pill (clicks there still pass through).
+        switch model.style {
+        case .sideLeft: hover = NSRect(x: panel.frame.minX, y: hover.minY, width: hover.maxX - panel.frame.minX, height: hover.height)
+        case .sideRight: hover = NSRect(x: hover.minX, y: hover.minY, width: panel.frame.maxX - hover.minX, height: hover.height)
+        default: break
+        }
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-        model.setHovering(inside)
+        model.setHovering(hover.contains(p))
     }
 
     // MARK: Keyboard focus

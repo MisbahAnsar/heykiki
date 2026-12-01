@@ -12,15 +12,23 @@ final class NudgePreferences: ObservableObject {
     }
 
     enum StyleChoice: String, CaseIterable, Identifiable {
-        case automatic, attached, floating
+        case automatic, attached, floating, dock, side
         var id: String { rawValue }
         var title: String {
             switch self {
             case .automatic: return "Automatic"
             case .attached: return "Attached to notch"
             case .floating: return "Floating pill"
+            case .dock: return "Floating pill (above Dock)"
+            case .side: return "Floating pill (side)"
             }
         }
+    }
+
+    enum SideChoice: String, CaseIterable, Identifiable {
+        case left, right
+        var id: String { rawValue }
+        var title: String { self == .left ? "Left" : "Right" }
     }
 
     private let defaults: UserDefaults
@@ -34,6 +42,12 @@ final class NudgePreferences: ObservableObject {
     /// Extra gap below the menu bar for the floating pill.
     @Published var floatingGap: Double { didSet { defaults.set(floatingGap, forKey: Keys.floatingGap) } }
     @Published var horizontalOffset: Double { didSet { defaults.set(horizontalOffset, forKey: Keys.horizontalOffset) } }
+    /// Which screen edge the side pill sits on.
+    @Published var sideEdge: SideChoice { didSet { defaults.set(sideEdge.rawValue, forKey: Keys.sideEdge) } }
+    /// Gap between the pill and the Dock / the screen edge (above-Dock and side pills).
+    @Published var edgeGap: Double { didSet { defaults.set(edgeGap, forKey: Keys.edgeGap) } }
+    /// Moves the side pill up (positive) or down from the vertical centre.
+    @Published var sideVerticalOffset: Double { didSet { defaults.set(sideVerticalOffset, forKey: Keys.sideVerticalOffset) } }
     @Published var spotifyEnabled: Bool { didSet { defaults.set(spotifyEnabled, forKey: Keys.spotify) } }
     @Published var spotifyWebEnabled: Bool { didSet { defaults.set(spotifyWebEnabled, forKey: Keys.spotifyWeb) } }
     /// Reads artwork/progress through Brave's "Allow JavaScript from Apple Events" when Brave allows it. On by default; falls back to the tab title.
@@ -99,6 +113,7 @@ final class NudgePreferences: ObservableObject {
         static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace", autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
         static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner", showKikiInClosedNotch = "ShowKikiInClosedNotch"
         static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
+        static let sideEdge = "SideEdge", edgeGap = "EdgeGap", sideVerticalOffset = "SideVerticalOffset"
         static let spotify = "SourceSpotify", haptics = "Haptics"
         static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
         static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
@@ -116,10 +131,11 @@ final class NudgePreferences: ObservableObject {
             Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true, Keys.showKikiInClosedNotch: true,
             Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
             Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
+            Keys.sideEdge: SideChoice.right.rawValue, Keys.edgeGap: 8.0, Keys.sideVerticalOffset: 0.0,
             Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
             Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
             Keys.battery: true, Keys.downloads: true, Keys.calendar: true, Keys.calendarLead: CalendarLogic.defaultLead,
-            Keys.volumeHUD: true, Keys.clipboard: true, Keys.bluetooth: true,
+            Keys.volumeHUD: false, Keys.clipboard: true, Keys.bluetooth: true,
             Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
             Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
             Keys.aiSpeak: false, Keys.aiVoiceShortcut: true, Keys.handsFree: false, Keys.pauseMusic: true,
@@ -134,6 +150,9 @@ final class NudgePreferences: ObservableObject {
         style = StyleChoice(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .automatic
         floatingGap = defaults.double(forKey: Keys.floatingGap)
         horizontalOffset = defaults.double(forKey: Keys.horizontalOffset)
+        sideEdge = SideChoice(rawValue: defaults.string(forKey: Keys.sideEdge) ?? "") ?? .right
+        edgeGap = min(40, max(0, defaults.double(forKey: Keys.edgeGap)))
+        sideVerticalOffset = defaults.double(forKey: Keys.sideVerticalOffset)
         spotifyEnabled = defaults.bool(forKey: Keys.spotify)
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
         spotifyWebEnabled = defaults.bool(forKey: Keys.spotifyWeb)

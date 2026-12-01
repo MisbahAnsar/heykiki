@@ -31,13 +31,22 @@ struct IslandRootView: View {
 
     var body: some View {
         let layout = model.layout
-        VStack(spacing: 0) {
-            IslandSurface(model: model, layout: layout, actions: actions)
-                .frame(width: layout.size.width, height: layout.size.height)
-                .padding(.top, layout.topOffset)
-            Spacer(minLength: 0)
+        let size = model.windowSize
+        let surface = IslandSurface(model: model, layout: layout, actions: actions)
+            .frame(width: layout.size.width, height: layout.size.height)
+        Group {
+            switch model.style {
+            case .attached, .floating:
+                VStack(spacing: 0) { surface.padding(.top, layout.topOffset); Spacer(minLength: 0) }
+            case .dock:
+                VStack(spacing: 0) { Spacer(minLength: 0); surface.padding(.bottom, layout.topOffset) }
+            case .sideLeft:
+                HStack(spacing: 0) { surface.padding(.leading, layout.topOffset); Spacer(minLength: 0) }
+            case .sideRight:
+                HStack(spacing: 0) { Spacer(minLength: 0); surface.padding(.trailing, layout.topOffset) }
+            }
         }
-        .frame(width: IslandGeometry.windowSize.width, height: IslandGeometry.windowSize.height, alignment: .top)
+        .frame(width: size.width, height: size.height, alignment: model.style.isSide ? .center : .top)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -49,7 +58,18 @@ private struct IslandSurface: View {
 
     private var shape: IslandShape { IslandShape(bottomRadius: layout.bottomRadius, earRadius: layout.earRadius) }
     private var expanded: Bool { model.presentation == .expanded }
-    private var floating: Bool { model.style == .floating }
+    private var floating: Bool { model.style.isFree }
+    private var anchor: UnitPoint { model.style.anchorEdge.unitPoint }
+    /// Shadow falls away from the screen edge the capsule hangs off.
+    private var shadowOffset: CGSize {
+        let k: CGFloat = expanded ? 10 : 3
+        switch model.style {
+        case .sideLeft: return CGSize(width: k, height: 2)
+        case .sideRight: return CGSize(width: -k, height: 2)
+        case .dock: return CGSize(width: 0, height: -k / 2)
+        default: return CGSize(width: 0, height: k)
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -57,17 +77,17 @@ private struct IslandSurface: View {
             shape.fill(Color.black)
             if floating {
                 shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center))
-                shape.stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                shape.stroke(Color.white.opacity(model.style.isSide || model.style == .dock ? 0.13 : 0.08), lineWidth: 0.75)
             }
             IslandContent(model: model, layout: layout, actions: actions)
                 .padding(.horizontal, layout.earRadius)
                 .id(contentID)
-                .transition(.islandContent(reduceMotion: model.reduceMotion))
+                .transition(.islandContent(reduceMotion: model.reduceMotion, anchor: anchor))
         }
         .clipShape(shape)
         .shadow(color: .black.opacity(expanded ? 0.5 : (floating ? 0.25 : 0)),
-                radius: expanded ? 22 : 8, x: 0, y: expanded ? 10 : 3)
-        .scaleEffect(model.isPressed ? 0.975 : 1, anchor: .top)
+                radius: expanded ? 22 : 8, x: shadowOffset.width, y: shadowOffset.height)
+        .scaleEffect(model.isPressed ? 0.975 : 1, anchor: anchor)
         .animation(.easeOut(duration: 0.12), value: model.isPressed)
         .contentShape(shape)
         .gesture(DragGesture(minimumDistance: 0)
@@ -126,9 +146,13 @@ private struct IslandContent: View {
 
     var body: some View {
         let attached = model.style == .attached
+        let side = model.style.isSide
         Group {
             if model.usesLiveView {
-                ClosedIslandView(activity: model.activity, closed: model.closed, layout: layout, attached: attached, reduceMotion: model.reduceMotion)
+                ClosedIslandView(activity: model.activity, closed: model.closed, layout: layout, attached: attached,
+                                 reduceMotion: model.reduceMotion, vertical: side, showGhost: !side || model.showsKiki)
+            } else if side, model.presentation == .expanded || model.contentKind == .notice {
+                SideExpandedContent(model: model, actions: actions)
             } else {
                 switch (model.presentation, model.activity) {
                 case (.expanded, .claudePermission(let c)?):
@@ -168,7 +192,7 @@ private struct IslandContent: View {
                 }
             }
         }
-        .frame(width: layout.bodyWidth, height: layout.size.height, alignment: .top)
+        .frame(width: layout.bodyWidth, height: layout.size.height, alignment: side || model.style == .dock ? .center : .top)
     }
 }
 

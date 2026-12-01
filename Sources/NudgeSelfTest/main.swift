@@ -21,8 +21,11 @@ for p in [IslandPresentation.compact, .hovered, .expanded] {
     for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice] {
         for s in IslandStyle.allCases {
             let l = IslandGeometry.layout(presentation: p, content: c, notch: n, style: s, floatingTopOffset: 39)
-            check(l.size.width <= IslandGeometry.windowSize.width && l.size.height + l.topOffset <= IslandGeometry.windowSize.height,
+            let ws = IslandGeometry.windowSize(for: s)
+            let r = IslandGeometry.islandRect(l, style: s)
+            check(l.size.width <= ws.width && l.size.height <= ws.height && (s.isSide || l.size.height + l.topOffset <= ws.height),
                   "fits window \(p) \(c) \(s)")
+            check(r.minX >= 0 && r.minY >= 0 && r.maxX <= ws.width && r.maxY <= ws.height, "rect inside window \(p) \(c) \(s)")
         }
     }
 }
@@ -1077,6 +1080,7 @@ do {
 check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == "" && "éclair".capitalizedFirst == "Éclair" && "abc".dropFirst().capitalizedFirst == "Bc", "text: capitalizedFirst")
 claudeCodeTests()
 closedNotchTests()
+placementTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

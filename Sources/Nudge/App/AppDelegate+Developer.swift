@@ -298,6 +298,9 @@ extension AppDelegate {
                 let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
                 if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
+            case "track": island.devTrackMouse()   // heykiki://dev/track: hover/click-through from the cursor's real position
+            case "expand":   // heykiki://dev/expand|off: open (pinned) or close the Island without the mouse
+                if parts.dropFirst().first == "off" { island.model.collapse() } else { island.model.expand(pinned: true, wantsKeyFocus: false) }
             case "closed-battery":   // heykiki://dev/closed-battery/15|off: a sample low battery for the closed notch
                 closedNotch.setBattery(device: "dev", percent: parts.dropFirst().first.flatMap(Int.init))
             case "timer", "timer-pause", "timer-done", "timer-picker", "battery", "download", "calendar",

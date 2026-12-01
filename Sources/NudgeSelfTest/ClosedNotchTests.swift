@@ -69,7 +69,7 @@ private func closedGeometryTests() {
     let notch = NotchInfo(hasNotch: true, width: 185, height: 32)
     let none = NotchInfo(hasNotch: false, width: 0, height: 24)
     for info in [notch, none] {
-        for style in IslandStyle.allCases {
+        for style in IslandStyle.allCases where !style.isSide {   // the side pill has its own checks below
             func size(_ p: IslandPresentation, _ c: IslandContentKind) -> CGSize {   // as shown with Kiki on
                 IslandGeometry.layout(presentation: p, content: c, notch: info, style: style, floatingTopOffset: 30, compactWing: IslandGeometry.liveWing).size
             }
@@ -88,7 +88,7 @@ private func closedGeometryTests() {
                   "closed notch: hovering never shrinks it (\(name))")
             check(ClosedNotch.idleContent(showKiki: true, presentation: .expanded) == .idle, "closed notch: expanded idle is unchanged (\(name))")
             check(size(.expanded, .idleLive) == size(.expanded, .idle), "closed notch: expanded size is unchanged (\(name))")
-            check(size(.hovered, hovered).width <= IslandGeometry.windowSize.width, "closed notch: fits the panel (\(name))")
+            check(size(.hovered, hovered).width <= IslandGeometry.windowSize(for: style).width, "closed notch: fits the panel (\(name))")
         }
     }
     let live = IslandGeometry.layout(presentation: .compact, content: .idleLive, notch: notch, style: .attached, floatingTopOffset: 0, compactWing: IslandGeometry.liveWing)
@@ -105,4 +105,109 @@ private func closedGeometryTests() {
     }
     check(!ClosedNotch.usesLiveView(showKiki: true, presentation: .compact, content: .notice) && !ClosedNotch.usesLiveView(showKiki: true, presentation: .compact, content: .mediaBump),
           "closed notch: notices and the track banner are unchanged")
+}
+
+// MARK: - Above-Dock and side placements
+
+func placementTests() {
+    let notch = NotchInfo(hasNotch: true, width: 185, height: 32)
+    // A 1512 × 982 notch display: menu bar 33 pt on top, a 54 pt Dock (80 pt) at the bottom.
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let visible = CGRect(x: 0, y: 80, width: 1512, height: 869)
+    let shown = DockInfo(position: .bottom, autoHide: false, tileSize: 54)
+    let hidden = DockInfo(position: .bottom, autoHide: true, tileSize: 54)
+
+    // Dock parsing, with the Dock's own defaults for anything missing.
+    check(DockInfo.parse(position: nil, autoHide: nil, tileSize: nil) == DockInfo(), "placement: Dock defaults")
+    check(DockInfo.parse(position: "left", autoHide: true, tileSize: 80) == DockInfo(position: .left, autoHide: true, tileSize: 80), "placement: Dock parse")
+    check(DockInfo.parse(position: "sideways", autoHide: nil, tileSize: 9000).tileSize == 128 && DockInfo.parse(position: "x", autoHide: nil, tileSize: 1).tileSize == 16, "placement: Dock size is clamped")
+
+    // Above the Dock: bottom of the visible area, centred; follows a bigger Dock.
+    let d1 = IslandGeometry.dockWindowFrame(screen: screen, visible: visible, dock: shown, horizontalOffset: 0)
+    check(d1.minY == 80 && d1.midX == screen.midX && d1.size == IslandGeometry.windowSize, "placement: above the Dock, centred")
+    let big = IslandGeometry.dockWindowFrame(screen: screen, visible: CGRect(x: 0, y: 120, width: 1512, height: 829), dock: shown, horizontalOffset: 0)
+    check(big.minY == 120, "placement: follows a bigger Dock")
+    // Auto-hide: visibleFrame reaches the screen bottom, so room is kept for the Dock sliding in.
+    let h1 = IslandGeometry.dockWindowFrame(screen: screen, visible: CGRect(x: 0, y: 0, width: 1512, height: 949), dock: hidden, horizontalOffset: 0)
+    check(h1.minY == hidden.shownThickness && hidden.shownThickness == 80, "placement: auto-hidden Dock keeps its room")
+    check(IslandGeometry.dockWindowFrame(screen: screen, visible: CGRect(x: 0, y: 0, width: 1512, height: 949), dock: shown, horizontalOffset: 0).minY == 0, "placement: no Dock, no reserve")
+    // A Dock on the side: the bottom stays at the screen bottom, centred in what is left.
+    let leftDock = DockInfo(position: .left, autoHide: false, tileSize: 54)
+    let d2 = IslandGeometry.dockWindowFrame(screen: screen, visible: CGRect(x: 80, y: 0, width: 1432, height: 949), dock: leftDock, horizontalOffset: 0)
+    check(d2.minY == 0 && d2.midX == 80 + 1432 / 2, "placement: Dock on the left")
+    check(IslandGeometry.dockWindowFrame(screen: screen, visible: visible, dock: shown, horizontalOffset: 60).midX == screen.midX + 60, "placement: horizontal offset")
+    check(IslandGeometry.dockWindowFrame(screen: screen, visible: visible, dock: shown, horizontalOffset: 9999).midX < screen.maxX, "placement: offset never leaves the screen")
+
+    // Side: flush with the edge, centred in the usable height, offset moves it up.
+    let sl = IslandGeometry.sideWindowFrame(.sideLeft, screen: screen, visible: visible, dock: shown, verticalOffset: 0)
+    let sr = IslandGeometry.sideWindowFrame(.sideRight, screen: screen, visible: visible, dock: shown, verticalOffset: 0)
+    check(sl.minX == 0 && sr.maxX == screen.maxX && sl.size == IslandGeometry.sideWindowSize, "placement: side hugs its edge")
+    check(abs(sl.midY - visible.midY) <= 1, "placement: side is vertically centred between menu bar and Dock")
+    check(IslandGeometry.sideWindowFrame(.sideLeft, screen: screen, visible: visible, dock: shown, verticalOffset: 40).midY > sl.midY, "placement: positive offset moves up")
+    let top = IslandGeometry.sideWindowFrame(.sideRight, screen: screen, visible: visible, dock: shown, verticalOffset: 5000)
+    check(top.maxY <= visible.maxY && top.minY >= visible.minY, "placement: side stays inside the usable height")
+    let low = IslandGeometry.sideWindowFrame(.sideRight, screen: screen, visible: visible, dock: shown, verticalOffset: -5000)
+    check(low.minY >= visible.minY, "placement: side stays above the Dock")
+    // The Dock on the same edge (shown or auto-hidden) is never covered.
+    let dockRight = DockInfo(position: .right, autoHide: false, tileSize: 54)
+    check(IslandGeometry.sideWindowFrame(.sideRight, screen: screen, visible: CGRect(x: 0, y: 0, width: 1432, height: 949), dock: dockRight, verticalOffset: 0).maxX == 1432, "placement: side pill sits beside a right Dock")
+    let dockRightHidden = DockInfo(position: .right, autoHide: true, tileSize: 54)
+    check(IslandGeometry.sideWindowFrame(.sideRight, screen: screen, visible: CGRect(x: 0, y: 0, width: 1512, height: 949), dock: dockRightHidden, verticalOffset: 0).maxX == 1512 - 80, "placement: side pill keeps room for a hidden right Dock")
+    check(IslandGeometry.sideWindowFrame(.sideLeft, screen: screen, visible: CGRect(x: 0, y: 0, width: 1512, height: 949), dock: shown, verticalOffset: 0).minX == 0, "placement: a bottom Dock does not push the left pill")
+    // A short screen: the panel never claims more than there is.
+    let short = CGRect(x: 0, y: 40, width: 1024, height: 400)
+    let sh = IslandGeometry.sideWindowFrame(.sideLeft, screen: CGRect(x: 0, y: 0, width: 1024, height: 480), visible: short, dock: shown, verticalOffset: 100)
+    check(abs(sh.midY - short.midY) <= 1, "placement: short screen stays centred")
+
+    // Layouts: the pill's rect is anchored to its edge and never leaves the panel.
+    for style in [IslandStyle.dock, .sideLeft, .sideRight] {
+        for p in [IslandPresentation.compact, .hovered, .expanded] {
+            for c in [IslandContentKind.idle, .idleLive, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice] {
+                for gap in [CGFloat(0), 8, 40] {
+                    let l = IslandGeometry.layout(presentation: p, content: c, notch: notch, style: style, floatingTopOffset: gap)
+                    let r = IslandGeometry.islandRect(l, style: style), ws = IslandGeometry.windowSize(for: style)
+                    check(r.minX >= 0 && r.minY >= 0 && r.maxX <= ws.width && r.maxY <= ws.height, "placement: \(style) \(p) \(c) gap \(gap) fits the panel")
+                    switch style {
+                    case .dock: check(r.maxY == ws.height - gap && abs(r.midX - ws.width / 2) < 0.01, "placement: dock pill sits on the bottom edge")
+                    case .sideLeft: check(r.minX == gap && abs(r.midY - ws.height / 2) < 0.01, "placement: left pill sits on the left edge")
+                    default: check(r.maxX == ws.width - gap && abs(r.midY - ws.height / 2) < 0.01, "placement: right pill sits on the right edge")
+                    }
+                }
+            }
+        }
+    }
+    // Above the Dock it is today's floating pill.
+    for p in [IslandPresentation.compact, .hovered, .expanded] {
+        for c in [IslandContentKind.idle, .media, .timer, .notice] {
+            check(IslandGeometry.layout(presentation: p, content: c, notch: notch, style: .dock, floatingTopOffset: 8).size
+                  == IslandGeometry.layout(presentation: p, content: c, notch: notch, style: .floating, floatingTopOffset: 8).size, "placement: dock pill is the floating pill (\(p) \(c))")
+        }
+    }
+    // Side pill: a slim vertical capsule closed, a card when open; the same in both edges.
+    func side(_ p: IslandPresentation, _ c: IslandContentKind, _ s: IslandStyle = .sideLeft, ai: AISizeHint? = nil) -> IslandLayout {
+        IslandGeometry.layout(presentation: p, content: c, notch: notch, style: s, floatingTopOffset: 8, ai: ai)
+    }
+    let closed = side(.compact, .idleLive)
+    check(closed.size.height > closed.size.width * 2 && closed.size.width <= 46, "placement: closed side pill is slim and tall")
+    check(closed.size == side(.compact, .media).size && closed.size == side(.compact, .timer).size && closed.size == side(.compact, .aiSession).size, "placement: closed side pill keeps one size across activities")
+    check(closed.bottomRadius == closed.size.width / 2, "placement: closed side pill is a capsule")
+    check(side(.compact, .idle).size.height < closed.size.height, "placement: Kiki off, an idle side pill is smaller")
+    check(side(.hovered, .idleLive).size.width > closed.size.width && side(.hovered, .idleLive).size.height > closed.size.height, "placement: hover grows the side pill")
+    for c in [IslandContentKind.idle, .media, .timer, .assistant, .aiSession, .aiApproval] {
+        let e = side(.expanded, c)
+        check(e.size.width >= 200 && e.size.height >= 140 && e.size.height > side(.compact, c).size.height, "placement: expanded side card is a real card (\(c))")
+        check(side(.expanded, c, .sideRight).size == e.size, "placement: both edges match (\(c))")
+        check(e.bottomRadius <= e.size.width / 2, "placement: radius fits (\(c))")
+    }
+    check(side(.expanded, .notice).size == side(.compact, .notice).size && side(.expanded, .mediaBump).size == side(.compact, .mediaBump).size, "placement: notices keep their size")
+    let tall = AISizeHint(contentHeight: 200, width: 500), small = AISizeHint(contentHeight: 24, width: 400)
+    check(side(.expanded, .aiSession, ai: tall).size.height > side(.expanded, .aiSession, ai: small).size.height, "placement: side Kiki card grows with its text")
+    check(side(.expanded, .aiApproval, ai: tall).size.height <= IslandGeometry.sideWindowSize.height - 40, "placement: side card is capped")
+    // Style helpers
+    check(IslandStyle.sideLeft.anchorEdge == .left && IslandStyle.sideRight.anchorEdge == .right && IslandStyle.dock.anchorEdge == .bottom
+          && IslandStyle.attached.anchorEdge == .top && IslandStyle.floating.anchorEdge == .top, "placement: animation edges")
+    check(IslandStyle.sideLeft.isSide && IslandStyle.sideRight.isSide && !IslandStyle.dock.isSide && !IslandStyle.attached.isFree && IslandStyle.dock.isFree, "placement: style helpers")
+    // Existing placements keep their panel.
+    check(IslandGeometry.windowSize(for: .attached) == IslandGeometry.windowSize && IslandGeometry.windowSize(for: .floating) == IslandGeometry.windowSize
+          && IslandGeometry.windowSize(for: .dock) == IslandGeometry.windowSize, "placement: top and dock panels are unchanged")
 }

@@ -272,6 +272,12 @@ private struct GeneralTab: View {
             Picker("Style", selection: $prefs.style) {
                 ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
             }
+            if prefs.style == .side {
+                Picker("Side", selection: $prefs.sideEdge) {
+                    ForEach(NudgePreferences.SideChoice.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
             Picker("Display", selection: $prefs.display) {
                 ForEach(NudgePreferences.DisplayChoice.allCases) { Text($0.title).tag($0) }
             }
@@ -282,8 +288,16 @@ private struct GeneralTab: View {
             Toggle("Show track changes briefly", isOn: $prefs.showTrackBanner)
             Toggle("Show Kiki in the closed notch", isOn: $prefs.showKikiInClosedNotch)
             Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
-            Slider(value: $prefs.floatingGap, in: 0...40) { Text("Floating gap below menu bar") }
-            Slider(value: $prefs.horizontalOffset, in: -400...400) { Text("Floating horizontal offset") }
+            if prefs.style == .dock || prefs.style == .side {
+                Slider(value: $prefs.edgeGap, in: 0...40) { Text(prefs.style == .dock ? "Gap above the Dock" : "Gap from the screen edge") }
+            } else {
+                Slider(value: $prefs.floatingGap, in: 0...40) { Text("Floating gap below menu bar") }
+            }
+            if prefs.style == .side {
+                Slider(value: $prefs.sideVerticalOffset, in: -150...150) { Text("Side vertical offset") }
+            } else {
+                Slider(value: $prefs.horizontalOffset, in: -400...400) { Text("Floating horizontal offset") }
+            }
             Toggle("Launch at login", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, on in
                     do {

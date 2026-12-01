@@ -9,6 +9,10 @@ struct ClosedIslandView: View {
     let layout: IslandLayout
     let attached: Bool
     let reduceMotion: Bool
+    /// The side pill: ghost on top, the signal below, instead of one on each side of the notch.
+    var vertical = false
+    /// Kiki off: the vertical pill shows just the signal.
+    var showGhost = true
 
     private var session: AISnapshot? {
         if case .assistant(let a)? = activity { return a.session }
@@ -51,6 +55,30 @@ struct ClosedIslandView: View {
 
     var body: some View {
         let signal = ClosedNotch.signal(inputs)
+        if vertical { column(signal) } else { row(signal) }
+    }
+
+    /// Ghost at the top, a hairline, then the one signal; centred when there is no ghost.
+    private func column(_ signal: ClosedSignal) -> some View {
+        VStack(spacing: 0) {
+            if showGhost {
+                ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
+                    .frame(width: 22, height: 16)
+                    .frame(height: 22)
+                    .padding(.top, 13)
+                    .accessibilityHidden(true)
+                Capsule().fill(Color.white.opacity(0.14)).frame(width: 14, height: 1).padding(.vertical, 6)
+                Spacer(minLength: 0)
+            }
+            trailing(signal)
+                .frame(maxWidth: .infinity, minHeight: 22)
+                .padding(.horizontal, 3)
+            if showGhost { Spacer(minLength: 0).frame(maxHeight: 12) }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func row(_ signal: ClosedSignal) -> some View {
         HStack(spacing: 0) {
             ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
                 .frame(width: 22, height: 16)

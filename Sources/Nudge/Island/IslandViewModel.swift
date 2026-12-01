@@ -66,7 +66,13 @@ final class IslandViewModel: ObservableObject {
     }
 
     /// The ghost-and-signal layout is on screen.
-    var usesLiveView: Bool { ClosedNotch.usesLiveView(showKiki: showsKiki, presentation: presentation, content: contentKind) }
+    /// The side pill always shows the ghost-and-signal column when closed (without the ghost when Kiki is off).
+    var usesLiveView: Bool {
+        if style.isSide { return presentation != .expanded && contentKind != .notice && contentKind != .mediaBump }
+        return ClosedNotch.usesLiveView(showKiki: showsKiki, presentation: presentation, content: contentKind)
+    }
+
+    var windowSize: CGSize { IslandGeometry.windowSize(for: style) }
 
     var layout: IslandLayout {
         var hint: AISizeHint?
@@ -91,7 +97,8 @@ final class IslandViewModel: ObservableObject {
 
     func updateGeometry(notch: NotchInfo, style: IslandStyle, floatingTopOffset: CGFloat) {
         guard notch != self.notch || style != self.style || floatingTopOffset != self.floatingTopOffset else { return }
-        withAnimation(collapseAnimation) {
+        // Switching placement jumps (the panel moves too); only a nudge within a placement animates.
+        withAnimation(style == self.style ? collapseAnimation : nil) {
             self.notch = notch
             self.style = style
             self.floatingTopOffset = floatingTopOffset

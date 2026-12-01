@@ -9,6 +9,8 @@ public struct AISizeHint: Equatable, Sendable {
     public var contentHeight: CGFloat
     /// Overall width of the card.
     public var width: CGFloat
+
+    public init(contentHeight: CGFloat, width: CGFloat) { self.contentHeight = contentHeight; self.width = width }
 }
 
 public enum AISizing {

@@ -25,8 +25,49 @@ public struct NotchInfo: Equatable, Sendable {
 
 /// `attached`: the Island grows out of the notch (flush with the top edge).
 /// `floating`: a free-standing capsule below the menu bar (Macs without a notch, or by preference).
+/// `dock`: the same capsule, centred just above the Dock; it grows upwards.
+/// `sideLeft` / `sideRight`: a vertical capsule on a screen edge, vertically centred; it grows into the screen.
 public enum IslandStyle: String, Sendable, CaseIterable {
-    case attached, floating
+    case attached, floating, dock, sideLeft, sideRight
+
+    public var isSide: Bool { self == .sideLeft || self == .sideRight }
+    /// The Island is drawn on its own (everything except the notch-attached style).
+    public var isFree: Bool { self != .attached }
+}
+
+/// The screen edge an Island style is anchored to (its animation grows away from it).
+public enum IslandEdge: Equatable, Sendable { case top, bottom, left, right }
+
+extension IslandStyle {
+    public var anchorEdge: IslandEdge {
+        switch self {
+        case .attached, .floating: return .top
+        case .dock: return .bottom
+        case .sideLeft: return .left
+        case .sideRight: return .right
+        }
+    }
+}
+
+/// How the Dock is set up (read from the Dock's own preferences). Only used to keep the Island clear of it.
+public struct DockInfo: Equatable, Sendable {
+    public enum Position: String, Sendable { case bottom, left, right }
+    public var position: Position
+    public var autoHide: Bool
+    /// The Dock's "Size" setting (icon size in points).
+    public var tileSize: CGFloat
+
+    public init(position: Position = .bottom, autoHide: Bool = false, tileSize: CGFloat = 54) {
+        self.position = position; self.autoHide = autoHide; self.tileSize = tileSize
+    }
+
+    /// Thickness the Dock takes when it slides in (icons plus its padding). Measured: a 54 pt Dock leaves 80 pt.
+    public var shownThickness: CGFloat { tileSize + 26 }
+
+    public static func parse(position: String?, autoHide: Bool?, tileSize: Double?) -> DockInfo {
+        DockInfo(position: position.flatMap(Position.init(rawValue:)) ?? .bottom, autoHide: autoHide ?? false,
+                 tileSize: CGFloat(min(128, max(16, tileSize ?? 54))))
+    }
 }
 
 public enum IslandPresentation: Equatable, Sendable {
@@ -54,7 +95,7 @@ public struct IslandLayout: Equatable, Sendable {
     public var bottomRadius: CGFloat
     /// Outward "ear" radius where an attached Island meets the top edge (0 for floating).
     public var earRadius: CGFloat
-    /// Distance from the top of the window to the top of the Island.
+    /// Distance from the window edge the style is anchored to (top, bottom or the screen edge) to the Island.
     public var topOffset: CGFloat
     /// Height reserved at the top of an attached Island for the physical notch (no content there).
     public var notchInset: CGFloat
@@ -78,7 +119,10 @@ public enum IslandGeometry {
                               compactWing: CGFloat = wing) -> IslandLayout {
         switch style {
         case .attached: return attached(presentation, content, notch, ai, compactWing)
-        case .floating: return floating(presentation, content, floatingTopOffset, ai, compactWing)
+        // Above the Dock it is the same capsule; `floatingTopOffset` is then the gap above the Dock.
+        case .floating, .dock: return floating(presentation, content, floatingTopOffset, ai, compactWing)
+        // `floatingTopOffset` is the gap to the screen edge.
+        case .sideLeft, .sideRight: return side(presentation, content, floatingTopOffset, ai, compactWing)
         }
     }
 
@@ -143,9 +187,101 @@ public enum IslandGeometry {
         }
     }
 
-    /// The Island's rect in window coordinates (origin top-left, y down).
+    /// The Island's rect in window coordinates (origin top-left, y down) for the top-anchored styles.
     public static func islandRect(_ layout: IslandLayout, windowSize: CGSize = windowSize) -> CGRect {
         CGRect(x: (windowSize.width - layout.size.width) / 2, y: layout.topOffset,
                width: layout.size.width, height: layout.size.height)
+    }
+
+    // MARK: Vertical capsule on a screen edge
+
+    /// Widest card of the side style (Kiki sessions and Claude Code requests).
+    public static let sideCardWidth: CGFloat = 316
+
+    /// `size.width` is the thickness (how far it reaches into the screen), `size.height` its length.
+    /// `topOffset` is the gap between the screen edge and the Island.
+    private static func side(_ p: IslandPresentation, _ c: IslandContentKind, _ gap: CGFloat, _ ai: AISizeHint? = nil,
+                             _ compactWing: CGFloat = wing) -> IslandLayout {
+        func make(_ w: CGFloat, _ h: CGFloat, r: CGFloat? = nil) -> IslandLayout {
+            IslandLayout(size: CGSize(width: w, height: h), bottomRadius: r ?? w / 2, earRadius: 0,
+                         topOffset: gap, notchInset: 0, wingWidth: compactWing)
+        }
+        switch (p, c) {
+        case (.expanded, .media): return make(228, 160, r: 26)
+        case (.expanded, .assistant): return make(260, 150, r: 26)
+        case (.expanded, .aiSession), (.expanded, .aiApproval):
+            if let ai {
+                // Narrower than the horizontal card, so the body wraps onto more lines.
+                let body = ai.contentHeight * (ai.width > sideCardWidth ? 1.35 : 1.1)
+                return make(sideCardWidth, min(480, max(176, AISizing.chrome + 20 + body)), r: 26)
+            }
+            return c == .aiSession ? make(sideCardWidth, 230, r: 26) : make(sideCardWidth, 340, r: 26)
+        case (.expanded, .timer): return make(208, 188, r: 26)
+        case (.expanded, .idle), (.expanded, .idleLive): return make(212, 186, r: 26)
+        case (_, .notice): return make(288, 74, r: 26)
+        case (_, .mediaBump): return make(260, 54, r: 24)
+        case (.hovered, .idle): return make(34, 66)
+        case (.hovered, _): return make(44, 96)
+        case (.compact, .idle): return make(30, 58)
+        case (.compact, _): return make(40, 90)
+        }
+    }
+
+    /// The fixed, transparent panel size for a style.
+    public static func windowSize(for style: IslandStyle) -> CGSize {
+        style.isSide ? sideWindowSize : windowSize
+    }
+    public static let sideWindowSize = CGSize(width: 400, height: 560)
+
+    /// The Island's rect in window coordinates (origin top-left, y down), for any style.
+    public static func islandRect(_ layout: IslandLayout, style: IslandStyle) -> CGRect {
+        let ws = windowSize(for: style)
+        let w = layout.size.width, h = layout.size.height
+        switch style {
+        case .attached, .floating:
+            return islandRect(layout, windowSize: ws)
+        case .dock:
+            return CGRect(x: (ws.width - w) / 2, y: ws.height - layout.topOffset - h, width: w, height: h)
+        case .sideLeft:
+            return CGRect(x: layout.topOffset, y: (ws.height - h) / 2, width: w, height: h)
+        case .sideRight:
+            return CGRect(x: ws.width - layout.topOffset - w, y: (ws.height - h) / 2, width: w, height: h)
+        }
+    }
+
+    // MARK: Panel placement (AppKit coordinates, y up)
+
+    /// The part of the screen the Island may use: `visible` (menu bar and Dock excluded), with room kept for an
+    /// auto-hidden Dock, which `visible` does not account for.
+    public static func usableArea(screen: CGRect, visible: CGRect, dock: DockInfo) -> CGRect {
+        var r = visible
+        guard dock.autoHide else { return r }
+        let t = dock.shownThickness
+        switch dock.position {
+        case .bottom: let m = screen.minY + t; if r.minY < m { r.size.height -= m - r.minY; r.origin.y = m }
+        case .left: let m = screen.minX + t; if r.minX < m { r.size.width -= m - r.minX; r.origin.x = m }
+        case .right: let m = screen.maxX - t; if r.maxX > m { r.size.width -= r.maxX - m }
+        }
+        return r
+    }
+
+    /// Panel for `.dock`: centred in the usable width, its bottom edge on top of the Dock.
+    public static func dockWindowFrame(screen: CGRect, visible: CGRect, dock: DockInfo, horizontalOffset: CGFloat) -> CGRect {
+        let area = usableArea(screen: screen, visible: visible, dock: dock)
+        let size = windowSize
+        let cx = min(area.maxX - 40, max(area.minX + 40, area.midX + horizontalOffset))
+        return CGRect(x: (cx - size.width / 2).rounded(), y: area.minY.rounded(), width: size.width, height: size.height)
+    }
+
+    /// Panel for `.sideLeft` / `.sideRight`: flush with the usable edge, vertically centred plus `verticalOffset`
+    /// (positive moves it up), kept inside the usable height where it fits.
+    public static func sideWindowFrame(_ style: IslandStyle, screen: CGRect, visible: CGRect, dock: DockInfo, verticalOffset: CGFloat) -> CGRect {
+        let area = usableArea(screen: screen, visible: visible, dock: dock)
+        let size = sideWindowSize
+        let h = min(size.height, area.height)
+        var cy = area.midY + verticalOffset
+        if area.height > h { cy = min(area.maxY - h / 2, max(area.minY + h / 2, cy)) } else { cy = area.midY }
+        let x = style == .sideLeft ? area.minX : area.maxX - size.width
+        return CGRect(x: x.rounded(), y: (cy - size.height / 2).rounded(), width: size.width, height: size.height)
     }
 }
