@@ -38,7 +38,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>macOS permissions</h2>
-        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, music and your browser (playing music and opening tabs when you ask).</p>
+        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, apple music, your browser and notes (playing music, opening a site, or adding a note when you ask).</p>
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>

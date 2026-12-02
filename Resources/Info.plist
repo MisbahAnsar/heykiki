@@ -21,10 +21,10 @@
     <key>NSCalendarsUsageDescription</key><string>HeyKiki shows your next meeting in the Island about 5 minutes before it starts. Only used when you turn on the Calendar activity; nothing leaves your Mac.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>HeyKiki Pro adds a reminder only when you ask Kiki (for example “remind me to call Sam at 5pm”) and you approve it. Nothing leaves your Mac.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>HeyKiki shows a short notice in the Island when a download finishes in your Downloads folder. It only lists file names; nothing leaves your Mac.</string>
-    <key>NSAppleEventsUsageDescription</key><string>HeyKiki reads what Spotify is playing (the Spotify app, or the open.spotify.com tab title in Brave) and sends play, pause and skip commands so you can control music from the Island.</string>
-    <key>NSMicrophoneUsageDescription</key><string>HeyKiki listens only after you press ⌃⌥Space or the mic button, so you can ask it to explain, summarize or diagnose. Audio is transcribed on this Mac and never recorded or sent anywhere.</string>
+    <key>NSAppleEventsUsageDescription</key><string>HeyKiki uses this to read and control Spotify (the Spotify app, or the open.spotify.com tab in Brave), and, when you ask, to play in Apple Music, open a site in your browser, or add a note. Nothing leaves your Mac.</string>
+    <key>NSMicrophoneUsageDescription</key><string>HeyKiki listens while you hold ⌃Space, or after you tap the mic, so you can talk to Kiki. If you turn on hands-free “Hey Kiki”, the microphone stays open while that is on. Audio is transcribed on this Mac and is not recorded or sent anywhere.</string>
     <key>NSBluetoothAlwaysUsageDescription</key><string>HeyKiki shows a short notice in the Island when AirPods or another Bluetooth device connects or disconnects. Only used when you turn on the Bluetooth activity; nothing leaves your Mac.</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>HeyKiki turns what you say after pressing ⌃⌥Space into text using on-device speech recognition. Nothing you say leaves your Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>HeyKiki turns what you say into text on this Mac, while you hold ⌃Space, after you tap the mic, or while hands-free “Hey Kiki” is on. The audio is not saved or sent.</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Misbah Ansari</string>
     <key>CFBundleURLTypes</key>
     <array>

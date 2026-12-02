@@ -17,7 +17,7 @@ export function AsksFirst() {
           <h2 id="asks-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
             polite by design.
           </h2>
-          <p className="mt-4 max-w-[460px] text-[17px] leading-[1.6] text-ink-2">a little ghost should never be creepy. so heykiki explains itself, asks before anything, and keeps your stuff on your mac.</p>
+          <p className="mt-4 max-w-[460px] text-[17px] leading-[1.6] text-ink-2">a little ghost should never be creepy. so heykiki explains itself, asks before it acts for you, and keeps your stuff on your mac.</p>
           <ul className="mt-9 grid gap-6">
             {points.map((p) => (
               <li key={p.title} className="flex gap-4">

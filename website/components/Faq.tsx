@@ -2,7 +2,7 @@ import { IconChevron } from './Icons'
 import { CONTACT_EMAIL } from '@/lib/site'
 
 const faqs: [string, string][] = [
-  ['is heykiki on the App Store?', 'no. you download it straight from heykiki.lol as a signed, notarized mac app. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
+  ['is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
   ['which macs does it work on?', 'macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
   ['do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
   ['what does kiki do with my data?', 'the notch runs on your mac, and your speech is turned into text there too. when kiki speaks in her natural voice, only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
@@ -10,7 +10,7 @@ const faqs: [string, string][] = [
   ['is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
   ['does it work with claude code?', 'yes, on free and pro. press connect in settings › claude code. heykiki adds a hook to your claude code settings (after saving a backup), shows when claude finishes or needs you, and lets you allow or deny requests from the notch. if heykiki is closed or you don’t answer within a minute, claude code asks as usual. disconnect removes the hook.'],
   ['will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
-  ['does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app or your open.spotify.com tab already shows, using macOS’s own permissions.'],
+  ['does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
   ['how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
   ['how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
 ]
