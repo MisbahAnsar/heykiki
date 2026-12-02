@@ -23,7 +23,6 @@
 
   --animate-float: float 6s ease-in-out infinite;
   --animate-float-slow: float 8s ease-in-out infinite;
-  --animate-playhead: playhead 14s ease-in-out infinite alternate;
   --animate-tile-spin: tile-spin 18s linear infinite;
 
   @keyframes float {
@@ -32,10 +31,6 @@
   }
   @keyframes tile-spin {
     to { transform: rotate(360deg); }
-  }
-  @keyframes playhead {
-    from { left: 34%; }
-    to { left: 58%; }
   }
 }
 
@@ -75,6 +70,4 @@
     background-clip: text;
     color: transparent;
   }
-  .dash-v { background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.85) 50%, transparent 50%); background-size: 1px 8px; }
-  .dash-h { background-image: linear-gradient(to right, rgb(255 255 255 / 0.85) 50%, transparent 50%); background-size: 8px 1px; }
 }
