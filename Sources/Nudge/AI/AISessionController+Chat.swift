@@ -1,4 +1,3 @@
-import Foundation
 import NudgeCore
 
 // MARK: - Kiki answers questions

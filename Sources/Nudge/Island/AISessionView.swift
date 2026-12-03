@@ -66,16 +66,28 @@ struct AISessionView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            ZStack {
-                Circle().fill(s.stage.tint.opacity(0.18)).frame(width: 26, height: 26)
-                Image(systemName: s.stage.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(s.stage.tint)
-                    .contentTransition(.symbolEffect(.replace))
+            if answerFits {
+                replyMark
+            } else {
+                ZStack {
+                    Circle().fill(s.stage.tint.opacity(0.18)).frame(width: 26, height: 26)
+                    Image(systemName: s.stage.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(s.stage.tint)
+                        .contentTransition(.symbolEffect(.replace))
+                }
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
-                Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
+                if answerFits {
+                    if let replyTitle {
+                        Text(replyTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
+                    }
+                } else {
+                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
+                    if !subtitle.isEmpty {
+                        Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
+                    }
+                }
             }
             Spacer(minLength: 6)
             if s.stage.isBusy || s.stage == .listening || s.stage == .transcribing {
@@ -87,6 +99,39 @@ struct AISessionView: View {
             .buttonStyle(IslandButtonStyle(diameter: 24))
             .accessibilityLabel(s.stage.isTerminal ? "Close" : "Cancel")
         }
+    }
+
+    /// A short answer already fits on the card. It should read as Kiki speaking, not as a finished task.
+    private var answerFits: Bool {
+        guard s.stage == .completed, let body = s.result?.body, s.result?.filePath == nil else { return false }
+        let breaks = body.split(separator: "\n", omittingEmptySubsequences: false).count
+        return body.count <= 280 && breaks <= 4
+    }
+
+    /// "Kiki" and "Done" don't add anything next to the sentence itself.
+    private var replyTitle: String? {
+        guard let t = s.result?.title, t != "Kiki", t != "Done" else { return nil }
+        return t
+    }
+
+    private var replyMark: some View {
+        Group {
+            if let img = KikiGhost.image {
+                Image(nsImage: img)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .foregroundStyle(Color.white)
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(aiAccent)
+            }
+        }
+        .frame(width: 18, height: 18)
+        .frame(width: 26, height: 26)
+        .accessibilityHidden(true)
     }
 
     private var title: String {
@@ -113,6 +158,7 @@ struct AISessionView: View {
         case .running:
             let n = s.steps.count, i = min(n, s.completedSteps + 1)
             return "Step \(i) of \(n) · \(provider)\(app)"
+        case .completed: return ""
         default: return "\(provider)\(app)"
         }
     }
@@ -153,14 +199,24 @@ struct AISessionView: View {
         case .needsApproval:
             if let a = s.approval { ApprovalBody(a: a) }
         case .completed:
-            ScrollView {
+            if answerFits {
                 Text(s.result?.body ?? "")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.94))
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
+            } else {
+                ScrollView {
+                    Text(s.result?.body ?? "")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .scrollIndicators(.automatic)
             }
-            .scrollIndicators(.automatic)
         case .failed:
             VStack(alignment: .leading, spacing: 6) {
                 if let f = s.failedStep {
@@ -221,7 +277,9 @@ struct AISessionView: View {
                            symbol: "checkmark", prominent: true, action: ai.approve)
             case .completed:
                 Spacer()
-                PillButton(title: s.result?.filePath != nil ? "Show in Finder" : "View result", symbol: "arrow.up.forward.square", action: ai.viewResult)
+                if !answerFits {
+                    PillButton(title: s.result?.filePath != nil ? "Show in Finder" : "View result", symbol: "arrow.up.forward.square", action: ai.viewResult)
+                }
                 PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
             case .failed:
                 PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)

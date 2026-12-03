@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import NudgeCore
 
 /// Runs one voice/AI session: capture -> plan (model proposes a typed action) -> validate ->

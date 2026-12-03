@@ -49,8 +49,8 @@ public enum AISizing {
             return AISizeHint(contentHeight: Swift.min(200, 16 + 6 + expl + 6 + diff), width: longest > 60 ? 500 : 460)
         case .completed:
             let body = s.result?.body ?? ""
-            let l = lines(body, perLine: 66)
-            let h = Swift.min(150, Swift.max(22, CGFloat(l) * 15.5 + 4))
+            let l = lines(body, perLine: 46)
+            let h = Swift.min(150, Swift.max(22, CGFloat(l) * 20 + 4))
             let w: CGFloat = body.count <= 60 && !body.contains("\n") ? 400 : (body.count <= 150 ? 450 : 490)
             return AISizeHint(contentHeight: h, width: w)
         case .failed:

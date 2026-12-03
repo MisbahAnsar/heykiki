@@ -98,8 +98,8 @@ final class VoiceCapture {
     }
 
     private static var warmed = false
-    /// Loads the speech model and wakes the microphone once at launch (only if access is already granted), so the very first
-    /// press doesn't spend its first second loading them.
+    /// Loads the on-device speech model once at launch (only if access is already granted), so the first
+    /// press doesn't spend its first second loading it. Does not open the microphone.
     static func warmUp() {
         guard !warmed, micStatus == .authorized, speechStatus == .authorized, let r = recognizer() else { return }
         warmed = true
@@ -117,10 +117,8 @@ final class VoiceCapture {
     /// quiet YouTube and other apps while that is happening. Call before the engine starts.
     static func leaveOtherAudioAlone(_ engine: AVAudioEngine) {
         let input = engine.inputNode
-        if #available(macOS 14, *) {
-            input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
-                enableAdvancedDucking: false, duckingLevel: .min)
-        }
+        input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
+            enableAdvancedDucking: false, duckingLevel: .min)
         if input.isVoiceProcessingEnabled {
             try? input.setVoiceProcessingEnabled(false)
         }
