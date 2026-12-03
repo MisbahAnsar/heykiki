@@ -3,8 +3,11 @@ import Foundation
 /// Runtime configuration. Values come from (highest priority first):
 /// 1. Environment variables (see .env.example; `scripts/run.sh` forwards them). `HEYKIKI_*` names win;
 ///    the pre-rename `NUDGE_*` names still work as a fallback,
-/// 2. ~/Library/Application Support/HeyKiki/config.json (see Config/config.example.json; `voiceURL` points the app at a local voice server while testing),
+/// 2. ~/Library/Application Support/HeyKiki/config.json (see Config/config.example.json),
 /// 3. Built-in defaults.
+/// `HEYKIKI_ENV=production` (the default) sends Kiki's voice and licence checks to https://www.heykiki.lol.
+/// `HEYKIKI_ENV=development` sends them to http://localhost:3000. `HEYKIKI_VOICE_URL` still overrides the exact URL.
+/// The app that macOS opens at login does not see the shell environment, so it uses config.json or the production default.
 /// No secrets are required for the current feature set.
 public struct NudgeConfig: Sendable, Equatable {
     /// Placeholder for a future Spotify Web API integration (not used yet; AppleScript needs no credentials).
@@ -32,12 +35,14 @@ public struct NudgeConfig: Sendable, Equatable {
                 if let e = nonPlaceholder(a["endpoint"] as? String) { c.assistant.endpoint = URL(string: e) }
             }
             if let v = nonPlaceholder(o["voiceURL"] as? String), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
+            if let mode = nonPlaceholder(o["env"] as? String), let u = VoiceRequest.endpoint(forEnv: mode) { c.voiceEndpoint = u }
             if let d = o["developerMode"] as? Bool { c.developerMode = d }
         }
         func env(_ name: String) -> String? { environment["HEYKIKI_" + name] ?? environment["NUDGE_" + name] }
         if let s = nonPlaceholder(env("SPOTIFY_CLIENT_ID")) { c.spotifyClientID = s }
         if let p = nonPlaceholder(env("AI_PROVIDER")) { c.assistant.provider = p }
         if let m = nonPlaceholder(env("AI_MODEL")) { c.assistant.model = m }
+        if let mode = nonPlaceholder(env("ENV")), let u = VoiceRequest.endpoint(forEnv: mode) { c.voiceEndpoint = u }
         if let v = nonPlaceholder(env("VOICE_URL")), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
         if let d = env("DEVELOPER_MODE") { c.developerMode = (d == "1" || d.lowercased() == "true") }
         return c

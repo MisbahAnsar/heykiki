@@ -19,6 +19,8 @@ final class KikiVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private let endpoint: URL
     private var player: AVAudioPlayer?
     private var job: Task<Void, Never>?
+    /// speak() stops the previous line before the new one. That stop is not the user cutting her off.
+    private var replacing = false
     private var cache: [String: Data] = [:]
     private var cacheOrder: [String] = []
     var onFinished: (() -> Void)?
@@ -28,13 +30,18 @@ final class KikiVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     var onCloudCharacters: ((Int) -> Void)?
     /// Called when Kiki could not speak (server unreachable, bad reply).
     var onFailure: ((String) -> Void)?
+    /// Called on the main actor before a line is fetched, so the microphone can close first.
+    var onSpeakStarted: () -> Void = {}
 
     init(endpoint: URL) { self.endpoint = endpoint }
 
     func speak(_ raw: String) {
         let text = VoiceRequest.speakable(raw)
         guard !text.isEmpty else { return }
+        onSpeakStarted()
+        replacing = true
         stop()
+        replacing = false
         isSpeaking = true
         spokenCount += 1
         job = Task { [weak self] in
@@ -67,9 +74,13 @@ final class KikiVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func stop() {
+        let cutOff = isSpeaking && !replacing
         job?.cancel(); job = nil
         player?.stop(); player = nil
         if isSpeaking { isSpeaking = false }
+        // The user stopped her (or a new listen cancelled the line). Bring the music back.
+        // Replacing one line with the next must not resume in between.
+        if cutOff { onFinished?() }
     }
 
     private func fetch(_ text: String) async throws -> Data {

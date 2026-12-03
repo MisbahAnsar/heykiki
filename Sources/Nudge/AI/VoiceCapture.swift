@@ -109,7 +109,21 @@ final class VoiceCapture {
         let task = r.recognitionTask(with: req) { _, _ in }
         req.endAudio()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { task.cancel() }
-        let e = AVAudioEngine(); _ = e.inputNode.outputFormat(forBus: 0); e.prepare()
+        // Do not open the microphone here. Touching the input device at launch makes macOS
+        // turn every other app's audio down for as long as HeyKiki is running.
+    }
+
+    /// The microphone is open while hands-free or push-to-talk is listening. Ask macOS not to
+    /// quiet YouTube and other apps while that is happening. Call before the engine starts.
+    static func leaveOtherAudioAlone(_ engine: AVAudioEngine) {
+        let input = engine.inputNode
+        if #available(macOS 14, *) {
+            input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
+                enableAdvancedDucking: false, duckingLevel: .min)
+        }
+        if input.isVoiceProcessingEnabled {
+            try? input.setVoiceProcessingEnabled(false)
+        }
     }
 
     private var starting = false
@@ -135,6 +149,7 @@ final class VoiceCapture {
     /// changes the tap is rebuilt and a fresh recognition request is started (what was already heard is kept).
     private func handleConfigChange() {
         guard isRunning, !finished else { return }
+        ListenMic.holdMacMicrophone()
         let f = engine.inputNode.outputFormat(forBus: 0)
         guard f.channelCount > 0 else { return }
         installTap(f)
@@ -154,7 +169,9 @@ final class VoiceCapture {
         defer { starting = false }
         latest = ""; committed = ""; finished = false; heardSpeech = false; lastSpeech = Date(); restarts = []; noiseFloor = 0.01; cooldownUntil = .distantPast
 
+        ListenMic.holdMacMicrophone()
         let input = engine.inputNode
+        Self.leaveOtherAudioAlone(engine)
         let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0 else { onError?(.noInput); return }
         installTap(format)
@@ -164,7 +181,8 @@ final class VoiceCapture {
             }
         }
         // Microphone first, so nothing said right after the key goes down is missed; the recogniser loads meanwhile.
-        // Opening the microphone can take seconds (a Bluetooth headset switching modes), so it is not done on the main thread.
+        // Opening it is off the main thread. A headset is not used as the mic (see ListenMic), so this does not
+        // switch the headphones into call mode.
         box.holdUntilReady()
         engine.prepare()
         let eb = EngineBox(engine)

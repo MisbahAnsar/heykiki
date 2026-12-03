@@ -3,6 +3,7 @@ import Carbon
 import SwiftUI
 import Combine
 import EventKit
+import ServiceManagement
 import NudgeCore
 
 @MainActor
@@ -38,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var fullScreenTestWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before any microphone opens: a headset input puts the headphones in call mode.
+        ListenMic.holdMacMicrophone()
         prefs = NudgePreferences(config: config)
         // Light / Dark / Match macOS / Glass for every HeyKiki window and menu.
         NSApp.appearance = prefs.theme.appearance
@@ -78,6 +81,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.ducker.isSpeaking = { [weak self] in self?.pro.voice.isSpeaking ?? false }
         ai.ducker.notchIsPlaying = { [weak self] in self?.media.nowPlaying?.isPlaying ?? false }
         ai.ducker.notchCommand = { [weak self] c in self?.media.perform(c) }
+        // While Kiki's reply plays, pause Spotify and YouTube. YouTube is paused with the system
+        // media key (the same event as the keyboard play button), never by controlling Brave.
+        pro.voice.onSpeakStarted = { [weak self] in
+            guard let self, self.prefs.pauseMusicWhileTalking else { return }
+            self.ai.ducker.pause()
+            self.ai.ducker.pauseBrowser()
+        }
+        let voiceFailed = pro.voice.onFailure
+        pro.voice.onFailure = { [weak self] why in
+            voiceFailed?(why)
+            self?.ai.ducker.resumeAfterReply()
+        }
+        pro.voice.onFinished = { [weak self] in self?.ai.ducker.resumeAfterReply() }
+        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let icon = NSImage(contentsOf: iconURL) {
+            NSApp.applicationIconImage = icon
+        }
         runner.startTimer = { [weak self] m in self?.startTimer(.focus, minutes: m) }
         rules = RuleEngine()
         rules.runner = runner
@@ -221,7 +241,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await self?.license.revalidate(force: false)
         }
-        Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode))")
+        if CommandLine.arguments.contains("--register-login") {
+            do {
+                try SMAppService.mainApp.register()
+                Log.app.info("Launch at login enabled")
+            } catch {
+                Log.app.error("Launch at login failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode)); server \(self.config.voiceEndpoint.absoluteString, privacy: .public)")
     }
 
     var wake: WakeListener?
@@ -287,7 +315,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        wakeTimer?.invalidate()
         ai?.cancel()
+        ListenMic.restoreHeadsetInput()
         voiceHotKey?.invalidate()
         escHotKey?.invalidate()
         hotKey?.invalidate()

@@ -134,8 +134,8 @@ Environment variables (Vercel and `website/.env.local`):
 | `ALLOW_UNLICENSED_VOICE` | leave unset (free-user previews allowed) |
 | later: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` | webhooks / sessions |
 
-The app points at `https://heykiki.lol` by default; for local testing run it with
-`HEYKIKI_VOICE_URL=http://localhost:3000/api/speak` (licence calls use the same host).
+The app points at `https://www.heykiki.lol` by default (`heykiki.lol` redirects there). For local testing set `HEYKIKI_ENV=development`
+(or `HEYKIKI_VOICE_URL=http://localhost:3000/api/speak`). Licence checks use the same host.
 
 ## 6. Webhooks (later, with accounts)
 

@@ -189,6 +189,8 @@ Nothing is required to run. For later use:
 |---|---|
 | `HEYKIKI_SPOTIFY_CLIENT_ID` | Reserved for a future Spotify Web API integration (unused today) |
 | `HEYKIKI_AI_PROVIDER`, `HEYKIKI_AI_MODEL`, `HEYKIKI_AI_API_KEY` | Legacy placeholders. Kiki Actions use Settings › Kiki voice, and the remote API key lives in the Keychain, never in files |
+| `HEYKIKI_ENV` | `production` (default) sends Kiki's voice and licence checks to `https://www.heykiki.lol` (heykiki.lol redirects there). `development` sends them to `http://localhost:3000`. The login copy does not see `.env`; set `"env"` in config.json for that copy |
+| `HEYKIKI_VOICE_URL` | Optional exact voice URL. Overrides `HEYKIKI_ENV`. Licence checks use the same host |
 | `HEYKIKI_DEVELOPER_MODE` | `1` enables `heykiki://dev/...` URLs and the Developer menu |
 
 Values that look like placeholders (`YOUR_…`, `<…>`, `changeme`) are ignored. Never commit real keys.

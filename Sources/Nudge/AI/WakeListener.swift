@@ -84,7 +84,9 @@ final class WakeListener {
         guard !isRunning else { return }
         guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return }
         recognizer = r
+        ListenMic.holdMacMicrophone()
         let input = engine.inputNode
+        VoiceCapture.leaveOtherAudioAlone(engine)
         let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0 else { return }
         installTap(format)

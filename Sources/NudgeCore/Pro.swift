@@ -134,9 +134,21 @@ public enum VoiceRequest {
     /// https anywhere, or http to this Mac for development.
     public static func isAllowedEndpoint(_ url: URL) -> Bool { OpenAIWire.isAllowedEndpoint(url) }
 
-    public static let defaultEndpoint = URL(string: "https://heykiki.lol/api/speak")!
+    /// www is the host that actually serves the API. The bare heykiki.lol name redirects there.
+    public static let defaultEndpoint = URL(string: "https://www.heykiki.lol/api/speak")!
+    /// Local website (`npm run dev`). Used when HEYKIKI_ENV, or config.json's `env`, is development.
+    public static let developmentEndpoint = URL(string: "http://localhost:3000/api/speak")!
 
-    /// The HeyKiki server's origin (scheme + host + port), taken from the voice endpoint, e.g. https://heykiki.lol
+    /// `development` / `dev` / `local` → localhost. `production` / `prod` → heykiki.lol. Anything else is ignored.
+    public static func endpoint(forEnv name: String) -> URL? {
+        switch name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "development", "dev", "local": return developmentEndpoint
+        case "production", "prod": return defaultEndpoint
+        default: return nil
+        }
+    }
+
+    /// The HeyKiki server's origin (scheme + host + port), taken from the voice endpoint, e.g. https://www.heykiki.lol
     public static func serverBase(from endpoint: URL) -> URL {
         var c = URLComponents()
         c.scheme = endpoint.scheme; c.host = endpoint.host; c.port = endpoint.port
