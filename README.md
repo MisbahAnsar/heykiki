@@ -77,7 +77,8 @@ npm run dev      # http://localhost:3000
 npm run build    # production build
 ```
 
-Download and "get pro" buttons are placeholders until the Dodo checkout link and the notarized DMG exist.
+The download buttons serve `website/public/downloads/HeyKiki.dmg` (Apple silicon, not notarized yet; rebuild and
+replace it for each release). "Get pro" still uses the Dodo test checkout link.
 
 ## Project layout
 

@@ -1,7 +1,8 @@
-// Site-wide constants. Placeholders until launch — no payment or download is wired yet.
+// Site-wide constants. Placeholders until launch — payments are still in test mode.
 
-/** Signed & notarized .dmg (not the App Store). TODO: point at the real download when the build is notarized. */
-export const DOWNLOAD_URL = '#download'
+/** The .dmg in public/downloads (not the App Store). Apple silicon, NOT notarized yet, so macOS asks the user to
+ * allow it once (see the FAQ). Replace the file with a notarized build before a real launch (RELEASING.md). */
+export const DOWNLOAD_URL = '/downloads/HeyKiki.dmg'
 
 /** Dodo Payments checkout for HeyKiki Pro (licence key emailed after purchase). TEST MODE link: replace with the live link
  * (NEXT_PUBLIC_PRO_CHECKOUT_URL in Vercel) when going live. */
