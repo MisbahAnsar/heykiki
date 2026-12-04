@@ -55,58 +55,58 @@ final class NudgePreferences: ObservableObject {
 
     private let defaults: UserDefaults
 
-    @Published var expandOnHover: Bool { didSet { defaults.set(expandOnHover, forKey: Keys.expandOnHover) } }
-    @Published var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: Keys.hoverDelay) } }
-    @Published var showTrackBanner: Bool { didSet { defaults.set(showTrackBanner, forKey: Keys.showTrackBanner) } }
-    @Published var showKikiInClosedNotch: Bool { didSet { defaults.set(showKikiInClosedNotch, forKey: Keys.showKikiInClosedNotch) } }
-    @Published var display: DisplayChoice { didSet { defaults.set(display.rawValue, forKey: Keys.display) } }
-    @Published var theme: ThemeChoice { didSet { defaults.set(theme.rawValue, forKey: Keys.theme) } }
-    @Published var style: StyleChoice { didSet { defaults.set(style.rawValue, forKey: Keys.style) } }
+    @Published var expandOnHover: Bool = false { didSet { save(expandOnHover, Keys.expandOnHover) } }
+    @Published var hoverDelay: Double = 0 { didSet { save(hoverDelay, Keys.hoverDelay) } }
+    @Published var showTrackBanner: Bool = false { didSet { save(showTrackBanner, Keys.showTrackBanner) } }
+    @Published var showKikiInClosedNotch: Bool = false { didSet { save(showKikiInClosedNotch, Keys.showKikiInClosedNotch) } }
+    @Published var display: DisplayChoice = .builtIn { didSet { save(display.rawValue, Keys.display) } }
+    @Published var theme: ThemeChoice = .dark { didSet { save(theme.rawValue, Keys.theme) } }
+    @Published var style: StyleChoice = .automatic { didSet { save(style.rawValue, Keys.style) } }
     /// Extra gap below the menu bar for the floating pill.
-    @Published var floatingGap: Double { didSet { defaults.set(floatingGap, forKey: Keys.floatingGap) } }
-    @Published var horizontalOffset: Double { didSet { defaults.set(horizontalOffset, forKey: Keys.horizontalOffset) } }
+    @Published var floatingGap: Double = 0 { didSet { save(floatingGap, Keys.floatingGap) } }
+    @Published var horizontalOffset: Double = 0 { didSet { save(horizontalOffset, Keys.horizontalOffset) } }
     /// Which screen edge the side pill sits on.
-    @Published var sideEdge: SideChoice { didSet { defaults.set(sideEdge.rawValue, forKey: Keys.sideEdge) } }
+    @Published var sideEdge: SideChoice = .right { didSet { save(sideEdge.rawValue, Keys.sideEdge) } }
     /// Gap between the pill and the Dock / the screen edge (above-Dock and side pills).
-    @Published var edgeGap: Double { didSet { defaults.set(edgeGap, forKey: Keys.edgeGap) } }
+    @Published var edgeGap: Double = 0 { didSet { save(edgeGap, Keys.edgeGap) } }
     /// Moves the side pill up (positive) or down from the vertical centre.
-    @Published var sideVerticalOffset: Double { didSet { defaults.set(sideVerticalOffset, forKey: Keys.sideVerticalOffset) } }
-    @Published var spotifyEnabled: Bool { didSet { defaults.set(spotifyEnabled, forKey: Keys.spotify) } }
-    @Published var spotifyWebEnabled: Bool { didSet { defaults.set(spotifyWebEnabled, forKey: Keys.spotifyWeb) } }
+    @Published var sideVerticalOffset: Double = 0 { didSet { save(sideVerticalOffset, Keys.sideVerticalOffset) } }
+    @Published var spotifyEnabled: Bool = false { didSet { save(spotifyEnabled, Keys.spotify) } }
+    @Published var spotifyWebEnabled: Bool = false { didSet { save(spotifyWebEnabled, Keys.spotifyWeb) } }
     /// Reads artwork/progress through Brave's "Allow JavaScript from Apple Events" when Brave allows it. On by default; falls back to the tab title.
-    @Published var spotifyWebEnhanced: Bool { didSet { defaults.set(spotifyWebEnhanced, forKey: Keys.spotifyWebEnhanced) } }
-    @Published var artworkLookup: Bool { didSet { defaults.set(artworkLookup, forKey: Keys.artworkLookup) } }
-    @Published var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) } }
-    @Published var focusTimerEnabled: Bool { didSet { defaults.set(focusTimerEnabled, forKey: Keys.focusTimer) } }
-    @Published var focusTimerSound: Bool { didSet { defaults.set(focusTimerSound, forKey: Keys.focusTimerSound) } }
-    @Published var customTimerMinutes: Int { didSet { defaults.set(customTimerMinutes, forKey: Keys.customTimerMinutes) } }
-    @Published var batteryEnabled: Bool { didSet { defaults.set(batteryEnabled, forKey: Keys.battery) } }
-    @Published var downloadsEnabled: Bool { didSet { defaults.set(downloadsEnabled, forKey: Keys.downloads) } }
+    @Published var spotifyWebEnhanced: Bool = false { didSet { save(spotifyWebEnhanced, Keys.spotifyWebEnhanced) } }
+    @Published var artworkLookup: Bool = false { didSet { save(artworkLookup, Keys.artworkLookup) } }
+    @Published var hapticsEnabled: Bool = false { didSet { save(hapticsEnabled, Keys.haptics) } }
+    @Published var focusTimerEnabled: Bool = false { didSet { save(focusTimerEnabled, Keys.focusTimer) } }
+    @Published var focusTimerSound: Bool = false { didSet { save(focusTimerSound, Keys.focusTimerSound) } }
+    @Published var customTimerMinutes: Int = 0 { didSet { save(customTimerMinutes, Keys.customTimerMinutes) } }
+    @Published var batteryEnabled: Bool = false { didSet { save(batteryEnabled, Keys.battery) } }
+    @Published var downloadsEnabled: Bool = false { didSet { save(downloadsEnabled, Keys.downloads) } }
     /// On by default, but it only starts once Calendar access is allowed (Settings › Permissions). Never prompts at launch.
-    @Published var calendarEnabled: Bool { didSet { defaults.set(calendarEnabled, forKey: Keys.calendar) } }
+    @Published var calendarEnabled: Bool = false { didSet { save(calendarEnabled, Keys.calendar) } }
     /// Minutes before a meeting for the heads-up (one of CalendarLogic.leadChoices).
-    @Published var calendarLeadMinutes: Int { didSet { defaults.set(calendarLeadMinutes, forKey: Keys.calendarLead) } }
+    @Published var calendarLeadMinutes: Int = 0 { didSet { save(calendarLeadMinutes, Keys.calendarLead) } }
     /// Volume live activity in the notch (Boring Notch / Alcove-style HUD).
-    @Published var volumeHUDEnabled: Bool { didSet { defaults.set(volumeHUDEnabled, forKey: Keys.volumeHUD) } }
+    @Published var volumeHUDEnabled: Bool = false { didSet { save(volumeHUDEnabled, Keys.volumeHUD) } }
     /// Clipboard “Clips” — brief notice when you copy text, links, files or images.
-    @Published var clipboardEnabled: Bool { didSet { defaults.set(clipboardEnabled, forKey: Keys.clipboard) } }
+    @Published var clipboardEnabled: Bool = false { didSet { save(clipboardEnabled, Keys.clipboard) } }
     /// Bluetooth connect / disconnect live activity. On by default; waits for Bluetooth access (Settings › Permissions).
-    @Published var bluetoothEnabled: Bool { didSet { defaults.set(bluetoothEnabled, forKey: Keys.bluetooth) } }
+    @Published var bluetoothEnabled: Bool = false { didSet { save(bluetoothEnabled, Keys.bluetooth) } }
     /// Highest welcome-tour revision the user has finished or closed (0 = never seen).
     var onboardingCompletedVersion: Int {
         get { defaults.integer(forKey: Keys.onboardingVersion) }
         set { defaults.set(newValue, forKey: Keys.onboardingVersion) }
     }
     // Kiki Actions (AI). On-device by default; the remote provider is off until the user enables it.
-    @Published var aiProvider: ProviderKind { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
-    @Published var aiRemoteEnabled: Bool { didSet { defaults.set(aiRemoteEnabled, forKey: Keys.aiRemoteEnabled) } }
-    @Published var aiBaseURL: String { didSet { defaults.set(aiBaseURL, forKey: Keys.aiBaseURL) } }
-    @Published var aiModel: String { didSet { defaults.set(aiModel, forKey: Keys.aiModel) } }
-    @Published var ollamaModel: String { didSet { defaults.set(ollamaModel, forKey: Keys.ollamaModel) } }
-    @Published var aiSpeakResponses: Bool { didSet { defaults.set(aiSpeakResponses, forKey: Keys.aiSpeak) } }
-    @Published var pauseMusicWhileTalking: Bool { didSet { defaults.set(pauseMusicWhileTalking, forKey: Keys.pauseMusic) } }
-    @Published var handsFree: Bool { didSet { defaults.set(handsFree, forKey: Keys.handsFree) } }
-    @Published var aiVoiceShortcut: Bool { didSet { defaults.set(aiVoiceShortcut, forKey: Keys.aiVoiceShortcut) } }
+    @Published var aiProvider: ProviderKind = .appleOnDevice { didSet { save(aiProvider.rawValue, Keys.aiProvider) } }
+    @Published var aiRemoteEnabled: Bool = false { didSet { save(aiRemoteEnabled, Keys.aiRemoteEnabled) } }
+    @Published var aiBaseURL: String = "" { didSet { save(aiBaseURL, Keys.aiBaseURL) } }
+    @Published var aiModel: String = "" { didSet { save(aiModel, Keys.aiModel) } }
+    @Published var ollamaModel: String = "" { didSet { save(ollamaModel, Keys.ollamaModel) } }
+    @Published var aiSpeakResponses: Bool = false { didSet { save(aiSpeakResponses, Keys.aiSpeak) } }
+    @Published var pauseMusicWhileTalking: Bool = false { didSet { save(pauseMusicWhileTalking, Keys.pauseMusic) } }
+    @Published var handsFree: Bool = false { didSet { save(handsFree, Keys.handsFree) } }
+    @Published var aiVoiceShortcut: Bool = false { didSet { save(aiVoiceShortcut, Keys.aiVoiceShortcut) } }
     /// Not persisted: the voice shortcut that actually registered (⌃Space; ⌃⌥Space or ⌃⌥M when another app owns it).
     @Published var voiceShortcutLabel = "⌃Space"
     @Published var voiceShortcutNote = ""
@@ -116,55 +116,44 @@ final class NudgePreferences: ObservableObject {
         set { defaults.set(newValue, forKey: Keys.aiLastProject) }
     }
     // Pro. Each can be switched off individually (Settings › Pro).
-    @Published var proVoice: Bool { didSet { defaults.set(proVoice, forKey: Keys.proVoice) } }
-    @Published var proSpokenAlerts: Bool { didSet { defaults.set(proSpokenAlerts, forKey: Keys.proSpokenAlerts) } }
-    @Published var proBriefs: Bool { didSet { defaults.set(proBriefs, forKey: Keys.proBriefs) } }
-    @Published var proClipboardMemory: Bool { didSet { defaults.set(proClipboardMemory, forKey: Keys.proClipMemory) } }
-    @Published var proMeetingBriefs: Bool { didSet { defaults.set(proMeetingBriefs, forKey: Keys.proMeetingBriefs) } }
-    @Published var proCoaching: Bool { didSet { defaults.set(proCoaching, forKey: Keys.proCoaching) } }
+    @Published var proVoice: Bool = false { didSet { save(proVoice, Keys.proVoice) } }
+    @Published var proSpokenAlerts: Bool = false { didSet { save(proSpokenAlerts, Keys.proSpokenAlerts) } }
+    @Published var proBriefs: Bool = false { didSet { save(proBriefs, Keys.proBriefs) } }
+    @Published var proClipboardMemory: Bool = false { didSet { save(proClipboardMemory, Keys.proClipMemory) } }
+    @Published var proMeetingBriefs: Bool = false { didSet { save(proMeetingBriefs, Keys.proMeetingBriefs) } }
+    @Published var proCoaching: Bool = false { didSet { save(proCoaching, Keys.proCoaching) } }
     /// Ask before saving a reminder or note you asked for by voice. Off: she just does it (file writes and reply copies always ask).
-    @Published var proConfirmCapture: Bool { didSet { defaults.set(proConfirmCapture, forKey: Keys.proConfirmCapture) } }
+    @Published var proConfirmCapture: Bool = false { didSet { save(proConfirmCapture, Keys.proConfirmCapture) } }
     /// "Always allow": skip the Allow card for copying drafted replies / results, and for replacing selected text. Off by default.
-    @Published var autoAllowCopy: Bool { didSet { defaults.set(autoAllowCopy, forKey: Keys.autoAllowCopy) } }
-    @Published var autoAllowReplace: Bool { didSet { defaults.set(autoAllowReplace, forKey: Keys.autoAllowReplace) } }
-    @Published var autoAllowAppControl: Bool { didSet { defaults.set(autoAllowAppControl, forKey: Keys.autoAllowAppControl) } }
-    @Published var autoAllowShortcut: Bool { didSet { defaults.set(autoAllowShortcut, forKey: Keys.autoAllowShortcut) } }
+    @Published var autoAllowCopy: Bool = false { didSet { save(autoAllowCopy, Keys.autoAllowCopy) } }
+    @Published var autoAllowReplace: Bool = false { didSet { save(autoAllowReplace, Keys.autoAllowReplace) } }
+    @Published var autoAllowAppControl: Bool = false { didSet { save(autoAllowAppControl, Keys.autoAllowAppControl) } }
+    @Published var autoAllowShortcut: Bool = false { didSet { save(autoAllowShortcut, Keys.autoAllowShortcut) } }
     let developerMode: Bool
 
-    enum Keys {
-        static let proVoice = "ProVoice", proSpokenAlerts = "ProSpokenAlerts", proBriefs = "ProBriefs"
-        static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching", proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace", autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
-        static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner", showKikiInClosedNotch = "ShowKikiInClosedNotch"
-        static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
-        static let theme = "Theme", sideEdge = "SideEdge", edgeGap = "EdgeGap", sideVerticalOffset = "SideVerticalOffset"
-        static let spotify = "SourceSpotify", haptics = "Haptics"
-        static let spotifyWeb = "SourceSpotifyWeb", spotifyWebEnhanced = "SpotifyWebEnhanced", artworkLookup = "ArtworkLookup"
-        static let focusTimer = "ActivityFocusTimer", focusTimerSound = "FocusTimerSound", customTimerMinutes = "FocusTimerCustomMinutes"
-        static let battery = "ActivityBattery", downloads = "ActivityDownloads", calendar = "ActivityCalendar"
-        static let calendarLead = "CalendarLeadMinutes"
-        static let volumeHUD = "ActivityVolumeHUD", clipboard = "ActivityClipboard", bluetooth = "ActivityBluetooth"
-        static let developerMode = "NudgeDeveloperMode", onboardingVersion = "OnboardingCompletedVersion"
-        static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
-        static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut", handsFree = "HandsFreeWake", pauseMusic = "PauseMusicWhileTalking", aiLastProject = "AILastProject"
-    }
+    /// Key names and factory values live in NudgeCore (`SettingsKeys`, `SettingsDefaults`) so they can be tested.
+    typealias Keys = SettingsKeys
 
     init(config: NudgeConfig, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: [
-            Keys.expandOnHover: true, Keys.hoverDelay: 0.32, Keys.showTrackBanner: true, Keys.showKikiInClosedNotch: true,
-            Keys.display: DisplayChoice.builtIn.rawValue, Keys.style: StyleChoice.automatic.rawValue,
-            Keys.floatingGap: 6.0, Keys.horizontalOffset: 0.0,
-            Keys.theme: ThemeChoice.dark.rawValue, Keys.sideEdge: SideChoice.right.rawValue, Keys.edgeGap: 8.0, Keys.sideVerticalOffset: 0.0,
-            Keys.spotify: true, Keys.haptics: true, Keys.spotifyWeb: true, Keys.spotifyWebEnhanced: true, Keys.artworkLookup: true,
-            Keys.focusTimer: true, Keys.focusTimerSound: true, Keys.customTimerMinutes: 15,
-            Keys.battery: true, Keys.downloads: true, Keys.calendar: true, Keys.calendarLead: CalendarLogic.defaultLead,
-            Keys.volumeHUD: false, Keys.clipboard: true, Keys.bluetooth: true,
-            Keys.aiProvider: ProviderKind.appleOnDevice.rawValue, Keys.aiRemoteEnabled: false,
-            Keys.aiBaseURL: "", Keys.aiModel: "", Keys.ollamaModel: "llama3.2",
-            Keys.aiSpeak: false, Keys.aiVoiceShortcut: true, Keys.handsFree: false, Keys.pauseMusic: true,
-            Keys.proVoice: true, Keys.proSpokenAlerts: true, Keys.proBriefs: true, Keys.proClipMemory: true,
-            Keys.proMeetingBriefs: true, Keys.proCoaching: true, Keys.proConfirmCapture: false, Keys.autoAllowCopy: false, Keys.autoAllowReplace: false, Keys.autoAllowShortcut: false, Keys.autoAllowAppControl: false,
-        ])
+        defaults.register(defaults: SettingsDefaults.registration)
+        developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
+        load()
+    }
+
+    /// True while `load()` copies values in, so nothing is written back (launch-argument overrides such as
+    /// `-HandsFreeWake YES` must never become saved settings).
+    private var loading = false
+
+    private func save(_ value: Any, _ key: String) {
+        guard !loading else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    /// Reads every setting from UserDefaults (saved value, else launch argument, else the factory default).
+    private func load() {
+        loading = true
+        defer { loading = false }
         expandOnHover = defaults.bool(forKey: Keys.expandOnHover)
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
         showTrackBanner = defaults.bool(forKey: Keys.showTrackBanner)
@@ -212,6 +201,23 @@ final class NudgePreferences: ObservableObject {
         autoAllowReplace = defaults.bool(forKey: Keys.autoAllowReplace)
         autoAllowShortcut = defaults.bool(forKey: Keys.autoAllowShortcut)
         autoAllowAppControl = defaults.bool(forKey: Keys.autoAllowAppControl)
-        developerMode = config.developerMode || defaults.bool(forKey: Keys.developerMode)
+    }
+
+    /// Settings › About › Reset to defaults. Removes the saved value of every setting that has a factory default, so
+    /// each one falls back to `SettingsDefaults`. Never touches the welcome-tour progress, developer mode, the last
+    /// picked folder, the licence, rules, Kiki's memory, the Claude Code connection, the Keychain API key or launch at
+    /// login (those are not NudgePreferences keys). Returns the keys it cleared.
+    /// Settings › Notch › Reset placement: gaps and offsets back to their defaults (centred). Style, Side and Display stay.
+    func resetPlacement() {
+        for key in PlacementRange.resetKeys { defaults.removeObject(forKey: key) }
+        load()
+    }
+
+    @discardableResult
+    func resetToDefaults() -> [String] {
+        let keys = SettingsReset.defaultKeysToReset
+        for key in keys { defaults.removeObject(forKey: key) }
+        load()
+        return keys
     }
 }

@@ -13,6 +13,11 @@ final class ClosedNotchModel: ObservableObject {
     @Published private(set) var meetingMinutes: Int?
     /// Lowest level among connected devices that reported a low battery.
     @Published private(set) var lowBattery: Int?
+    /// Kiki's voice as the hands-free coordinator sees it (armed, listening, thinking, speaking, error).
+    @Published private(set) var voice: VoiceState = .idle
+    /// Kiki's current output loudness, 0…1 (nil before her audio starts). Pulled by the speaking bars only while they
+    /// are on screen, so nothing is metered while the notch is hidden, expanded or the screen sleeps.
+    var outputLevel: () -> Double? = { nil }
 
     private var upcoming: Date?
     private var timer: Timer?
@@ -20,6 +25,10 @@ final class ClosedNotchModel: ObservableObject {
 
     func setSpeaking(_ on: Bool) {
         if speaking != on { speaking = on }
+    }
+
+    func setVoice(_ v: VoiceState) {
+        if voice != v { voice = v }
     }
 
     /// Call whenever the next meeting may have changed (calendar refresh, setting switched).

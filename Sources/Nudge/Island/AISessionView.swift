@@ -14,6 +14,8 @@ struct AIControls {
     var retry: () -> Void = {}
     var dismiss: () -> Void = {}
     var viewResult: () -> Void = {}
+    /// The open answer is hovered or being scrolled (true) or let go (false): holds the controller's auto-reset (5.5).
+    var holdDismiss: (Bool) -> Void = { _ in }
 }
 
 let aiAccent = Color(red: 0.62, green: 0.55, blue: 1.0)
@@ -48,8 +50,23 @@ struct AISessionView: View {
     let s: AISnapshot
     let topInset: CGFloat
     let ai: AIControls
+    /// A very long answer is showing in full ("Show more" pressed).
+    var showAll = false
+    var reduceMotion = false
+    var toggleShowMore: () -> Void = {}
+    /// The answer body was scrolled (holds the auto-dismiss).
+    var answerScrolled: () -> Void = {}
 
     var body: some View {
+        if ListeningPanelView.handles(s) {
+            // Listening, transcribing and thinking: Session 2's compact panel (contract 5.3).
+            ListeningPanelView(s: s, topInset: topInset, ai: ai)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             content
@@ -104,9 +121,11 @@ struct AISessionView: View {
     /// A short answer already fits on the card. It should read as Kiki speaking, not as a finished task.
     private var answerFits: Bool {
         guard s.stage == .completed, let body = s.result?.body, s.result?.filePath == nil else { return false }
-        let breaks = body.split(separator: "\n", omittingEmptySubsequences: false).count
-        return body.count <= 280 && breaks <= 4
+        return AnswerFormatting.isShort(body.trimmingCharacters(in: .whitespacesAndNewlines))
     }
+
+    private var answerText: String { (s.result?.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var answerHasSummary: Bool { !answerFits && AnswerFormatting.needsSummary(answerText) }
 
     /// "Kiki" and "Done" don't add anything next to the sentence itself.
     private var replyTitle: String? {
@@ -199,24 +218,10 @@ struct AISessionView: View {
         case .needsApproval:
             if let a = s.approval { ApprovalBody(a: a) }
         case .completed:
-            if answerFits {
-                Text(s.result?.body ?? "")
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.94))
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            } else {
-                ScrollView {
-                    Text(s.result?.body ?? "")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Color.white.opacity(0.88))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .scrollIndicators(.automatic)
-            }
+            // Short replies read as Kiki speaking; longer ones wrap, scroll inside the Island's max size and fade at
+            // the edges; very long ones open on a summary.
+            AnswerView(text: answerText, large: answerFits, showAll: showAll, reduceMotion: reduceMotion,
+                       onScroll: answerScrolled)
         case .failed:
             VStack(alignment: .leading, spacing: 6) {
                 if let f = s.failedStep {
@@ -276,11 +281,11 @@ struct AISessionView: View {
                 PillButton(title: Self.approveTitle(s.approval),
                            symbol: "checkmark", prominent: true, action: ai.approve)
             case .completed:
-                Spacer()
-                if !answerFits {
-                    PillButton(title: s.result?.filePath != nil ? "Show in Finder" : "View result", symbol: "arrow.up.forward.square", action: ai.viewResult)
+                // Narrow cards (side placement) drop the labels of the secondary buttons rather than overflowing.
+                ViewThatFits(in: .horizontal) {
+                    answerFooter(compact: false)
+                    answerFooter(compact: true)
                 }
-                PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
             case .failed:
                 PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
                 Spacer()
@@ -295,6 +300,65 @@ struct AISessionView: View {
             }
         }
         .frame(height: 26)
+    }
+}
+
+extension AISessionView {
+    @ViewBuilder fileprivate func answerFooter(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            if !answerText.isEmpty && (!answerFits || answerText.contains("`")) {
+                CopyAnswerButton(text: answerText, compact: compact)
+            }
+            if answerHasSummary {
+                PillButton(title: showAll ? "Show less" : "Show more", symbol: showAll ? "chevron.up" : "chevron.down",
+                           action: toggleShowMore)
+                    .accessibilityHint(showAll ? "Shows the summary again" : "Shows the whole answer")
+            }
+            Spacer(minLength: 0)
+            if !answerFits {
+                let title = s.result?.filePath != nil ? "Show in Finder" : "View result"
+                if compact {
+                    Button(action: ai.viewResult) {
+                        Image(systemName: "arrow.up.forward.square").font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(IslandButtonStyle(diameter: 24))
+                    .accessibilityLabel(title)
+                    .help(title)
+                } else {
+                    PillButton(title: title, symbol: "arrow.up.forward.square", action: ai.viewResult)
+                }
+            }
+            PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
+        }
+    }
+}
+
+/// Copies the answer as written (Markdown included), with a short "Copied" confirmation.
+private struct CopyAnswerButton: View {
+    let text: String
+    let compact: Bool
+    @LocalState private var copied = false
+
+    var body: some View {
+        Group {
+            if compact {
+                Button(action: copy) {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 10.5, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(IslandButtonStyle(diameter: 24))
+                .help(copied ? "Copied" : "Copy")
+            } else {
+                PillButton(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", action: copy)
+            }
+        }
+        .accessibilityLabel(copied ? "Copied" : "Copy answer")
+    }
+
+    private func copy() {
+        NSPasteboard.general.replaceContents(with: text)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
     }
 }
 
@@ -464,7 +528,7 @@ struct AICompactTrailing: View {
         case .listening where s.typing: Image(systemName: "keyboard").font(.system(size: 11)).foregroundStyle(aiAccent)
         case .listening, .transcribing: VoiceWaveform(level: s.level, tint: aiAccent, bars: 4, height: 14)
         case .thinking, .planning: ThinkingIndicator(tint: aiAccent, size: 13)
-        case .running: ProgressRing(progress: s.progress, tint: aiAccent, size: 15)
+        case .running: ThinkingIndicator(tint: aiAccent, size: 13)
         case .needsApproval: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(AIStage.needsApproval.tint)
         case .completed: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.green)
         case .failed: Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)

@@ -12,6 +12,9 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var notch = NotchInfo(hasNotch: false, width: 0, height: 24)
     @Published private(set) var style: IslandStyle = .floating
     @Published private(set) var floatingTopOffset: CGFloat = 30
+    /// Largest Island for the current screen (`IslandGeometry.maxExpandedSize`), set by the controller. Until it is,
+    /// the Island is still kept inside its panel (`maxSize`).
+    @Published private(set) var bounds: CGSize?
     @Published private(set) var isHovering = false
     @Published var isPressed = false
     /// Expanded idle view is showing the focus-timer presets instead of the clock.
@@ -22,6 +25,10 @@ final class IslandViewModel: ObservableObject {
     /// The Glass theme: free-standing Island styles are frosted glass instead of black (attached stays black to match the notch).
     @Published private(set) var glass: Bool
     let closed: ClosedNotchModel
+    /// The open answer is held (hovered or just scrolled); mirrored to the controller through `AIControls.holdDismiss`.
+    @Published private(set) var answerHeldNow = false
+    /// The answer (snapshot id) the user opened with "Show more"; it resets with every new answer.
+    @Published private(set) var expandedAnswerID: String?
 
     private(set) var isPinned = false
     private var suppressHoverExpandUntilExit = false
@@ -29,6 +36,13 @@ final class IslandViewModel: ObservableObject {
     private var bumpTask: Task<Void, Never>?
     private let prefs: NudgePreferences
     private var cancellables = Set<AnyCancellable>()
+    // Answer auto-dismiss (contract 5.5): one sleeping task, paused while hovered or scrolled, never polling.
+    private var answerTask: Task<Void, Never>?
+    private var scrollTask: Task<Void, Never>?
+    private var answerShownID: String?
+    private var answerDeadline: Date?
+    private var answerRemaining: TimeInterval = 0
+    private var scrollHoldUntil = Date.distantPast
 
     /// Controller hooks (window focus, haptics).
     var onExpandedChange: ((_ expanded: Bool, _ wantsKeyFocus: Bool) -> Void)?
@@ -52,6 +66,13 @@ final class IslandViewModel: ObservableObject {
             .store(in: &cancellables)
         activities.$current
             .sink { [weak self] a in self?.setActivity(a) }
+            .store(in: &cancellables)
+        // Developer previews (heykiki://dev/ai/preview/answer-*-all) press "Show more" on the open answer.
+        NotificationCenter.default.publisher(for: Self.devShowMore)
+            .sink { [weak self] _ in
+                guard let self, case .assistant(.session(let s))? = self.activity, s.stage == .completed else { return }
+                if self.expandedAnswerID != s.id { self.toggleShowMore(s.id) }
+            }
             .store(in: &cancellables)
         NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
@@ -85,32 +106,41 @@ final class IslandViewModel: ObservableObject {
 
     var layout: IslandLayout {
         var hint: AISizeHint?
-        if case .assistant(let a) = activity, let session = a.session { hint = AISizing.hint(for: session) }
+        if case .assistant(let a) = activity, let session = a.session {
+            hint = AISizing.hint(for: session, showAll: expandedAnswerID == session.id)
+        }
         if case .claudePermission(let card) = activity { hint = card.sizeHint }
         return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
                                      floatingTopOffset: floatingTopOffset, ai: hint,
-                                     compactWing: usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing)
+                                     compactWing: usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing,
+                                     bounds: maxSize)
     }
 
-    var expandAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.38, dampingFraction: 0.78, blendDuration: 0.08)
+    /// The size the Island may never exceed: the screen's bounds when known, otherwise what the panel can hold.
+    var maxSize: CGSize {
+        let fit = IslandGeometry.panelFit(style: style, topOffset: style == .attached ? 0 : floatingTopOffset)
+        guard let bounds else { return fit }
+        return CGSize(width: min(bounds.width, fit.width), height: min(bounds.height, fit.height))
     }
 
-    var collapseAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.32, dampingFraction: 0.88, blendDuration: 0.08)
-    }
+    var expandAnimation: Animation { IslandMotion.morph(reduceMotion: reduceMotion) }
 
-    var subtleAnimation: Animation { .easeInOut(duration: reduceMotion ? 0.12 : 0.22) }
+    var collapseAnimation: Animation { IslandMotion.settle(reduceMotion: reduceMotion) }
+
+    var subtleAnimation: Animation { IslandMotion.content(reduceMotion: reduceMotion) }
 
     // MARK: Geometry
 
-    func updateGeometry(notch: NotchInfo, style: IslandStyle, floatingTopOffset: CGFloat) {
-        guard notch != self.notch || style != self.style || floatingTopOffset != self.floatingTopOffset else { return }
+    /// `bounds`: `IslandGeometry.maxExpandedSize(…)` for the panel's screen (nil = limited by the panel only).
+    func updateGeometry(notch: NotchInfo, style: IslandStyle, floatingTopOffset: CGFloat, bounds: CGSize? = nil) {
+        guard notch != self.notch || style != self.style || floatingTopOffset != self.floatingTopOffset
+                || bounds != self.bounds else { return }
         // Switching placement jumps (the panel moves too); only a nudge within a placement animates.
         withAnimation(style == self.style ? collapseAnimation : nil) {
             self.notch = notch
             self.style = style
             self.floatingTopOffset = floatingTopOffset
+            self.bounds = bounds
         }
     }
 
@@ -133,11 +163,40 @@ final class IslandViewModel: ObservableObject {
                 if startsBump { showBump = true }
             }
         } else if next != previous {
-            // Same kind (progress tick, play/pause, metadata refresh): never re-run the big transition.
-            withAnimation(subtleAnimation) { activity = next }
+            // Same kind (progress tick, play/pause, metadata refresh): never re-run the big transition. A new answer
+            // replacing the last one resizes the card with a soft spring instead of a linear ease.
+            withAnimation(Self.newAnswer(previous, next) ? IslandMotion.resize(reduceMotion: reduceMotion) : subtleAnimation) {
+                activity = next
+            }
         }
         if startsBump { scheduleBumpEnd() }
         if next == nil, showBump { withAnimation(collapseAnimation) { showBump = false } }
+        followSessionStage(from: previous, to: next)
+        refreshAnswerDismiss()
+    }
+
+    /// Kiki working (thinking, planning, running) is shown only by the closed notch's spinner: the expanded Island
+    /// closes, and opens again with the answer, an approval or an error.
+    private func followSessionStage(from previous: IslandActivity?, to next: IslandActivity?) {
+        let was = Self.sessionStage(previous), now = Self.sessionStage(next)
+        if AIIslandFollow.staysClosed(now) {
+            if presentation == .expanded { collapse() }
+        } else if AIIslandFollow.reopens(from: was, to: now), presentation != .expanded {
+            expand(pinned: true, wantsKeyFocus: false)
+        }
+    }
+
+    private static func sessionStage(_ a: IslandActivity?) -> AIStage? {
+        if case .assistant(.session(let s))? = a { return s.stage }
+        return nil
+    }
+
+    /// While Kiki works the Island stays closed (no "Thinking…" or step card), whatever asks it to open.
+    private var sessionBusy: Bool { AIIslandFollow.staysClosed(Self.sessionStage(activity)) }
+
+    private static func newAnswer(_ a: IslandActivity?, _ b: IslandActivity?) -> Bool {
+        guard case .assistant(.session(let x))? = a, case .assistant(.session(let y))? = b else { return false }
+        return x.id != y.id || x.stage != y.stage || x.result != y.result
     }
 
     private func scheduleBumpEnd() {
@@ -156,6 +215,7 @@ final class IslandViewModel: ObservableObject {
         isHovering = inside
         hoverTask?.cancel()
         if inside {
+            refreshAnswerDismiss()
             if presentation == .compact { withAnimation(expandAnimation) { presentation = .hovered } }
             guard prefs.expandOnHover, !suppressHoverExpandUntilExit, presentation != .expanded else { return }
             let delay = max(0.05, prefs.hoverDelay)
@@ -167,6 +227,7 @@ final class IslandViewModel: ObservableObject {
         } else {
             suppressHoverExpandUntilExit = false
             isPressed = false
+            refreshAnswerDismiss()
             guard !isPinned else { return }
             hoverTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 220_000_000)
@@ -197,6 +258,7 @@ final class IslandViewModel: ObservableObject {
 
     func expand(pinned: Bool, wantsKeyFocus: Bool) {
         hoverTask?.cancel()
+        guard !sessionBusy else { return }
         isPinned = isPinned || pinned
         guard presentation != .expanded else { return }
         withAnimation(expandAnimation) {
@@ -204,6 +266,7 @@ final class IslandViewModel: ObservableObject {
             showBump = false
         }
         onExpandedChange?(true, wantsKeyFocus)
+        refreshAnswerDismiss()
     }
 
     func collapse() {
@@ -214,10 +277,95 @@ final class IslandViewModel: ObservableObject {
         let wasExpanded = presentation == .expanded
         withAnimation(collapseAnimation) { presentation = target; timerPicker = false }
         if wasExpanded { onExpandedChange?(false, false) }
+        refreshAnswerDismiss()
     }
 
     /// Called when the user clicks anywhere outside the Island.
     func outsideClick() {
         if presentation == .expanded { collapse() }
+    }
+
+    // MARK: Answers: Show more and auto-dismiss (contract 5.5)
+
+    static let devShowMore = Notification.Name("lol.heykiki.dev.answerShowMore")
+
+    /// "Show more" / "Show less" on a very long answer; the Island grows within its max size with the morph spring.
+    func toggleShowMore(_ id: String) {
+        withAnimation(expandAnimation) { expandedAnswerID = expandedAnswerID == id ? nil : id }
+        // Opening the full text restarts the clock for the full length.
+        if expandedAnswerID == id, let s = shownAnswer, s.id == id {
+            answerRemaining = AnswerFormatting.dismissDelay(forAnswer: s.result?.body ?? "")
+            answerDeadline = nil
+            answerTask?.cancel(); answerTask = nil
+            refreshAnswerDismiss()
+        }
+    }
+
+    /// The answer body was scrolled: hold the auto-dismiss until a moment after scrolling stops.
+    func answerScrolled() {
+        guard shownAnswer != nil else { return }
+        scrollHoldUntil = Date().addingTimeInterval(AnswerFormatting.minimumResumeDelay)
+        pauseAnswerTimer()
+        guard scrollTask == nil else { return }
+        scrollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let wait = self?.scrollHoldUntil.timeIntervalSinceNow, wait > 0 else { break }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000) + 5_000_000)
+            }
+            self?.scrollTask = nil
+            self?.refreshAnswerDismiss()
+        }
+    }
+
+    /// A finished answer (or a cancelled session) on the expanded Island.
+    private var shownAnswer: AISnapshot? {
+        guard presentation == .expanded, case .assistant(.session(let s))? = activity,
+              s.stage == .completed || s.stage == .cancelled else { return nil }
+        return s
+    }
+
+    private var answerHeld: Bool { isHovering || scrollHoldUntil > Date() }
+
+    /// Starts, pauses or resumes the dismiss clock to match what's on screen. Cheap; called after every change.
+    private func refreshAnswerDismiss() {
+        guard let s = shownAnswer else {
+            pauseAnswerTimer()
+            answerShownID = nil
+            if answerHeldNow { answerHeldNow = false }
+            // "Show more" belongs to the answer it was pressed on and goes when that answer does.
+            if let open = expandedAnswerID {
+                if case .assistant(.session(let cur))? = activity, cur.id == open {} else { expandedAnswerID = nil }
+            }
+            return
+        }
+        if s.id != answerShownID {
+            answerShownID = s.id
+            answerRemaining = s.stage == .completed ? AnswerFormatting.dismissDelay(forAnswer: s.result?.body ?? "") : 4
+            answerDeadline = nil
+            answerTask?.cancel(); answerTask = nil
+            if expandedAnswerID != s.id { expandedAnswerID = nil }
+        }
+        if answerHeld { pauseAnswerTimer() } else if answerDeadline == nil { startAnswerTimer() }
+        if answerHeldNow != answerHeld { answerHeldNow = answerHeld }
+    }
+
+    private func pauseAnswerTimer() {
+        if let d = answerDeadline { answerRemaining = max(0, d.timeIntervalSinceNow) }
+        answerDeadline = nil
+        answerTask?.cancel(); answerTask = nil
+    }
+
+    private func startAnswerTimer() {
+        let delay = max(answerRemaining, AnswerFormatting.minimumResumeDelay)
+        answerDeadline = Date().addingTimeInterval(delay)
+        let id = answerShownID
+        answerTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.answerShownID == id else { return }
+            self.answerDeadline = nil
+            self.answerRemaining = 0
+            guard self.shownAnswer?.id == id, !self.answerHeld else { self.refreshAnswerDismiss(); return }
+            self.collapse()
+        }
     }
 }

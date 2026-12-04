@@ -38,7 +38,7 @@ final class CalendarWatcher {
             store.requestFullAccessToEvents { [weak self] granted, _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated {
                     guard let self, Self.status != .off else { return }
-                    if granted { self.begin() } else { Self.status = .denied }
+                    if granted { self.begin() } else { Self.status = .denied; ErrorLog.warning("Calendar access was not allowed", category: "calendar") }
                 } }
             }
         default: Self.status = .denied
@@ -62,12 +62,26 @@ final class CalendarWatcher {
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         })
+        // Midnight, a time-zone change (travel) or the clock being set: "next meeting" and alert times move.
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            })
+        }
         refresh()
     }
 
     private func refresh() {
         timer?.invalidate(); timer = nil
         guard Self.status == .active else { next = nil; return }
+        // Access turned off in System Settings while running: show nothing rather than stale meetings.
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            Self.status = .denied
+            next = nil; laterToday = 0
+            ErrorLog.warning("Calendar access was turned off; meetings hidden until it is allowed again", category: "calendar")
+            onRefresh?()
+            return
+        }
         let now = Date()
         let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-CalendarLogic.stillNextAfterStart),
                                             end: now.addingTimeInterval(12 * 3600), calendars: nil)
@@ -98,7 +112,7 @@ final class CalendarWatcher {
 
     private static func candidate(_ e: EKEvent) -> MeetingCandidate {
         let declined = e.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined
-        return MeetingCandidate(id: e.calendarItemIdentifier, title: (e.title ?? "").isEmpty ? "Meeting" : e.title!,
+        return MeetingCandidate(id: e.calendarItemIdentifier, title: e.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Meeting",
                                 start: e.startDate, end: e.endDate, isAllDay: e.isAllDay, isCanceled: e.status == .canceled,
                                 isDeclined: declined, link: MeetingLinks.find(in: [e.url?.absoluteString, e.location, e.notes]))
     }

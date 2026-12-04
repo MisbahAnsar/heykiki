@@ -49,6 +49,7 @@ final class SpotifyWebSource: MediaSource {
     /// Consecutive reads that found no Spotify tab (slows polling down).
     private var emptyReads = 0
     private var lastInterval: TimeInterval = 0
+    private var screensAsleep = false
 
     /// Expected result of a control press, used for the optimistic UI.
     private struct Pending { var playing: Bool?; var fromTrack: String?; var deadline: Date; var path: ControlPath }
@@ -83,6 +84,21 @@ final class SpotifyWebSource: MediaSource {
         observers.append(NotificationCenter.default.addObserver(forName: PermissionCenter.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollSoonIfSlow() }
         })
+        // Displays asleep: stop reading Brave's tabs; read once right after they wake.
+        observers.append(ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.screensAsleep = true
+                self.timer?.invalidate(); self.timer = nil
+            }
+        })
+        observers.append(ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.screensAsleep = false
+                if Self.isBraveRunning { self.schedule(after: 1) }
+            }
+        })
         if Self.isBraveRunning { schedule(after: 0.5) }
     }
 
@@ -113,9 +129,11 @@ final class SpotifyWebSource: MediaSource {
 
     // MARK: Polling
 
-    private func schedule(after interval: TimeInterval) {
+    private func schedule(after requested: TimeInterval) {
         timer?.invalidate()
-        guard started else { return }
+        guard started, !screensAsleep else { return }
+        // Low Power Mode: background reads (not the quick follow-ups after a press) happen half as often.
+        let interval = requested >= 2 ? StabilityPolicy.pollInterval(requested, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled) : requested
         lastInterval = interval
         let t = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }

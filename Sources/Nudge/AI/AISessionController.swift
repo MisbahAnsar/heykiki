@@ -137,7 +137,7 @@ final class AISessionController: ObservableObject {
         switch snapshot.stage {
         case .listening where !snapshot.typing, .transcribing: voice.stop()
         case .idle, .completed, .failed, .cancelled, .listening: startVoice()
-        default: onNeedsAttention?()   // busy: just show it
+        default: if !snapshot.stage.isBusy { onNeedsAttention?() }   // waiting on you: show it (working: stay closed)
         }
     }
 
@@ -204,7 +204,7 @@ final class AISessionController: ObservableObject {
     /// Shortcut pressed: start listening and keep listening while the keys are held. Pressed while already listening: finish.
     func shortcutDown() {
         if snapshot.stage == .listening && !snapshot.typing { holdStartedAt = nil; finishListening(); return }
-        guard snapshot.stage == .idle || snapshot.stage.isTerminal else { onNeedsAttention?(); return }
+        guard snapshot.stage == .idle || snapshot.stage.isTerminal else { if !snapshot.stage.isBusy { onNeedsAttention?() }; return }
         voice.holdToTalk = true
         holdStartedAt = Date()
         startVoice()
@@ -313,14 +313,45 @@ final class AISessionController: ObservableObject {
         if snapshot.stage.isTerminal { scheduleAutoReset(after: 0.5) }
     }
 
-    private func scheduleAutoReset(after delay: Double = 6) {
+    /// When the finished card will go away by itself (nil: no timer running, e.g. while held).
+    private var autoResetDeadline: Date?
+    /// The card is hovered or being scrolled: it stays until released (contract 5.5).
+    private var autoResetHeld = false
+    private var heldRemaining: TimeInterval?
+
+    /// How long this finished card stays: scaled to the answer's length (Session 3's `AnswerFormatting`).
+    private var autoResetDelay: TimeInterval {
+        AnswerFormatting.dismissDelay(forAnswer: snapshot.result?.body ?? snapshot.errorMessage ?? "")
+    }
+
+    private func scheduleAutoReset(after delay: Double? = nil) {
         resetTask?.cancel()
+        let delay = delay ?? autoResetDelay
+        autoResetDeadline = Date().addingTimeInterval(delay)
+        heldRemaining = nil
+        if autoResetHeld { heldRemaining = delay; autoResetDeadline = nil; return }
         resetTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self, self.snapshot.stage.isTerminal else { return }
+            self.autoResetDeadline = nil
             if self.isIslandExpanded() && delay > 1 { return }   // user is reading it; reset on collapse
             self.send(.reset)
             self.front = nil
+        }
+    }
+
+    /// Hovering or scrolling a finished answer holds it open; letting go restarts the timer with what was left
+    /// (never less than `AnswerFormatting.minimumResumeDelay`).
+    func holdAutoDismiss(_ held: Bool) {
+        guard held != autoResetHeld else { return }
+        autoResetHeld = held
+        guard snapshot.stage.isTerminal else { heldRemaining = nil; return }
+        if held {
+            if let d = autoResetDeadline { heldRemaining = max(0, d.timeIntervalSinceNow) }
+            resetTask?.cancel(); resetTask = nil
+            autoResetDeadline = nil
+        } else if let left = heldRemaining {
+            scheduleAutoReset(after: max(AnswerFormatting.minimumResumeDelay, left))
         }
     }
 
@@ -343,6 +374,12 @@ final class AISessionController: ObservableObject {
         data.provider = provider
         let availability = await provider.availability()
         guard !Task.isCancelled else { return }
+        // "What time is it?": straight from the clock, exact and instant (the model would only embellish it).
+        if let line = QuickAnswer.answer(data.utterance) {
+            lastPlanSource = "quick"
+            await runFixedAnswer(line, detail: "Clock")
+            return
+        }
         // Pro requests (capture, clipboard memory, briefs, modes, replies) are handled before the free actions.
         if let intent = ProIntentRouter.route(data.utterance) {
             lastPlanSource = "pro"

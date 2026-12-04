@@ -108,7 +108,7 @@ extension AppDelegate {
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
             "queuedNotices": activities.queuedNoticeCount,
-            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "wake": ["running": wake?.isRunning ?? false, "capturing": wake?.isCapturing ?? false, "heard": wake?.lastHeard ?? "", "starts": wake?.starts ?? 0], "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
+            "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "claudeCode": claude.debug, "wake": ["running": wake?.isRunning ?? false, "capturing": wake?.isCapturing ?? false, "heard": wake?.lastHeard ?? "", "starts": wake?.starts ?? 0], "handsFree": HandsFreeCoordinator.shared?.debug ?? [:], "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
             o["nowPlaying"] = ["title": np.title, "artist": np.artist, "source": np.source.rawValue,
@@ -272,6 +272,8 @@ extension AppDelegate {
             case "ai": devAI(Array(parts.dropFirst()), url)
             case "pro": devPro(Array(parts.dropFirst()), url)
             case "rules": devRules(Array(parts.dropFirst()), url)
+            case "stability": devStability(parts, url)   // heykiki://dev/stability/...: display, sleep and power checks (AppDelegate+DevStability.swift)
+            case "voice": devVoice(parts, url)   // heykiki://dev/voice/...: voice-state previews (AppDelegate+DevVoice.swift)
             #if DEBUG
             case "claude": claude.debugDecide(parts.dropFirst().first ?? ""); writeDebugState()
             #endif

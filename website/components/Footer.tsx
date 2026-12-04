@@ -47,7 +47,7 @@ export function Footer() {
       </div>
       <div id="credits" className="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-ink-3 sm:flex-row sm:justify-between">
         <span>© {new Date().getFullYear()} heykiki. made with sunshine.</span>
-        <span>sky photo: Aaron Guzman (CC0) · type: General Sans by ITF, Instrument Serif, Geist Mono</span>
+        <span>sky photo: Aaron Guzman (CC0) · type: Inter, Instrument Serif, Geist Mono</span>
       </div>
     </footer>
   )

@@ -1,13 +1,12 @@
 import type { Metadata, Viewport } from 'next'
-import localFont from 'next/font/local'
-import { Instrument_Serif, Geist_Mono } from 'next/font/google'
+import { Inter, Instrument_Serif, Geist_Mono } from 'next/font/google'
 import './globals.css'
 
-// General Sans by Indian Type Foundry (Fontshare, ITF Free Font License) — self-hosted.
-const generalSans = localFont({
-  src: './fonts/GeneralSans-Variable.woff2',
-  weight: '200 700',
-  variable: '--font-general',
+// Inter (SIL Open Font License) for body and headings. Its tight tracking and tall x-height stay close to the old
+// look; next/font self-hosts the files at build time. Falls back to the system font (SF Pro on a Mac).
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
   display: 'swap',
 })
 
@@ -49,7 +48,7 @@ export const viewport: Viewport = { themeColor: '#ffffff' }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${generalSans.variable} ${instrument.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${instrument.variable} ${geistMono.variable}`}>
       <body>{children}</body>
     </html>
   )

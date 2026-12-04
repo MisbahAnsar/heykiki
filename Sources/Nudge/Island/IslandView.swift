@@ -48,6 +48,7 @@ struct IslandRootView: View {
         }
         .frame(width: size.width, height: size.height, alignment: model.style.isSide ? .center : .top)
         .environment(\.colorScheme, .dark)
+        .onChange(of: model.answerHeldNow) { _, held in actions.ai.holdDismiss(held) }
     }
 }
 
@@ -171,7 +172,10 @@ private struct IslandContent: View {
                 case (.expanded, .media(let m)?):
                     ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions)
                 case (.expanded, .assistant(.session(let s))?):
-                    AISessionView(s: s, topInset: attached ? layout.notchInset : 0, ai: actions.ai)
+                    AISessionView(s: s, topInset: attached ? layout.notchInset : 0, ai: actions.ai,
+                                  showAll: model.expandedAnswerID == s.id, reduceMotion: model.reduceMotion,
+                                  toggleShowMore: { model.toggleShowMore(s.id) },
+                                  answerScrolled: { model.answerScrolled() })
                 case (.expanded, .assistant(let a)?):
                     ExpandedAssistantView(phase: a, topInset: attached ? layout.notchInset : 0, cancel: actions.cancelAssistant)
                 case (_, .notice(let n)?):

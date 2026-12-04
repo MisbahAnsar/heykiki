@@ -18,6 +18,8 @@ final class WakeListener {
     var onLevel: (Double) -> Void = { _ in }
     /// The finished command ("" when nothing followed the wake phrase).
     var onCommand: (String) -> Void = { _ in }
+    /// The microphone changed (a headset connected) and listening could not be restarted on the new one.
+    var onInterrupted: () -> Void = {}
 
     private(set) var isRunning = false
     /// Between the wake phrase and the end of the command.
@@ -80,18 +82,20 @@ final class WakeListener {
 
     private var command: String { [committed, latest].filter { !$0.isEmpty }.joined(separator: " ") }
 
-    func start() {
-        guard !isRunning else { return }
-        guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return }
+    /// Opens the microphone. Returns whether listening is running (false: no access, no input, or the engine failed).
+    @discardableResult
+    func start() -> Bool {
+        guard !isRunning else { return true }
+        guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return false }
         recognizer = r
         ListenMic.holdMacMicrophone()
         let input = engine.inputNode
         VoiceCapture.leaveOtherAudioAlone(engine)
         let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0 else { return }
+        guard format.channelCount > 0 else { return false }
         installTap(format)
         engine.prepare()
-        do { try engine.start() } catch { input.removeTap(onBus: 0); return }
+        do { try engine.start() } catch { input.removeTap(onBus: 0); return false }
         isRunning = true
         starts += 1
         noiseFloor = 0.01
@@ -100,10 +104,14 @@ final class WakeListener {
             configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, self.isRunning else { return }
-                    self.stop(); self.start()
+                    // Mid-command: hand over what was said so far instead of leaving the session listening forever.
+                    if self.isCapturing { self.finish() }
+                    self.stop()
+                    if !self.start() { self.onInterrupted() }
                 }
             }
         }
+        return true
     }
 
     func stop() {

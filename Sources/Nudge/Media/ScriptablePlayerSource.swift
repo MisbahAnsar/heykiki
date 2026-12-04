@@ -28,6 +28,7 @@ class ScriptablePlayerSource: MediaSource {
     private var reportedConsentNeeded = false
     private var started = false
     private var notAnsweringRetries = 0
+    private var screensAsleep = false
 
     init(_ d: Descriptor) { self.d = d }
 
@@ -47,6 +48,21 @@ class ScriptablePlayerSource: MediaSource {
             MainActor.assumeIsolated {
                 guard let self, bid == self.d.bundleID else { return }
                 self.clear()
+            }
+        })
+        // Displays asleep: stop the drift correction (nobody is looking); catch up once they wake.
+        observers.append(ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.screensAsleep = true
+                self.driftTimer?.invalidate(); self.driftTimer = nil
+            }
+        })
+        observers.append(ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.screensAsleep = false
+                if self.started && self.current != nil { self.refresh() }
             }
         })
         if shouldRefreshOnLaunch && isRunning { refresh() }
@@ -138,6 +154,7 @@ class ScriptablePlayerSource: MediaSource {
                     return
                 }
                 Log.media.error("\(self.d.name, privacy: .public) script failed: \(f.code) \(f.message, privacy: .public)")
+                ErrorLog.warning("\(self.d.name) script failed: \(f.code) \(f.message)", category: "media")
                 if f.isPermissionDenied && !self.reportedPermissionProblem {
                     self.reportedPermissionProblem = true
                     self.onEvent?(.problem(IslandNotice(symbol: "lock.fill", title: "Allow HeyKiki to control \(self.d.name)",
@@ -152,7 +169,7 @@ class ScriptablePlayerSource: MediaSource {
         current = item
         onEvent?(.update(item))
         // Low-frequency drift correction only while playing (events cover play/pause/track changes).
-        if item.isPlaying {
+        if item.isPlaying && !screensAsleep {
             if driftTimer == nil {
                 let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.refresh() }

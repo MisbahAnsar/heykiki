@@ -73,6 +73,15 @@ final class KikiVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
+    /// How loud her voice is right now, 0…1; nil before the audio starts playing (it is still being fetched).
+    func outputLevel() -> Double? {
+        guard let p = player, p.isPlaying else { return nil }
+        p.updateMeters()
+        let channels = max(1, p.numberOfChannels)
+        let db = (0..<channels).map { p.averagePower(forChannel: $0) }.max() ?? -160
+        return VoiceLevels.fromDecibels(db)
+    }
+
     func stop() {
         let cutOff = isSpeaking && !replacing
         job?.cancel(); job = nil
@@ -105,6 +114,7 @@ final class KikiVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let p = try AVAudioPlayer(data: wav)
         p.delegate = self
         p.volume = 1
+        p.isMeteringEnabled = true   // read only by the closed notch's speaking bars while they're visible
         guard p.play() else { throw VoiceError.playback }
         player = p
         lastEngine = .cloud; lastBytes = wav.count; lastDuration = p.duration

@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let name = app.localizedName ?? "", bundle = app.bundleIdentifier
             MainActor.assumeIsolated { self?.rules.handle(.appOpened(name: name, bundleID: bundle)) }
         }
-        ai.onChange = { [weak self] snap in self?.activities.setSession(snap) }
+        ai.onChange = { [weak self] snap in self?.activities.setSession(snap); self?.updateEscHotKey() }
         media.onNotice = { [weak self] n in self?.activities.post(n) }
         focusTimer.onFinish = { [weak self] t in self?.timerFinished(t) }
         battery.onEvent = { [weak self] e in self?.activities.post(Self.batteryNotice(e)) }
@@ -172,7 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 reject: { [weak self] in self?.ai.reject() },
                 retry: { [weak self] in self?.ai.retry() },
                 dismiss: { [weak self] in self?.ai.dismiss() },
-                viewResult: { [weak self] in self?.ai.viewResult() }))
+                viewResult: { [weak self] in self?.ai.viewResult() },
+                holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }))
         actions.claude = ClaudeActions(decide: { [weak self] id, d in self?.claude.decide(id, d) },
                                        openTerminal: { [weak self] id in self?.claude.openTerminal(id) })
         island = IslandController(model: model, prefs: prefs, actions: actions)
@@ -188,20 +189,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.island.model.expand(pinned: true, wantsKeyFocus: typing)
             }
         }
-        // Esc is grabbed system-wide only while a session can be cancelled (listening … approval).
-        ai.onCancellableChange = { [weak self] on in
-            guard let self else { return }
-            if on, self.escHotKey == nil {
-                self.escHotKey = HotKey(keyCode: UInt32(kVK_Escape), modifiers: 0) { [weak self] in self?.aiEscape() }
-            } else if !on {
-                self.escHotKey?.invalidate(); self.escHotKey = nil
-            }
-        }
+        // Esc is grabbed system-wide only while a session can be cancelled (listening … approval), or while a finished
+        // answer is open in the Island (it isn't key, so Esc wouldn't reach it otherwise).
+        ai.onCancellableChange = { [weak self] _ in self?.updateEscHotKey() }
         // Transient notices wait while the user is looking at expanded music or a timer.
         model.$presentation.removeDuplicates()
             .sink { [weak self] p in
                 self?.activities.setHoldTransient(p == .expanded)
                 if p != .expanded { self?.ai.islandCollapsed() }
+                self?.updateEscHotKey()
             }
             .store(in: &cancellables)
 
@@ -253,33 +249,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     var wake: WakeListener?
-    private var wakeTimer: Timer?
 
-    /// Hands-free "Hey Kiki": listen only while enabled and Kiki is free (idle, or showing a finished answer).
+    /// Hands-free "Hey Kiki": `HandsFreeCoordinator` owns the wake listener and starts and stops it on events
+    /// (setting, session stage, Kiki speaking, lock, sleep, audio device changes). No polling timer.
     private func setUpWakeWord() {
-        let w = WakeListener()
-        wake = w
-        w.onWake = { [weak self] in self?.ai.handsFreeBegan() }
-        w.onPartial = { [weak self] t in self?.ai.handsFreeHeard(t) }
-        w.onLevel = { [weak self] l in self?.ai.handsFreeLevel(l) }
-        w.onCommand = { [weak self] t in self?.ai.handsFreeFinished(t) }
-        ai.stopHandsFree = { [weak w] in w?.stop() }
-        ai.finishHandsFree = { [weak w] in w?.finishNow() }
-        ai.onGaveUp = { [weak self] in self?.island.model.collapse() }
-        wakeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let w = self.wake else { return }
-                let stage = self.ai.snapshot.stage
-                // Not while Kiki is talking: she mustn't wake herself.
-                let free = w.isCapturing || ((stage == .idle || stage.isTerminal) && !self.pro.voice.isSpeaking)
-                if self.prefs.handsFree && free { w.start() } else { w.stop() }
-            }
-        }
-        wakeTimer?.tolerance = 0.3
-        prefs.$handsFree.removeDuplicates().sink { on in
-            guard on else { return }
-            Task { @MainActor in _ = await VoiceCapture.requestPermissions() }
-        }.store(in: &cancellables)
+        wake = HandsFreeCoordinator.install(app: self).listener
     }
 
     private func applyVoiceShortcut() {
@@ -308,6 +282,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Registers the system-wide Esc only while it has something to do: a session that can be cancelled, or a finished
+    /// answer on screen in the expanded Island.
+    private func updateEscHotKey() {
+        guard let ai, let island else { return }
+        let stage = ai.snapshot.stage
+        let cancellable = stage.isActive && !stage.isTerminal
+        let answerOpen = stage.isTerminal && island.model.presentation == .expanded
+        let wanted = cancellable || answerOpen
+        if wanted, escHotKey == nil {
+            escHotKey = HotKey(keyCode: UInt32(kVK_Escape), modifiers: 0) { [weak self] in self?.aiEscape() }
+        } else if !wanted, escHotKey != nil {
+            escHotKey?.invalidate(); escHotKey = nil
+        }
+    }
+
     /// Esc: cancel a running session immediately; on a finished one, close it.
     private func aiEscape() {
         guard ai.isActive else { island.model.collapse(); return }
@@ -315,7 +304,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        wakeTimer?.invalidate()
         ai?.cancel()
         ListenMic.restoreHeadsetInput()
         voiceHotKey?.invalidate()
@@ -500,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "expand": island.model.expand(pinned: true, wantsKeyFocus: false)
         case "collapse": island.model.collapse()
         case "preferences", "settings":
-            if let t = parts.first.flatMap(SettingsRouter.Tab.init(rawValue:)) { SettingsRouter.shared.tab = t }
+            if let t = parts.first.flatMap(SettingsRouter.Tab.resolve) { SettingsRouter.shared.tab = t }
             SettingsRouter.shared.scrollTarget = parts.dropFirst().first
             openPreferences()
         case "welcome", "onboarding": openOnboarding()

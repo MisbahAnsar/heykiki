@@ -100,6 +100,7 @@ final class ClaudeCodeController: ObservableObject {
         catch {
             problem = "HeyKiki couldn't open its local channel for Claude Code (\(error))."
             Log.app.error("Claude Code socket failed: \(String(describing: error), privacy: .public)")
+            ErrorLog.error("Claude Code local socket failed: \(error)", category: "claude")
         }
         terminalObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
@@ -334,6 +335,9 @@ final class ClaudeCodeController: ObservableObject {
 
     private var usageWork: DispatchWorkItem?
     private var usageReading = false
+    /// Remembers how far each Claude log was read, so a refresh reads only what was appended (the logs can be
+    /// hundreds of MB a week; re-reading them all after every hook event cost seconds of CPU and ~70 MB spikes).
+    private let usageIndex = ClaudeUsageIndex()
 
     private func scheduleUsageRefresh() {
         usageWork?.cancel()
@@ -349,8 +353,9 @@ final class ClaudeCodeController: ObservableObject {
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
         let startOfDay = Calendar.current.startOfDay(for: Date())
         let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: startOfDay) ?? startOfDay
+        let index = usageIndex
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let r = ClaudeUsageReader.summarize(root: root, since: [startOfDay, weekAgo])
+            let r = index.summarize(root: root, since: [startOfDay, weekAgo])
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }

@@ -12,6 +12,7 @@ struct PreferencesView: View {
     var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let size = CGSize(width: 880, height: 620)
 
@@ -22,6 +23,7 @@ struct PreferencesView: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(router.tab.title).font(.system(size: 26, weight: .semibold)).tracking(-0.7).foregroundStyle(Kiki.ink)
+                        .accessibilityAddTraits(.isHeader)
                     Text(router.tab.subtitle).font(.system(size: 13)).foregroundStyle(Kiki.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -29,148 +31,134 @@ struct PreferencesView: View {
                 Group {
                     switch router.tab {
                     case .general: GeneralTab(prefs: prefs, showTour: showTour).kikiForm()
+                    case .notch: NotchTab(prefs: prefs).kikiForm()
                     case .permissions: PermissionsTab(prefs: prefs, permissions: permissions)
                     case .activities: ActivitiesTab(prefs: prefs)
                     case .media: MediaTab(prefs: prefs).kikiForm()
                     case .assistant: AssistantTab(prefs: prefs).kikiForm()
+                    case .handsFree: HandsFreeTab(prefs: prefs, permissions: permissions).kikiForm()
                     case .pro: ProTab(prefs: prefs, pro: pro, license: license)
                     case .rules: RulesTab(rules: rules, pro: pro)
                     case .askKiki: AskKikiTab()
                     case .claudeCode: ClaudeCodeTab(claude: claude).kikiForm()
+                    case .about: AboutTab(prefs: prefs, showTour: showTour).kikiForm()
                     }
                 }
+                .id(router.tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background { KikiCanvas().ignoresSafeArea() }
+        .background { SettingsKeyboardShortcuts(router: router, reduceMotion: reduceMotion) }
         .environment(\.kikiIsGlass, prefs.theme == .glass)
         .tint(Kiki.sun)
         .onChange(of: router.tab) { _, t in
-            if t == .permissions { permissions.startPolling(owner: "settings") } else { permissions.stopPolling(owner: "settings") }
+            if t == .permissions || t == .handsFree { permissions.startPolling(owner: "settings") } else { permissions.stopPolling(owner: "settings") }
         }
         .onAppear { permissions.refresh() }
     }
 }
 
-/// Which Settings tab is showing (lets heykiki://settings/<tab> open a specific tab).
+/// Which Settings page is showing (lets heykiki://settings/<page> open a specific page).
 @MainActor
 final class SettingsRouter: ObservableObject {
-    enum Tab: String, CaseIterable { case general, permissions, activities, media, assistant, pro, rules, askKiki, claudeCode
-        var title: String {
-            switch self {
-            case .general: return "General"
-            case .permissions: return "Permissions"
-            case .activities: return "Activities"
-            case .media: return "Music"
-            case .assistant: return "Kiki voice"
-            case .pro: return "Pro"
-            case .rules: return "Rules"
-            case .askKiki: return "Ask Kiki"
-            case .claudeCode: return "Claude Code"
-            }
-        }
-        var subtitle: String {
-            switch self {
-            case .general: return "How the Island looks, where it sits and how it opens."
-            case .permissions: return "What HeyKiki may use on this Mac. Kiki always asks first — nothing turns on by itself."
-            case .activities: return "Choose what shows up in your notch."
-            case .media: return "Spotify in the desktop app or in Brave — no logins, no extensions."
-            case .assistant: return "Talk to Kiki with a shortcut. On-device by default."
-            case .pro: return "Kiki's natural voice, briefs, memory and helpers."
-            case .rules: return "Things you told Kiki to do automatically."
-            case .askKiki: return "Everything Kiki can do, with sentences to try."
-            case .claudeCode: return "See when Claude Code finishes or needs you, and answer it from the notch."
-            }
-        }
-        var symbol: String {
-            switch self {
-            case .general: return "capsule.fill"
-            case .permissions: return "hand.raised.fill"
-            case .activities: return "square.stack.3d.up.fill"
-            case .media: return "music.note"
-            case .assistant: return "waveform"
-            case .pro: return "sparkles"
-            case .rules: return "bolt.fill"
-            case .askKiki: return "questionmark.bubble.fill"
-            case .claudeCode: return "terminal.fill"
-            }
-        }
-        var tint: KikiTint {
-            switch self {
-            case .general: return .ink
-            case .permissions: return .orange
-            case .activities: return .blue
-            case .media: return .green
-            case .assistant: return .purple
-            case .pro: return .orange
-            case .rules: return .yellow
-            case .askKiki: return .teal
-            case .claudeCode: return .ink
-            }
-        }
-    }
+    /// The pages, their titles, symbols and order live in NudgeCore (`SettingsPage`), so they can be tested.
+    typealias Tab = SettingsPage
     static let shared = SettingsRouter()
     @Published var tab: Tab = .general
     /// Section id to scroll to when a tab opens (e.g. "volume", "bluetooth").
     @Published var scrollTarget: String?
 }
 
+extension SettingsPage {
+    var tint: KikiTint {
+        switch self {
+        case .general: return .gray
+        case .notch: return .ink
+        case .permissions: return .orange
+        case .activities: return .blue
+        case .media: return .green
+        case .assistant: return .purple
+        case .handsFree: return .pink
+        case .pro: return .orange
+        case .rules: return .yellow
+        case .askKiki: return .teal
+        case .claudeCode: return .ink
+        case .about: return .sky
+        }
+    }
+}
+
+/// Keyboard navigation for the whole window: ⌘1…⌘9 pick a page, ⌃Tab / ⌃⇧Tab and ⌘] / ⌘[ step through them.
+private struct SettingsKeyboardShortcuts: View {
+    @ObservedObject var router: SettingsRouter
+    let reduceMotion: Bool
+
+    var body: some View {
+        ZStack {
+            ForEach(1...9, id: \.self) { n in
+                if let page = SettingsPage.forShortcut(n) {
+                    Button("") { go(page) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command)
+                }
+            }
+            Button("") { go(router.tab.step(1)) }.keyboardShortcut(.tab, modifiers: .control)
+            Button("") { go(router.tab.step(-1)) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
+            Button("") { go(router.tab.step(1)) }.keyboardShortcut("]", modifiers: .command)
+            Button("") { go(router.tab.step(-1)) }.keyboardShortcut("[", modifiers: .command)
+        }
+        .buttonStyle(.plain)
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private func go(_ page: SettingsPage) {
+        if reduceMotion { router.tab = page } else { withAnimation(.easeOut(duration: 0.15)) { router.tab = page } }
+    }
+}
+
 private struct SettingsSidebar: View {
     @ObservedObject var router: SettingsRouter
     @ObservedObject var permissions: PermissionCenter
     var showTour: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                KikiGhost(size: 34, style: .tile)
+                KikiGhost(size: 34, style: .tile).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("HeyKiki").font(Kiki.title(17)).foregroundStyle(Kiki.ink)
                     Text("Settings").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.ink3)
                 }
             }
-            .padding(.horizontal, 10).padding(.top, 46).padding(.bottom, 18)
+            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 10).padding(.top, 46).padding(.bottom, 14)
 
-            ForEach(SettingsRouter.Tab.allCases, id: \.self) { tab in
-                let selected = router.tab == tab
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) { router.tab = tab }
-                } label: {
-                    HStack(spacing: 10) {
-                        KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 24)
-                        Text(tab.title).font(.system(size: 13.5, weight: selected ? .semibold : .medium, design: .rounded))
-                            .foregroundStyle(Kiki.ink)
-                        Spacer(minLength: 4)
-                        if tab == .permissions, permissions.pendingCount() > 0 {
-                            Text("\(permissions.pendingCount())")
-                                .font(.system(size: 10.5, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(Capsule().fill(Kiki.sunrise))
-                                .accessibilityLabel("\(permissions.pendingCount()) waiting")
-                        }
-                    }
-                    .padding(.horizontal, 8).frame(height: 36)
-                    .background {
-                        if selected { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kiki.selection) }
-                    }
-                    .contentShape(Rectangle())
+            ForEach(Array(SettingsPage.ordered.enumerated()), id: \.element) { index, tab in
+                if index > 0, SettingsPage.ordered[index - 1].group != tab.group {
+                    Rectangle().fill(Kiki.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 5)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                SidebarRow(tab: tab, selected: router.tab == tab, badge: tab == .permissions ? permissions.pendingCount() : 0,
+                           shortcut: index < 9 ? index + 1 : nil) {
+                    if reduceMotion { router.tab = tab } else { withAnimation(.easeOut(duration: 0.15)) { router.tab = tab } }
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             Button(action: showTour) {
                 HStack(spacing: 8) {
-                    Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
                     Text("Welcome tour").font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(KikiSecondaryButton(compact: true))
-            Text("Runs on this Mac · \(Self.version)")
+            .accessibilityHint("Shows the first-launch tour again")
+            Text("Runs on this Mac \u{00B7} \(Self.version)")
                 .font(.system(size: 10.5)).foregroundStyle(Kiki.ink3)
                 .frame(maxWidth: .infinity).padding(.top, 6)
         }
@@ -180,13 +168,51 @@ private struct SettingsSidebar: View {
         .overlay(alignment: .trailing) { Rectangle().fill(Kiki.line).frame(width: 1) }
     }
 
-    static let version: String = {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        return "v\(v)"
-    }()
+    static let version = AppVersionText.short(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
 }
 
-private extension View {
+/// One sidebar entry: icon tile, title, optional badge. Hover and press states; selected is announced to VoiceOver.
+private struct SidebarRow: View {
+    let tab: SettingsPage
+    let selected: Bool
+    let badge: Int
+    let shortcut: Int?
+    let action: () -> Void
+    @LocalState private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 22)
+                Text(tab.title).font(.system(size: 13.5, weight: selected ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(Kiki.ink)
+                Spacer(minLength: 4)
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Capsule().fill(Kiki.sunrise))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 31)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? Kiki.selection : (hovered ? Kiki.hover : Color.clear))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KikiRowButton())
+        .onHover { hovered = $0 }
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
+        .accessibilityHint(shortcut.map { "Command \($0)" } ?? "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(shortcut.map { "\(tab.title)  \u{2318}\($0)" } ?? tab.title)
+    }
+}
+
+extension View {
     /// Native grouped Form controls on a plain white card (website style: hairline border, soft shadow).
     func kikiForm() -> some View {
         self.formStyle(.grouped)
@@ -205,8 +231,8 @@ private struct PermissionsTab: View {
 
     private let groups: [(title: String, note: String, kinds: [PermissionKind])] = [
         ("Music", "So the Island can show and control what's playing.", [.automationSpotify, .automationBrave]),
+        ("Kiki voice and hands-free", "Optional. Only used when you talk to Kiki, say \u{201C}Hey Kiki\u{201D} or press a media key.", [.microphone, .speech, .accessibility]),
         ("Activities", "Only needed if you turn these activities on.", [.calendar, .bluetooth]),
-        ("Kiki voice & media keys", "Optional. Only used when you talk to Kiki or press a media key.", [.microphone, .speech, .accessibility]),
     ]
 
     var body: some View {
@@ -230,11 +256,12 @@ private struct PermissionsTab: View {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(g.title).font(Kiki.heading(15)).foregroundStyle(Kiki.ink)
+                                .accessibilityAddTraits(.isHeader)
                             Text(g.note).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
                         }
                         .padding(.leading, 4)
                         ForEach(g.kinds) { k in
-                            KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
+                            KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined, showsDetail: true) { permissions.grant(k) }
                         }
                     }
                 }
@@ -256,67 +283,6 @@ private struct PermissionsTab: View {
         .scrollIndicators(.never)
         .onAppear { permissions.startPolling(owner: "settings") }
         .onDisappear { permissions.stopPolling(owner: "settings") }
-    }
-}
-
-private struct GeneralTab: View {
-    @ObservedObject var prefs: NudgePreferences
-    var showTour: () -> Void = {}
-    @LocalState private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @LocalState private var loginError: String? = nil
-
-    var body: some View {
-        Form {
-            Picker("Theme", selection: $prefs.theme) {
-                ForEach(NudgePreferences.ThemeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-            }
-            Picker("Style", selection: $prefs.style) {
-                ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
-            }
-            if prefs.style == .side {
-                Picker("Side", selection: $prefs.sideEdge) {
-                    ForEach(NudgePreferences.SideChoice.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            }
-            Picker("Display", selection: $prefs.display) {
-                ForEach(NudgePreferences.DisplayChoice.allCases) { Text($0.title).tag($0) }
-            }
-            Toggle("Expand when hovering", isOn: $prefs.expandOnHover)
-            if prefs.expandOnHover {
-                Slider(value: $prefs.hoverDelay, in: 0.1...1.0) { Text("Hover delay") }
-            }
-            Toggle("Show track changes briefly", isOn: $prefs.showTrackBanner)
-            Toggle("Show Kiki in the closed notch", isOn: $prefs.showKikiInClosedNotch)
-            Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
-            if prefs.style == .dock || prefs.style == .side {
-                Slider(value: $prefs.edgeGap, in: 0...40) { Text(prefs.style == .dock ? "Gap above the Dock" : "Gap from the screen edge") }
-            } else {
-                Slider(value: $prefs.floatingGap, in: 0...40) { Text("Floating gap below menu bar") }
-            }
-            if prefs.style == .side {
-                Slider(value: $prefs.sideVerticalOffset, in: -150...150) { Text("Side vertical offset") }
-            } else {
-                Slider(value: $prefs.horizontalOffset, in: -400...400) { Text("Floating horizontal offset") }
-            }
-            Toggle("Launch at login", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { _, on in
-                    do {
-                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        loginError = nil
-                    } catch {
-                        loginError = error.localizedDescription
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
-                    }
-                }
-            if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
-            Text("Toggle the Island anywhere with ⌃⌥N. When open: Space play/pause, ← → skip, Esc close.")
-                .font(.caption).foregroundStyle(.secondary)
-            LabeledContent("Welcome tour") {
-                Button("Show welcome tour & permissions…", action: showTour)
-            }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -559,9 +525,13 @@ private struct AssistantTab: View {
                 Toggle("Enable voice shortcut (hold ⌃Space to talk)", isOn: $prefs.aiVoiceShortcut)
                 Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
                 Toggle("Pause music while I talk to Kiki, then resume it", isOn: $prefs.pauseMusicWhileTalking)
-                Toggle("Hands-free: say “Hey Kiki”", isOn: $prefs.handsFree)
-                Text("Off by default. When on, the microphone stays open and HeyKiki listens on this Mac for “Hey Kiki”. Sound is only analysed while someone is speaking, is never recorded or sent anywhere, and listening pauses while Kiki is working. macOS shows its orange microphone dot while this is on.")
-                    .font(.caption).foregroundStyle(.secondary)
+                LabeledContent("Hands-free \u{201C}Hey Kiki\u{201D}") {
+                    HStack(spacing: 10) {
+                        Text(prefs.handsFree ? "On" : "Off").foregroundStyle(.secondary)
+                        Button("Open Hands-free") { SettingsRouter.shared.tab = .handsFree }.buttonStyle(KikiLinkButton())
+                    }
+                }
+                .accessibilityElement(children: .combine)
                 Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. HeyKiki never runs shell commands, never deletes files and never automates websites or accounts.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -581,8 +551,8 @@ private struct AssistantTab: View {
                     Text("Local server at http://127.0.0.1:11434. Nothing leaves your Mac.").font(.caption).foregroundStyle(.secondary)
                 case .openAICompatible:
                     Toggle("Allow sending task context to this provider", isOn: $prefs.aiRemoteEnabled)
-                    Text("⚠️ When on, the text HeyKiki needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. HeyKiki shows you exactly what will be sent and asks before every request.")
-                        .font(.caption).foregroundStyle(.orange)
+                    Text("When on, the text HeyKiki needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. HeyKiki shows you exactly what will be sent and asks before every request.")
+                        .font(.caption).foregroundStyle(Kiki.amber)
                     TextField("Base URL", text: $prefs.aiBaseURL, prompt: Text("https://api.example.com/v1"))
                     TextField("Model", text: $prefs.aiModel, prompt: Text("model-name"))
                     HStack {

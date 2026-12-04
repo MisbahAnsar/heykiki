@@ -38,11 +38,16 @@ final class DownloadsWatcher {
         starting = false
         guard let names else {
             Self.status = .denied("Allow in System Settings › Privacy & Security › Files and Folders › HeyKiki")
+            ErrorLog.warning("Downloads folder not readable (Files and Folders access)", category: "downloads")
             return
         }
         known = names
         fd = open(folder.path, O_EVTONLY)
-        guard fd >= 0 else { Self.status = .denied("Could not open ~/Downloads (\(errno))"); return }
+        guard fd >= 0 else {
+            Self.status = .denied("Could not open ~/Downloads (\(errno))")
+            ErrorLog.warning("Could not open ~/Downloads (errno \(errno))", category: "downloads")
+            return
+        }
         let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         src.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scheduleScan() } }
         let fdCopy = fd

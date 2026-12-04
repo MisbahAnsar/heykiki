@@ -5,13 +5,10 @@ import NudgeCore
 enum NudgeMain {
     @MainActor
     static func main() {
-        // Never run two Islands: if another HeyKiki is already running, hand over and quit.
-        let me = ProcessInfo.processInfo.processIdentifier
-        if let bid = Bundle.main.bundleIdentifier,
-           NSRunningApplication.runningApplications(withBundleIdentifier: bid).contains(where: { $0.processIdentifier != me }) {
-            Log.app.notice("HeyKiki is already running; exiting duplicate instance")
-            exit(0)
-        }
+        // Never run two Islands: if an older HeyKiki is already running, this copy quits (SingleInstance.swift).
+        SingleInstance.exitIfAlreadyRunning()
+        // Local-only error log in Application Support (ErrorLog.swift): launch line, unclean-exit note, uncaught exceptions.
+        ErrorLog.startSession()
         migrateFromLegacyIdentity()
         let app = NSApplication.shared
         let delegate = AppDelegate()

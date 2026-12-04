@@ -17,7 +17,9 @@ struct SideExpandedContent: View {
         case .media(let m)?:
             SideMediaView(item: m, actions: actions)
         case .assistant(.session(let s))?:
-            AISessionView(s: s, topInset: 0, ai: actions.ai)
+            AISessionView(s: s, topInset: 0, ai: actions.ai, showAll: model.expandedAnswerID == s.id,
+                          reduceMotion: model.reduceMotion, toggleShowMore: { model.toggleShowMore(s.id) },
+                          answerScrolled: { model.answerScrolled() })
         case .assistant(let a)?:
             ExpandedAssistantView(phase: a, topInset: 0, cancel: actions.cancelAssistant)
         case .timer(let t)?:

@@ -11,13 +11,46 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// Called after the welcome window closes (Kiki introduces itself then).
     var onClosed: (() -> Void)?
 
+    /// Kiki's hello from the notch, played before the tour on first launch (and from "Say hi again").
+    let intro = NotchIntroController()
+
     init(prefs: NudgePreferences) { self.prefs = prefs }
 
-    var isVisible: Bool { window?.isVisible ?? false }
+    /// True while the tour window is open or Kiki's notch hello is playing.
+    var isVisible: Bool { (window?.isVisible ?? false) || intro.isPlaying }
 
-    func show(page: OnboardingView.Page = .welcome) {
+    /// First launch (tour never finished) plays the notch hello first. `-KikiIntro YES` forces it, `NO` skips it.
+    private var wantsIntro: Bool {
+        if UserDefaults.standard.object(forKey: "KikiIntro") != nil { return UserDefaults.standard.bool(forKey: "KikiIntro") }
+        return prefs.onboardingCompletedVersion == 0
+    }
+
+    /// Developer mode only: `-TourPage handsFree` opens the tour on that step (for screenshots). Launch argument only.
+    private var startPageOverride: OnboardingView.Page? {
+        guard prefs.developerMode,
+              let name = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["TourPage"] as? String else { return nil }
+        return OnboardingStep.allCases.first { "\($0)".lowercased() == name.lowercased() }
+    }
+
+    func show(page requested: OnboardingView.Page = .welcome) {
+        let page = requested == .welcome ? (startPageOverride ?? requested) : requested
+        if page == .welcome, window == nil, !intro.isPlaying, wantsIntro {
+            intro.play { [weak self] in self?.openWindow(page: page) }
+            return
+        }
+        openWindow(page: page)
+    }
+
+    /// Replays the hello above the open tour (welcome page link).
+    func replayIntro() {
+        guard !intro.isPlaying else { return }
+        intro.play {}
+    }
+
+    private func openWindow(page: OnboardingView.Page) {
         window?.close()
-        let view = OnboardingView(prefs: prefs, permissions: permissions, page: page) { [weak self] in self?.window?.close() }
+        let view = OnboardingView(prefs: prefs, permissions: permissions, page: page,
+                                  replayIntro: { [weak self] in self?.replayIntro() }) { [weak self] in self?.window?.close() }
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
                          styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.contentViewController = NSHostingController(rootView: view)
@@ -35,10 +68,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         w.makeKeyAndOrderFront(nil)
     }
 
-    func close() { window?.close() }
+    func close() { intro.stop(runCompletion: false); window?.close() }
 
     func windowWillClose(_ notification: Notification) {
         permissions.stopPolling(owner: "tour")
+        if intro.isPlaying { intro.stop(runCompletion: false) }
         prefs.onboardingCompletedVersion = max(prefs.onboardingCompletedVersion, OnboardingPlan.version)
         let closing = notification.object as? NSWindow
         DispatchQueue.main.async { [weak self] in

@@ -1,3 +1,4 @@
+import Foundation
 import NudgeCore
 
 extension AISessionController {
@@ -13,6 +14,15 @@ extension AISessionController {
     // MARK: Developer previews (screenshots) — real events applied to a fresh machine.
 
     func devPreview(_ name: String) {
+        if let body = Self.devAnswers[name] { devShowAnswer(body); return }
+        // "<answer>-all": the same answer with "Show more" pressed.
+        if name.hasSuffix("-all"), let body = Self.devAnswers[String(name.dropLast(4))] {
+            devShowAnswer(body)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(name: IslandViewModel.devShowMore, object: nil)
+            }
+            return
+        }
         cancel()
         var m = TaskMachine()
         let steps = [TaskStep(id: "pick", title: "Choose a folder"), TaskStep(id: "scan", title: "Scan files (read-only)"),
@@ -48,4 +58,38 @@ extension AISessionController {
         showDeveloperState(m)
         if name != "background" { onNeedsAttention?() }
     }
+
+    // MARK: Answer previews (heykiki://dev/ai/preview/answer-<case>): the response cases from the brief.
+
+    /// A finished spoken-style answer, built from real events like a chat reply.
+    func devShowAnswer(_ body: String, title: String = "Kiki") {
+        cancel()
+        var m = TaskMachine()
+        func go(_ e: TaskEvent) { try? m.apply(e) }
+        go(.submitText("Preview question", activeApp: "Xcode"))
+        go(.plan(summary: "", steps: [TaskStep(id: "answer", title: "Answer")], provider: "On-device model"))
+        go(.stepStarted("answer", detail: ""))
+        go(.stepCompleted("answer", detail: ""))
+        go(.complete(AIResult(title: title, body: body)))
+        showDeveloperState(m)
+        onNeedsAttention?()
+    }
+
+    static let devAnswers: [String: String] = {
+        let long = (1...40).map { "Sentence number \($0) explains one more detail of the answer, so the text keeps going." }
+            .joined(separator: " ")
+        return [
+            "answer-empty": "",
+            "answer-word": "Yes.",
+            "answer-line": "It's 3:42 pm in London, and it's sunny.",
+            "answer-3lines": "Your next meeting is Design review at 4 pm.\nIt's in the Blue room, with Priya and Sam.\nYou have 18 minutes to get there.",
+            "answer-30lines": (1...30).map { "Line \($0): a short note that fills one row" }.joined(separator: "\n"),
+            "answer-2000": String(long.prefix(2000)),
+            "answer-url": "Here's the link: https://developer.apple.com/documentation/swiftui/scrollview/" + String(repeating: "averyveryverylongpathsegment/", count: 8) + "?query=notch&page=2&utm_source=heykiki",
+            "answer-code": "Use a guard so it returns early:\n```swift\nguard let url = URL(string: text) else {\n    return nil\n}\nlet (data, _) = try await URLSession.shared.data(from: url)\n```\nThen call it with `await load(text)`. **Tip:** keep it on a background task.",
+            "answer-emoji": "Nice work 🎉 You finished all 3 focus sessions today 💪 Time for a break ☕️",
+            "answer-rtl": "مرحبا! الساعة الآن الثالثة وأربعون دقيقة مساءً، والطقس مشمس في لندن.",
+            "answer-markdown": "## Three ways to speed it up\n1. **Cache** the parsed blocks.\n2. Avoid *repeated* layout passes.\n3. Use `LazyVStack` for long lists.\n\n> Measure before and after.\n\n- Short answers stay small\n  - nested points indent\n---\nThat's all.",
+        ]
+    }()
 }

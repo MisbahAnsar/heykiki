@@ -9,18 +9,26 @@ import NudgeCore
 
 enum Kiki {
     /// A colour that follows the window's appearance (Light / Dark), so every window re-colours at once.
-    static func dynamic(light: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 1), dark: (CGFloat, CGFloat, CGFloat, CGFloat)) -> Color {
+    /// With Increase Contrast on (System Settings › Accessibility › Display) the `contrast` pair is used instead, when given.
+    static func dynamic(light: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 1), dark: (CGFloat, CGFloat, CGFloat, CGFloat),
+                        contrastLight: (CGFloat, CGFloat, CGFloat, CGFloat)? = nil,
+                        contrastDark: (CGFloat, CGFloat, CGFloat, CGFloat)? = nil) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let c = isDark ? dark : light
+            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+            let highContrast = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+                || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            let c = (highContrast ? (isDark ? contrastDark : contrastLight) : nil) ?? (isDark ? dark : light)
             return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
         })
     }
     private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> (CGFloat, CGFloat, CGFloat, CGFloat) { (r, g, b, a) }
 
     static let ink = dynamic(light: rgb(0.07, 0.08, 0.11), dark: rgb(0.95, 0.95, 0.97))
-    static let ink2 = dynamic(light: rgb(0.25, 0.28, 0.34), dark: rgb(0.78, 0.79, 0.83))
-    static let ink3 = dynamic(light: rgb(0.42, 0.45, 0.51), dark: rgb(0.62, 0.64, 0.69))
+    static let ink2 = dynamic(light: rgb(0.25, 0.28, 0.34), dark: rgb(0.78, 0.79, 0.83),
+                              contrastLight: rgb(0.12, 0.13, 0.16), contrastDark: rgb(0.90, 0.91, 0.94))
+    static let ink3 = dynamic(light: rgb(0.42, 0.45, 0.51), dark: rgb(0.62, 0.64, 0.69),
+                              contrastLight: rgb(0.24, 0.26, 0.31), contrastDark: rgb(0.80, 0.81, 0.85))
     /// The near-black of the mascot tile and the Island: the same in every theme.
     static let night = Color(red: 0.07, green: 0.08, blue: 0.11)
     static let sun = Color(red: 0.98, green: 0.50, blue: 0.12)
@@ -41,13 +49,18 @@ enum Kiki {
 extension Kiki {
     /// Website tokens: page wash #f6f6f3, hairline #e9e9e5, muted card #fbfbf9 (and their dark twins).
     static let canvas = dynamic(light: rgb(0.965, 0.965, 0.953), dark: rgb(0.075, 0.078, 0.088))
-    static let line = dynamic(light: rgb(0.914, 0.914, 0.898), dark: rgb(1, 1, 1, 0.10))
+    static let line = dynamic(light: rgb(0.914, 0.914, 0.898), dark: rgb(1, 1, 1, 0.10),
+                              contrastLight: rgb(0.45, 0.45, 0.44), contrastDark: rgb(1, 1, 1, 0.45))
     static let cardMuted = dynamic(light: rgb(0.984, 0.984, 0.976), dark: rgb(0.105, 0.108, 0.12))
     /// Cards, the sidebar and text fields.
     static let card = dynamic(light: rgb(1, 1, 1), dark: rgb(0.135, 0.14, 0.155))
     static let sidebar = dynamic(light: rgb(1, 1, 1), dark: rgb(0.105, 0.108, 0.12))
     /// Selected row / pressed button: a soft tint over whatever is behind.
-    static let selection = dynamic(light: rgb(0, 0, 0, 0.055), dark: rgb(1, 1, 1, 0.10))
+    static let selection = dynamic(light: rgb(0, 0, 0, 0.055), dark: rgb(1, 1, 1, 0.10),
+                                   contrastLight: rgb(0, 0, 0, 0.14), contrastDark: rgb(1, 1, 1, 0.22))
+    /// Pointer over a row or plain button: half of `selection`.
+    static let hover = dynamic(light: rgb(0, 0, 0, 0.03), dark: rgb(1, 1, 1, 0.05),
+                               contrastLight: rgb(0, 0, 0, 0.08), contrastDark: rgb(1, 1, 1, 0.12))
     /// Main buttons: black in Light, white in Dark.
     static let primaryTop = dynamic(light: rgb(0.20, 0.21, 0.25), dark: rgb(1, 1, 1))
     static let primaryBottom = dynamic(light: rgb(0.07, 0.08, 0.11), dark: rgb(0.86, 0.87, 0.90))
@@ -60,11 +73,14 @@ extension NudgePreferences.ThemeChoice {
     /// What to force on every window: nil follows macOS (Match macOS and Glass).
     var appearance: NSAppearance? {
         switch self {
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
+        case .light: return NSAppearance(named: Self.increaseContrast ? .accessibilityHighContrastAqua : .aqua)
+        case .dark: return NSAppearance(named: Self.increaseContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
         case .system, .glass: return nil
         }
     }
+
+    /// Forcing plain Aqua would hide the user's Increase Contrast choice, so the high-contrast twin is used instead.
+    private static var increaseContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 }
 
 private struct KikiIsGlassKey: EnvironmentKey { static let defaultValue = false }
@@ -217,6 +233,34 @@ struct KikiSecondaryButton: ButtonStyle {
     }
 }
 
+/// A plain row button (sidebar, list rows): the row draws its own hover and selection; this adds the press dim.
+struct KikiRowButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+/// A quiet text button for links like "Open Hands-free" (accent colour, underline on hover).
+struct KikiLinkButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
+
+    private struct Label: View {
+        let configuration: ButtonStyleConfiguration
+        @LocalState private var hovered = false
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(Kiki.sun)
+                .underline(hovered)
+                .opacity(configuration.isPressed ? 0.6 : 1)
+                .onHover { hovered = $0 }
+                .contentShape(Rectangle())
+        }
+    }
+}
+
 // MARK: - Ghost mascot
 
 /// The HeyKiki ghost (same artwork as the menu bar icon).
@@ -360,7 +404,10 @@ struct KikiStatusPill: View {
 struct KikiPermissionCard: View {
     let kind: PermissionKind
     let state: PermissionState
+    /// Settings shows which pages use it and what stops working without it; the tour keeps it short.
+    var showsDetail = false
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -377,6 +424,11 @@ struct KikiPermissionCard: View {
                 Text(kind.reason)
                     .font(.system(size: 12)).foregroundStyle(Kiki.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                if showsDetail {
+                    Text(state == .granted ? "Used by \(kind.usedBy)." : "Used by \(kind.usedBy). \(kind.withoutIt)")
+                        .font(.system(size: 11)).foregroundStyle(Kiki.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let hint {
                     Text(hint).font(.system(size: 11)).foregroundStyle(Kiki.ink3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -390,7 +442,9 @@ struct KikiPermissionCard: View {
         }
         .padding(.horizontal, 15).padding(.vertical, 13)
         .kikiGlass(radius: 16, opacity: state == .granted || state == .unavailable ? 0.56 : 0.74)
-        .animation(.easeOut(duration: 0.2), value: state)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(kind.title), \(state.label)")
     }
 
     @ViewBuilder private var button: some View {
@@ -398,9 +452,12 @@ struct KikiPermissionCard: View {
         case .notDetermined:
             Button("Allow", action: action).buttonStyle(KikiPrimaryButton(compact: true))
                 .help("Shows the macOS permission prompt")
+                .accessibilityLabel("Allow \(kind.title)")
+                .accessibilityHint("Shows the macOS permission prompt")
         case .denied:
             Button("Open System Settings", action: action).buttonStyle(KikiSecondaryButton(compact: true))
                 .help("Opens Privacy & Security › \(kind.paneName)")
+                .accessibilityLabel("Open System Settings for \(kind.title)")
         case .needsAppRunning:
             Button("Open \(kind.targetAppName ?? "the app")", action: action).buttonStyle(KikiSecondaryButton(compact: true))
                 .help("macOS can only ask while \(kind.targetAppName ?? "the app") is open")

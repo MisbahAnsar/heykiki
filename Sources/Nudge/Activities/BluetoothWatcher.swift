@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import CoreBluetooth
 import IOBluetooth
 import NudgeCore
@@ -34,6 +34,10 @@ final class BluetoothWatcher: NSObject {
     /// Connect notifications fire at once for devices that are already connected: stay quiet for those.
     private var quietUntil = Date.distantPast
     private var batteryLookupInFlight = false
+    /// macOS drops Bluetooth devices when the Mac sleeps and re-adds them on wake: hold notices from sleep until
+    /// a few seconds after wake so the Island doesn't show a burst of "disconnected / connected".
+    private var asleep = false
+    private var sleepObservers: [NSObjectProtocol] = []
 
     static var hasUsageDescription: Bool {
         Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil
@@ -64,6 +68,9 @@ final class BluetoothWatcher: NSObject {
     func stop() {
         enabled = false
         connectNote?.unregister(); connectNote = nil
+        sleepObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        sleepObservers.removeAll()
+        asleep = false
         disconnectNotes.values.forEach { $0.unregister() }
         disconnectNotes.removeAll()
         central?.delegate = nil
@@ -95,9 +102,23 @@ final class BluetoothWatcher: NSObject {
     private func beginWatching() {
         guard enabled, connectNote == nil else { return }
         quietUntil = Date().addingTimeInterval(2)
+        if sleepObservers.isEmpty {
+            let ws = NSWorkspace.shared.notificationCenter
+            sleepObservers.append(ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.asleep = true }
+            })
+            sleepObservers.append(ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.asleep = false
+                    self.quietUntil = StabilityPolicy.quietUntilAfterWake(Date())
+                }
+            })
+        }
         connectNote = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
         let ok = connectNote != nil
         Self.status = ok ? .watching : .unavailable
+        if !ok { ErrorLog.warning("Bluetooth connect notifications unavailable", category: "bluetooth") }
         Log.app.info("Bluetooth watcher: \(ok ? "watching" : "unavailable", privacy: .public)")
     }
 
@@ -107,7 +128,7 @@ final class BluetoothWatcher: NSObject {
         if disconnectNotes[key] == nil {
             disconnectNotes[key] = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
         }
-        guard Date() >= quietUntil else { return }
+        guard !asleep, Date() >= quietUntil else { return }
         post(device, connected: true)
     }
 
@@ -116,6 +137,7 @@ final class BluetoothWatcher: NSObject {
         let key = device.addressString ?? device.name ?? ""
         disconnectNotes.removeValue(forKey: key)?.unregister()
         onBattery?(device.name ?? "", nil)
+        guard !asleep, Date() >= quietUntil else { return }
         post(device, connected: false)
     }
 

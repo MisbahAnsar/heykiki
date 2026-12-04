@@ -3,21 +3,23 @@ import NudgeCore
 // MARK: - Kiki answers questions
 
 extension AISessionController {
+    /// An answer HeyKiki already knows (who made Kiki, the time or date): shown and said as it is, no model involved.
+    func runFixedAnswer(_ line: String, detail: String) async {
+        let question = data.utterance
+        plan = [PlannedStep(step: TaskStep(id: "about", title: "Answer"), startDetail: detail) { s in
+            s.chat.add(question: question, answer: line)
+            s.data.output = line
+            s.data.result = AIResult(title: "Kiki", body: line)
+            s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
+            return "Done"
+        }]
+        send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
+        await runSteps()
+    }
+
     func runChat(provider: LLMProvider, availability: ProviderAvailability) async {
         // "Who made you?": a fixed answer, not the model's guess.
-        if let line = KikiIdentity.answer(for: data.utterance) {
-            let question = data.utterance
-            plan = [PlannedStep(step: TaskStep(id: "about", title: "Answer"), startDetail: "About Kiki") { s in
-                s.chat.add(question: question, answer: line)
-                s.data.output = line
-                s.data.result = AIResult(title: "Kiki", body: line)
-                s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
-                return "Done"
-            }]
-            send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
-            await runSteps()
-            return
-        }
+        if let line = KikiIdentity.answer(for: data.utterance) { await runFixedAnswer(line, detail: "About Kiki"); return }
         guard availability.isAvailable else { send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return }
         let question = data.utterance
         let remote = !provider.kind.isLocal

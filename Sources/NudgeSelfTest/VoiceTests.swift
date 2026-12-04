@@ -1,0 +1,222 @@
+import Foundation
+import CoreGraphics
+import NudgeCore
+
+// Voice UX: the voice state the notch reads, when hands-free may listen, how levels become bars, and the compact
+// listening panel's size.
+
+func voiceTests() {
+    voiceStateTests()
+    handsFreePolicyTests()
+    meetingPauseTests()
+    voiceLevelTests()
+    listeningLayoutTests()
+    wakePhraseTests()
+    quickAnswerTests()
+}
+
+private func voiceStateTests() {
+    func r(_ st: AIStage?, armed: Bool = false, speaking: Bool = false, typing: Bool = false) -> VoiceState {
+        VoiceState.resolve(stage: st, handsFreeArmed: armed, speaking: speaking, typing: typing)
+    }
+    check(r(nil) == .idle && r(.idle) == .idle, "voice state: nothing going on is idle")
+    check(r(nil, armed: true) == .wakeWordArmed, "voice state: hands-free waiting is armed")
+    check(r(.listening) == .listening && r(.transcribing, armed: true) == .listening, "voice state: capturing speech is listening")
+    check(r(.listening, typing: true) == .idle && r(.listening, armed: true, typing: true) == .wakeWordArmed, "voice state: typing a request isn't listening")
+    check([AIStage.thinking, .planning, .running].allSatisfy { r($0) == .thinking && r($0, armed: true) == .thinking }, "voice state: thinking, planning, running are thinking")
+    check(r(.completed, speaking: true) == .speaking && r(nil, speaking: true) == .speaking, "voice state: her voice playing is speaking")
+    check(r(.running, speaking: true) == .speaking, "voice state: speaking shows over thinking (it's what you hear)")
+    check(r(.listening, speaking: true) == .listening, "voice state: listening wins over speaking (the mic is what matters)")
+    check(r(.failed) == .error && r(.failed, armed: true) == .error, "voice state: a failed session is an error")
+    check(r(.completed) == .idle && r(.cancelled, armed: true) == .wakeWordArmed && r(.needsApproval, armed: true) == .wakeWordArmed,
+          "voice state: waiting on you or finished falls back to armed / idle")
+    // Every combination resolves to something, and only these.
+    var all = Set<VoiceState>()
+    for st in [nil, AIStage.idle, .listening, .transcribing, .thinking, .planning, .running, .needsApproval, .completed, .failed, .cancelled] {
+        for armed in [false, true] { for sp in [false, true] { for ty in [false, true] { all.insert(r(st, armed: armed, speaking: sp, typing: ty)) } } }
+    }
+    check(all == Set(VoiceState.allCases), "voice state: every state is reachable (\(all.count) of \(VoiceState.allCases.count))")
+    check(VoiceState.idle.mood == nil && VoiceState.wakeWordArmed.mood == nil && VoiceState.listening.mood == .listening
+          && VoiceState.thinking.mood == .thinking && VoiceState.speaking.mood == .speaking && VoiceState.error.mood == .idle, "voice state: ghost moods")
+    check(VoiceState.allCases.filter(\.isActive) == [.listening, .thinking, .speaking, .error], "voice state: active states")
+    check(VoiceState.allCases.allSatisfy { !$0.accessibilityLabel.isEmpty }, "voice state: every state has a VoiceOver label")
+}
+
+private func handsFreePolicyTests() {
+    typealias P = HandsFreePolicy
+    let ready = P.Inputs(enabled: true)
+    check(P.shouldListen(ready), "hands-free: on, allowed and free listens")
+    check(P.pause(P.Inputs(enabled: false)) == .off, "hands-free: off by default")
+    var i = ready; i.micAuthorized = false
+    check(P.pause(i) == .needsPermission, "hands-free: no microphone access, no listening")
+    i = ready; i.speechAuthorized = false
+    check(P.pause(i) == .needsPermission, "hands-free: no speech access, no listening")
+    i = ready; i.screenLocked = true
+    check(P.pause(i) == .screenLocked, "hands-free: paused while the screen is locked")
+    i = ready; i.asleep = true
+    check(P.pause(i) == .asleep, "hands-free: paused while asleep")
+    i = ready; i.kikiSpeaking = true
+    check(P.pause(i) == .kikiSpeaking, "hands-free: never listens to Kiki herself")
+    i = ready; i.inCooldown = true
+    check(P.pause(i) == .kikiSpeaking, "hands-free: short cooldown after she stops")
+    for st in [AIStage.listening, .transcribing, .thinking, .planning, .running, .needsApproval] {
+        i = ready; i.stage = st
+        check(P.pause(i) == .kikiBusy, "hands-free: paused while a session is \(st.rawValue)")
+    }
+    for st in [AIStage.idle, .completed, .failed, .cancelled] {
+        i = ready; i.stage = st
+        check(P.shouldListen(i), "hands-free: listens again once a session is \(st.rawValue)")
+    }
+    i = ready; i.inMeeting = true
+    check(P.pause(i) == .inMeeting, "hands-free: paused during a video meeting")
+    i = ready; i.backingOff = true
+    check(P.pause(i) == .retrying, "hands-free: waits while retrying a busy microphone")
+    // Mid-command: the microphone stays with the command even though the session is "listening".
+    i = ready; i.stage = .transcribing; i.capturing = true; i.inMeeting = true
+    check(P.shouldListen(i), "hands-free: a command being spoken isn't cut off")
+    i.screenLocked = true
+    check(P.pause(i) == .screenLocked, "hands-free: locking the screen ends even a command")
+    i = ready; i.capturing = true; i.enabled = false
+    check(P.pause(i) == .off, "hands-free: turning it off ends even a command")
+    // The first reason given is the one a user would want to read.
+    var many = P.Inputs(enabled: true, micAuthorized: false, kikiSpeaking: true, screenLocked: true, asleep: true, inMeeting: true)
+    check(P.pause(many) == .needsPermission, "hands-free: missing access is reported first")
+    many.micAuthorized = true
+    check(P.pause(many) == .asleep, "hands-free: then sleep, lock, speaking, busy, meeting")
+    check(P.Pause.off.explanation == "Off" && P.Pause.inMeeting.explanation.contains("meeting"), "hands-free: plain explanations")
+    check(P.retryDelay(afterFailures: 0) == nil && P.retryDelay(afterFailures: 1) == 1 && P.retryDelay(afterFailures: 4) == 30
+          && P.retryDelay(afterFailures: 5) == nil, "hands-free: retries back off, then stop")
+    check(zip(P.retryDelays, P.retryDelays.dropFirst()).allSatisfy { $0 < $1 }, "hands-free: each retry waits longer")
+    check(P.speakingCooldown > 0.3 && P.speakingCooldown < 2, "hands-free: cooldown is short")
+}
+
+private func meetingPauseTests() {
+    let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    let link = URL(string: "https://meet.example.com/abc")
+    func m(_ startMin: Double, _ endMin: Double, link: URL? = link, allDay: Bool = false, declined: Bool = false, canceled: Bool = false) -> MeetingCandidate {
+        MeetingCandidate(id: UUID().uuidString, title: "Sync", start: now.addingTimeInterval(startMin * 60), end: now.addingTimeInterval(endMin * 60),
+                         isAllDay: allDay, isCanceled: canceled, isDeclined: declined, link: link)
+    }
+    typealias P = HandsFreePolicy
+    check(P.meetingInProgress([m(-10, 20)], now: now), "hands-free meeting: a call in progress pauses")
+    check(!P.meetingInProgress([m(5, 30)], now: now) && !P.meetingInProgress([m(-30, -1)], now: now), "hands-free meeting: not before or after")
+    check(!P.meetingInProgress([m(-10, 20, link: nil)], now: now), "hands-free meeting: a block without a call link doesn't pause")
+    check(!P.meetingInProgress([m(-10, 20, allDay: true)], now: now), "hands-free meeting: all-day events don't pause")
+    check(!P.meetingInProgress([m(-10, 20, declined: true)], now: now) && !P.meetingInProgress([m(-10, 20, canceled: true)], now: now),
+          "hands-free meeting: declined or cancelled calls don't pause")
+    check(P.meetingInProgress([m(-10, 0)], now: now) == false && P.meetingInProgress([m(0, 10)], now: now), "hands-free meeting: start counts, end doesn't")
+    check(P.nextMeetingChange([m(-10, 20), m(40, 70)], now: now) == now.addingTimeInterval(20 * 60), "hands-free meeting: wakes at the end of the call")
+    check(P.nextMeetingChange([m(40, 70)], now: now) == now.addingTimeInterval(40 * 60), "hands-free meeting: wakes at the next start")
+    check(P.nextMeetingChange([m(40, 70, link: nil), m(-90, -60)], now: now) == nil, "hands-free meeting: nothing to wait for")
+}
+
+private func voiceLevelTests() {
+    typealias V = VoiceLevels
+    let up = V.smooth(previous: 0, input: 1, dt: 0.05)
+    let down = 1 - V.smooth(previous: 1, input: 0, dt: 0.05)
+    check(up > 0.5 && up < 1, "levels: a syllable shows almost at once (\(up))")
+    check(down > 0 && down < up / 2, "levels: falls slower than it rises (no flicker between words)")
+    check(V.smooth(previous: 0.4, input: 0.4, dt: 0.1) == 0.4 && V.smooth(previous: 0.3, input: 0.9, dt: 0) == 0.3, "levels: steady stays, no time no change")
+    check(V.smooth(previous: 0.5, input: 7, dt: 1) <= 1 && V.smooth(previous: 0.5, input: -3, dt: 1) >= 0 && V.smooth(previous: 0, input: .nan, dt: 1) == 0,
+          "levels: clamped to 0…1, NaN is silence")
+    var x = 0.0
+    for _ in 0..<30 { x = V.smooth(previous: x, input: 0.8, dt: 1.0 / 15) }
+    check(abs(x - 0.8) < 0.01, "levels: settles on the input")
+    check(V.fromDecibels(-160) == 0 && V.fromDecibels(-50) == 0 && V.fromDecibels(-8) == 1 && V.fromDecibels(0) == 1, "levels: decibels map like the mic")
+    check(V.fromDecibels(-29) > 0.4 && V.fromDecibels(-29) < 0.6 && V.fromDecibels(.nan) == 0 && V.fromDecibels(-.infinity) == 0, "levels: decibel midpoint, bad values")
+
+    let quiet = V.barHeights(level: 0, count: 5), loud = V.barHeights(level: 1, count: 5)
+    check(quiet.count == 5 && quiet.allSatisfy { abs($0 - 0.18) < 1e-9 }, "bars: silence rests on the floor, never flat-zero")
+    check(loud.allSatisfy { $0 > 0.18 && $0 <= 1 } && loud[2] >= loud[0] && loud[2] >= loud[4], "bars: loud fills, centre highest")
+    check(V.barHeights(level: 0.5, count: 7).reduce(0, +) < V.barHeights(level: 0.9, count: 7).reduce(0, +), "bars: louder is taller")
+    check(V.barHeights(level: 1, count: 0).isEmpty && V.barHeights(level: 1, count: 1).count == 1, "bars: zero and one bar")
+    for phase in stride(from: 0.0, through: 6.0, by: 0.37) {
+        let wide = V.barHeights(level: 0.8, count: 31, phase: phase, variation: 0.4)
+        if !wide.allSatisfy({ $0 >= 0.18 && $0 <= 1 }) { check(false, "bars: wide waveform stays in range at phase \(phase)"); break }
+    }
+    let wide = V.barHeights(level: 0.8, count: 31, phase: 1, variation: 0.4), narrow = V.barHeights(level: 0.8, count: 31, phase: 1)
+    func spread(_ a: [Double]) -> Double { (a.max() ?? 0) - (a.min() ?? 0) }
+    check(spread(wide) > spread(narrow), "bars: more variation for the wide listening waveform")
+    let env = stride(from: 0.0, to: 5, by: 0.013).map(V.speakingEnvelope)
+    check(env.allSatisfy { $0 >= 0.25 - 1e-9 && $0 <= 0.75 + 1e-9 } && spread(env) > 0.3, "bars: synthetic speaking envelope moves within 0.25…0.75")
+    check(V.shimmerOffsets(count: 5) == [0, 0.2, 0.4, 0.6, 0.8] && V.shimmerOffsets(count: 1) == [0] && V.shimmerOffsets(count: 0).isEmpty, "bars: shimmer travels left to right")
+    check(V.breathRest < V.breathPeak && V.breathPeak < 0.5 && V.breathPeriod >= 2.5, "bars: armed breathing is low and slow")
+    check(V.maxUpdateRate <= 30, "bars: no more than 30 updates a second")
+}
+
+private func listeningLayoutTests() {
+    typealias L = ListeningLayout
+    var s = AISnapshot(); s.stage = .listening
+    check(L.handles(s), "listening panel: claims listening")
+    s.typing = true
+    check(!L.handles(s) && L.hint(for: s) == nil, "listening panel: typing keeps today's card")
+    for st in [AIStage.idle, .planning, .running, .needsApproval, .completed, .failed, .cancelled] {
+        var x = AISnapshot(); x.stage = st
+        if L.handles(x) || L.hint(for: x) != nil { check(false, "listening panel: leaves \(st.rawValue) to the answer cards"); return }
+    }
+    check(true, "listening panel: leaves other stages to the answer cards")
+
+    func snap(_ st: AIStage, _ t: String) -> AISnapshot { var x = AISnapshot(); x.stage = st; x.transcript = t; return x }
+    let empty = L.hint(for: snap(.listening, ""))!
+    let short = L.hint(for: snap(.transcribing, "What time is it"))!
+    let long = L.hint(for: snap(.transcribing, String(repeating: "remind me to send the slides tomorrow ", count: 10)))!
+    let think = L.hint(for: snap(.thinking, "What time is it"))!
+    let thinkLong = L.hint(for: snap(.thinking, String(repeating: "remind me to send the slides tomorrow ", count: 10)))!
+    check(Set([empty.width, short.width, long.width, think.width, thinkLong.width]) == [L.width], "listening panel: one width through listening and thinking (no sideways jump)")
+    check(empty.contentHeight == short.contentHeight && short.contentHeight == think.contentHeight, "listening panel: one line of words keeps the same height into thinking")
+    check(long.contentHeight == CGFloat(L.maxListeningLines) * L.lineHeight + L.bodyAdjust, "listening panel: long speech caps at three lines")
+    check(thinkLong.contentHeight == CGFloat(L.maxThinkingLines) * L.lineHeight + L.bodyAdjust, "listening panel: the question caps at two lines while thinking")
+    check(L.lines(for: snap(.transcribing, "   ")) == 1, "listening panel: blank words count as one line")
+    // More compact than the card it replaced, at every transcript length; AISizing now defers to it.
+    for t in ["", "What time is it", String(repeating: "word ", count: 40)] {
+        // The old listening card: 440 wide, 36 + 16 per transcript line (up to 3), before AISizing routed here.
+        let oldLines = t.isEmpty ? 1 : min(3, Int((Double(t.count) / 58).rounded(.up)))
+        let old = AISizeHint(contentHeight: 36 + CGFloat(oldLines) * 16, width: 440), new = L.hint(for: snap(.transcribing, t))!
+        if !(new.width < old.width && new.contentHeight <= old.contentHeight) {
+            check(false, "listening panel: smaller than the old card for \(t.count) characters"); return
+        }
+    }
+    check(true, "listening panel: smaller than the old listening card")
+    check(AISizing.hint(for: snap(.transcribing, "What time is it")) == L.hint(for: snap(.transcribing, "What time is it")), "listening panel: AISizing uses its size")
+}
+
+private func wakePhraseTests() {
+    // The brief's phrases, including a question in the same breath.
+    check(WakeWord.match("Hi Kiki") == "" && WakeWord.match("hi kiki.") == "", "wake: Hi Kiki")
+    check(WakeWord.match("Hey Kiki, what's this?") == "what's this?", "wake: Hey Kiki, what's this? keeps the question")
+    check(WakeWord.match("Hey Kiki what time is it") == "what time is it", "wake: same-breath question without a comma")
+    check(WakeWord.match("Hi Kiki, what time is it?") == "what time is it?", "wake: Hi Kiki with a question")
+    check(WakeWord.match("so I said hey kiki what's the weather") == "what's the weather", "wake: mid-sentence wake phrase")
+    check(WakeWord.match("hey kiki hey kiki stop") == "stop", "wake: the last wake phrase starts the command")
+    check(WakeWord.match("what time is it") == nil && WakeWord.match("hey there") == nil, "wake: no wake phrase, nothing")
+}
+
+private func quickAnswerTests() {
+    typealias Q = QuickAnswer
+    for t in ["What time is it?", "what's the time", "Hey Kiki, what time is it now?", "time please", "What time is it right now",
+              "Kiki what's the current time", "can you tell me the time"] {
+        if Q.kind(t) != .time { check(false, "quick answer: '\(t)' is the time"); return }
+    }
+    check(true, "quick answer: time questions")
+    check(Q.kind("What's the date today?") == .date && Q.kind("what is today's date") == .date, "quick answer: date questions")
+    check(Q.kind("What day is it?") == .day && Q.kind("what day is today") == .day, "quick answer: day questions")
+    check(Q.kind("what's the date and time") == .timeAndDate, "quick answer: both")
+    for t in ["what time is it in Tokyo", "what time is the meeting", "set a timer", "time to go home", "what day is Christmas this year",
+              "remind me at the time of lunch", "", "summarize this folder"] {
+        if Q.kind(t) != nil { check(false, "quick answer: '\(t)' goes to the model"); return }
+    }
+    check(true, "quick answer: anything more goes to the usual path")
+    let now = Date(timeIntervalSince1970: 1_796_434_440)   // Sat 5 Dec 2026 01:34 UTC
+    let us = Locale(identifier: "en_US"), utc = TimeZone(identifier: "UTC")!
+    let time = Q.answer("what time is it", now: now, locale: us, timeZone: utc) ?? ""
+    let date = Q.answer("what's the date", now: now, locale: us, timeZone: utc) ?? ""
+    check(time.hasPrefix("It's 1:34") && time.hasSuffix("AM."), "quick answer: says the time plainly (\(time))")
+    check(date.contains("Saturday") && date.contains("December") && date.contains("2026"), "quick answer: says the date plainly (\(date))")
+    check(Q.answer("what day is it", now: now, locale: us, timeZone: utc) == "It's Saturday.", "quick answer: says the day")
+    check(Q.answer("tell me a joke", now: now) == nil, "quick answer: nothing for other questions")
+    // Kiki's persona: friendly, factual, short. Never flirty or poetic.
+    let persona = KikiPersona.voiceStyle.lowercased()
+    check(!persona.contains("playful") && persona.contains("never flirt") && persona.contains("answer only what"), "persona: friendly and factual, never flirty")
+    check(KikiPersona.voiceStyle.contains("Misbah Ansari") && ChatPrompt.instructions.contains("Misbah Ansari"), "persona: still knows its maker")
+    check(ChatPrompt.instructions.contains("closing remark"), "persona: no closing remarks after the answer")
+}

@@ -50,6 +50,7 @@ struct ClosedIslandView: View {
         }
         i.meetingStart = closed.meetingStart
         i.lowBattery = closed.lowBattery
+        i.voice = closed.voice
         return i
     }
 
@@ -111,6 +112,13 @@ struct ClosedIslandView: View {
         }
     }
 
+    /// The microphone level while listening: the session's (hotkey or hands-free), or the demo assistant's.
+    private var listeningLevel: Double {
+        if let s = session { return s.level }
+        if case .listening(let level)? = phase { return level }
+        return 0
+    }
+
     private func mood(_ signal: ClosedSignal) -> KikiMood {
         if case .kiki(let m) = signal { return m }
         return .idle
@@ -125,21 +133,30 @@ struct ClosedIslandView: View {
             }
             .foregroundStyle(Color.orange)
         case .kiki(let mood):
-            if mood == .speaking {
-                VoiceWaveform(level: 0.7, tint: .white, bars: 4, height: 12)
-            } else if let s = session {
+            if let s = session, s.typing {
                 AICompactTrailing(s: s)
+            } else if mood == .listening {
+                VoiceBars(mode: .listening, level: listeningLevel, reduceMotion: reduceMotion)
+            } else if mood == .speaking {
+                VoiceBars(mode: .speaking, output: closed.outputLevel, reduceMotion: reduceMotion)
             } else if case .working(let t)? = phase {
                 ProgressRing(progress: t.status == .running ? t.progress : 1, tint: t.status == .failed ? .red : aiAccent, size: 15)
+            } else if mood == .thinking {
+                ProcessingSpinner(reduceMotion: reduceMotion)
+            } else if let s = session {
+                AICompactTrailing(s: s)
             } else if case .error? = phase {
                 Image(systemName: "exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)
-            } else if case .thinking? = phase {
-                ThinkingIndicator(tint: aiAccent, size: 13)
-            } else if case .listening(let level)? = phase {
-                VoiceWaveform(level: level, tint: aiAccent, bars: 4, height: 14)
             } else {
-                VoiceWaveform(level: 0.7, tint: .white, bars: 4, height: 12)
+                VoiceBars(mode: .speaking, output: closed.outputLevel, reduceMotion: reduceMotion)
             }
+        case .armed:
+            VoiceBars(mode: .armed, reduceMotion: reduceMotion)
+        case .voiceError:
+            Image(systemName: "mic.slash.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.orange)
+                .accessibilityLabel(VoiceState.error.accessibilityLabel)
         case .timer(let t):
             TimelineView(.periodic(from: .now, by: 1)) { context in clock(t, at: context.date, color: t.tint) }
         case .pausedTimer(let t):

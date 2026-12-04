@@ -104,6 +104,11 @@ public struct IslandLayout: Equatable, Sendable {
 
     /// The body width excluding the ears.
     public var bodyWidth: CGFloat { size.width - 2 * earRadius }
+
+    public init(size: CGSize, bottomRadius: CGFloat, earRadius: CGFloat, topOffset: CGFloat, notchInset: CGFloat, wingWidth: CGFloat) {
+        self.size = size; self.bottomRadius = bottomRadius; self.earRadius = earRadius
+        self.topOffset = topOffset; self.notchInset = notchInset; self.wingWidth = wingWidth
+    }
 }
 
 public enum IslandGeometry {
@@ -114,9 +119,19 @@ public enum IslandGeometry {
     public static let liveWing: CGFloat = 34
 
     /// `ai`: what Kiki is showing, so the expanded card is only as big as it needs to be.
+    /// `bounds`: the largest size the Island may take on this screen (`maxExpandedSize`); nil keeps the old behaviour.
     public static func layout(presentation: IslandPresentation, content: IslandContentKind, notch: NotchInfo,
                               style: IslandStyle, floatingTopOffset: CGFloat, ai: AISizeHint? = nil,
-                              compactWing: CGFloat = wing) -> IslandLayout {
+                              compactWing: CGFloat = wing, bounds: CGSize? = nil) -> IslandLayout {
+        let l = unclampedLayout(presentation: presentation, content: content, notch: notch, style: style,
+                                floatingTopOffset: floatingTopOffset, ai: ai, compactWing: compactWing)
+        guard let bounds else { return l }
+        return clamped(l, to: bounds)
+    }
+
+    private static func unclampedLayout(presentation: IslandPresentation, content: IslandContentKind, notch: NotchInfo,
+                                        style: IslandStyle, floatingTopOffset: CGFloat, ai: AISizeHint?,
+                                        compactWing: CGFloat) -> IslandLayout {
         switch style {
         case .attached: return attached(presentation, content, notch, ai, compactWing)
         // Above the Dock it is the same capsule; `floatingTopOffset` is then the gap above the Dock.
@@ -283,5 +298,79 @@ public enum IslandGeometry {
         if area.height > h { cy = min(area.maxY - h / 2, max(area.minY + h / 2, cy)) } else { cy = area.midY }
         let x = style == .sideLeft ? area.minX : area.maxX - size.width
         return CGRect(x: x.rounded(), y: (cy - size.height / 2).rounded(), width: size.width, height: size.height)
+    }
+}
+
+// MARK: - Maximum size (contract 5.4)
+
+extension IslandGeometry {
+    /// Room kept between the Island and the far edge of its panel, so the drop shadow isn't cut off.
+    public static let shadowRoom: CGFloat = 18
+    /// The expanded Island never takes more than this share of the screen's width…
+    public static let maxWidthShare: CGFloat = 0.40
+    /// …or of its height (attached: measured below the notch).
+    public static let maxHeightShare: CGFloat = 0.36
+    /// Widest expanded Island on any screen (wide external displays included).
+    public static let maxExpandedWidth: CGFloat = 560
+    /// Tallest side card (unchanged from the side layout's own cap).
+    public static let maxSideHeight: CGFloat = 480
+
+    /// The space the panel leaves for the Island in a style, after `topOffset` (the gap to the anchored edge) and the
+    /// shadow. Anything bigger would be clipped by the panel itself.
+    public static func panelFit(style: IslandStyle, topOffset: CGFloat) -> CGSize {
+        let ws = windowSize(for: style)
+        switch style {
+        case .attached, .floating, .dock:
+            return CGSize(width: ws.width - 2 * shadowRoom, height: max(0, ws.height - topOffset - shadowRoom))
+        case .sideLeft, .sideRight:
+            return CGSize(width: max(0, ws.width - topOffset - shadowRoom), height: ws.height - 2 * shadowRoom)
+        }
+    }
+
+    /// Largest expanded Island for this screen and style: never covers more than a set share of the screen, never
+    /// the menu bar beyond the Island's own row, and always fits the panel (`windowSize(for:)`).
+    /// `screen` is the display's full size and `visible` its `visibleFrame` (only its size is used, so global
+    /// coordinates are fine). `topOffset` is the layout's gap to its anchored edge, the same value passed to
+    /// `layout(…floatingTopOffset:)`; nil estimates it (attached 0, floating below the menu bar, dock and side 8).
+    public static func maxExpandedSize(style: IslandStyle, screen: CGSize, visible: CGRect, notch: NotchInfo,
+                                       topOffset: CGFloat? = nil) -> CGSize {
+        let off: CGFloat = topOffset ?? {
+            switch style {
+            case .attached: return 0
+            case .floating: return notch.height + 8
+            case .dock, .sideLeft, .sideRight: return 8
+            }
+        }()
+        let fit = panelFit(style: style, topOffset: off)
+        // A display that reports nothing useful (0 × 0) is limited by the panel alone.
+        let sw = screen.width > 0 ? screen.width : .greatestFiniteMagnitude
+        let sh = screen.height > 0 ? screen.height : .greatestFiniteMagnitude
+        let vh = visible.height > 0 ? visible.height : sh
+        switch style {
+        case .attached, .floating, .dock:
+            let w = min(maxExpandedWidth, sw * maxWidthShare, fit.width)
+            // Attached hangs from the top edge, so the notch row counts on top of the share.
+            let notchRow = style == .attached ? notch.height : 0
+            let h = min(fit.height, sh * maxHeightShare + notchRow, vh * 0.5 + notchRow)
+            return CGSize(width: max(0, w.rounded(.down)), height: max(0, h.rounded(.down)))
+        case .sideLeft, .sideRight:
+            let w = min(fit.width, max(sideCardWidth, sw * 0.30))
+            let h = min(maxSideHeight, fit.height, vh * 0.75)
+            return CGSize(width: max(0, w.rounded(.down)), height: max(0, h.rounded(.down)))
+        }
+    }
+
+    /// The same layout clamped to `bounds` (width and height); radii are kept consistent with the new size, and the
+    /// notch row and ears are never squeezed away.
+    public static func clamped(_ layout: IslandLayout, to bounds: CGSize) -> IslandLayout {
+        var l = layout
+        let minW = 2 * l.earRadius + 2 * min(l.bottomRadius, 12)
+        let minH = l.notchInset + 2 * min(l.bottomRadius, 12)
+        let w = min(l.size.width, max(bounds.width, minW))
+        let h = min(l.size.height, max(bounds.height, minH))
+        guard w != l.size.width || h != l.size.height else { return l }
+        l.size = CGSize(width: w, height: h)
+        l.bottomRadius = min(l.bottomRadius, h / 2, (w - 2 * l.earRadius) / 2)
+        return l
     }
 }

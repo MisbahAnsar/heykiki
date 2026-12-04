@@ -44,6 +44,30 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// What still works, and what doesn't, if the user says no. Shown under the reason in Settings › Permissions.
+    public var withoutIt: String {
+        switch self {
+        case .automationSpotify: return "Without it the Island can't see or control the Spotify app."
+        case .automationBrave: return "Without it Spotify playing in Brave won't show up."
+        case .accessibility: return "Without it media keys for web players and \u{201C}explain this selection\u{201D} don't work."
+        case .microphone: return "Without it you can still type to Kiki; talking to her and hands-free \u{201C}Hey Kiki\u{201D} are off."
+        case .speech: return "Without it Kiki can't understand what you say. Typing still works."
+        case .calendar: return "Without it the Island doesn't show meetings."
+        case .bluetooth: return "Without it you won't see device connect notices or AirPods battery."
+        }
+    }
+
+    /// The Settings page or activity that uses this permission, for "Used by …".
+    public var usedBy: String {
+        switch self {
+        case .automationSpotify, .automationBrave: return "Music"
+        case .accessibility: return "Music, Kiki voice"
+        case .microphone, .speech: return "Kiki voice, Hands-free"
+        case .calendar: return "Calendar activity"
+        case .bluetooth: return "Bluetooth activity"
+        }
+    }
+
     /// Optional permissions don't block anything in the free Island.
     public var isOptional: Bool { self == .microphone || self == .speech || self == .accessibility }
 
@@ -140,6 +164,119 @@ public enum OnboardingPlan {
     /// True when every required (non-optional) permission is granted.
     public static func requiredGranted(_ states: [PermissionKind: PermissionState], for kinds: [PermissionKind]) -> Bool {
         kinds.filter { !$0.isOptional }.allSatisfy { states[$0] == .granted || states[$0] == .unavailable }
+    }
+}
+
+// MARK: - Welcome tour steps
+
+/// The welcome tour, in order. The app's OnboardingView shows one page per step.
+public enum OnboardingStep: Int, CaseIterable, Sendable {
+    case welcome, activities, permissions, handsFree, shortcut, done
+
+    public var label: String {
+        switch self {
+        case .welcome: return "Welcome"
+        case .activities: return "Activities"
+        case .permissions: return "Permissions"
+        case .handsFree: return "Hands-free"
+        case .shortcut: return "Talk to Kiki"
+        case .done: return "Done"
+        }
+    }
+
+    /// The footer's main button.
+    public var primaryTitle: String {
+        switch self {
+        case .welcome: return "Get started"
+        case .done: return "Start using HeyKiki"
+        default: return "Continue"
+        }
+    }
+
+    /// Optional steps get a "Skip" button next to Continue.
+    public var isSkippable: Bool { self == .handsFree }
+    public var showsBack: Bool { self != .welcome && self != .done }
+
+    public func moved(_ delta: Int) -> OnboardingStep? { OnboardingStep(rawValue: rawValue + delta) }
+
+    /// "Step 3 of 6, Permissions" for VoiceOver and the footer.
+    public var progressText: String { "\(rawValue + 1) of \(Self.allCases.count) \u{00B7} \(label)" }
+}
+
+// MARK: - Kiki's hello from the notch (first launch)
+
+/// Timing for the intro where the notch opens, Kiki says hello in text, and the notch closes again before the
+/// welcome window appears. Pure so it can be tested; the view samples it while it runs (about 5 s, then nothing).
+public struct NotchIntroScript: Equatable, Sendable {
+    public enum Phase: Equatable, Sendable { case opening, talking, holding, closing, finished }
+
+    public var lines: [String]
+    public var reduceMotion: Bool
+    public var charactersPerSecond: Double = 32
+    public var linePause: Double = 0.32
+
+    public init(lines: [String] = NotchIntroScript.defaultLines, reduceMotion: Bool = false) {
+        self.lines = lines
+        self.reduceMotion = reduceMotion
+    }
+
+    public static let defaultLines = ["Hi, I\u{2019}m Kiki.", "I live up here, in your notch."]
+
+    /// Reduce Motion: a short fade in and out, the text shown whole, a little longer to read it.
+    public var openDuration: Double { reduceMotion ? 0.2 : 0.62 }
+    public var closeDuration: Double { reduceMotion ? 0.2 : 0.42 }
+    public var holdDuration: Double { reduceMotion ? 2.6 : 1.5 }
+
+    public var talkDuration: Double {
+        guard !reduceMotion else { return 0 }
+        let chars = lines.reduce(0) { $0 + $1.count }
+        return Double(chars) / charactersPerSecond + linePause * Double(max(0, lines.count - 1))
+    }
+
+    public var talkStart: Double { openDuration }
+    public var holdStart: Double { talkStart + talkDuration }
+    public var closeStart: Double { holdStart + holdDuration }
+    public var totalDuration: Double { closeStart + closeDuration }
+
+    public func phase(at t: Double) -> Phase {
+        if t < talkStart { return .opening }
+        if t < holdStart { return .talking }
+        if t < closeStart { return .holding }
+        if t < totalDuration { return .closing }
+        return .finished
+    }
+
+    /// How open the notch is, 0 (hardware notch) … 1 (fully open). Eased, never outside 0…1.
+    public func openness(at t: Double) -> Double {
+        func ease(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
+        switch phase(at: t) {
+        case .opening: return ease(t / openDuration)
+        case .talking, .holding: return 1
+        case .closing: return 1 - ease((t - closeStart) / closeDuration)
+        case .finished: return 0
+        }
+    }
+
+    /// The text typed so far, one entry per line (lines not reached yet are empty).
+    public func visibleLines(at t: Double) -> [String] {
+        if reduceMotion { return t >= talkStart && t < totalDuration ? lines : lines.map { _ in "" } }
+        if t >= holdStart { return lines }
+        var clock = t - talkStart
+        var out: [String] = []
+        for (i, line) in lines.enumerated() {
+            let need = Double(line.count) / charactersPerSecond
+            if clock >= need {
+                out.append(line)
+                clock -= need + (i < lines.count - 1 ? linePause : 0)
+            } else if clock > 0 {
+                out.append(String(line.prefix(Int(clock * charactersPerSecond))))
+                clock = -.infinity
+            } else {
+                out.append("")
+                clock = -.infinity
+            }
+        }
+        return out
     }
 }
 

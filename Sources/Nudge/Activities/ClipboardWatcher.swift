@@ -30,13 +30,20 @@ final class ClipboardWatcher {
                 MainActor.assumeIsolated { run ? self?.resume() : self?.pause() }
             })
         }
+        // Low Power Mode: check half as often (restart the timer with the new interval).
+        observers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.timer != nil else { return }
+                self.pause(); self.resume()
+            }
+        })
         resume()
     }
 
     func stop() {
         enabled = false
         pause()
-        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         lastCount = -1
         lastFingerprint = ""
@@ -47,10 +54,11 @@ final class ClipboardWatcher {
         // Re-baseline silently: anything copied while paused is not announced.
         lastCount = NSPasteboard.general.changeCount
         armed = false
-        let t = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
+        let interval = StabilityPolicy.pollInterval(Self.interval, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
-        t.tolerance = Self.interval * 0.5
+        t.tolerance = interval * 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.armed = true }

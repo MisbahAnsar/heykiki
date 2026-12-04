@@ -13,6 +13,9 @@ final class IslandController {
     private var monitors: [Any] = []
     private var cancellables = Set<AnyCancellable>()
     private let sticky = StickySpace()
+    /// Last display set seen (logged when it changes: connect/disconnect, clamshell, resolution).
+    private var lastScreens = ""
+    private var settleWork: DispatchWorkItem?
     var isPinnedInOwnSpace: Bool { sticky.active }
     private var previousApp: NSRunningApplication?
     var aiSessionActive: () -> Bool = { false }
@@ -34,13 +37,15 @@ final class IslandController {
     }
 
     func show() {
+        lastScreens = StabilityPolicy.signature(NSScreen.screens.map(Self.describe))
         reposition()
         panel.orderFrontRegardless()
         sticky.attach(panel)   // stays put during Space swipes / full-screen transitions
         installMonitors()
         let nc = NotificationCenter.default
+        // Displays connected/disconnected, lid closed (clamshell), resolution or arrangement changed.
         nc.publisher(for: NSApplication.didChangeScreenParametersNotification)
-            .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
+            .sink { [weak self] _ in self?.screensChanged() }.store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
             .sink { [weak self] _ in
                 // Re-pin (no animation) in case the Space change moved or hid the panel.
@@ -48,8 +53,12 @@ final class IslandController {
                 self.reposition()
                 self.panel.orderFrontRegardless()
             }.store(in: &cancellables)
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
+        // Wake from sleep and displays waking: displays may have changed while asleep, and the window server can
+        // leave the panel ordered out.
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.publisher(for: name)
+                .sink { [weak self] _ in self?.screensChanged() }.store(in: &cancellables)
+        }
         // The Dock moved, resized or switched auto-hide: keep the above-Dock and side pills clear of it.
         DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.dock.prefchanged"))
             .debounce(for: .milliseconds(600), scheduler: RunLoop.main)
@@ -60,6 +69,7 @@ final class IslandController {
     }
 
     func teardown() {
+        settleWork?.cancel(); settleWork = nil
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
         cancellables.removeAll()
@@ -69,16 +79,38 @@ final class IslandController {
 
     // MARK: Placement
 
+    private static func describe(_ s: NSScreen) -> StabilityPolicy.Screen {
+        let id = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+        return StabilityPolicy.Screen(id: id, isBuiltIn: id != 0 && CGDisplayIsBuiltin(id) != 0, frame: s.frame)
+    }
+
+    /// Built-in display when preferred and open, otherwise the primary (menu bar) display; nil while there is none.
     private func targetScreen() -> NSScreen? {
-        switch prefs.display {
-        case .builtIn:
-            return NSScreen.screens.first { s in
-                guard let id = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
-                return CGDisplayIsBuiltin(id) != 0
-            } ?? NSScreen.screens.first
-        case .primary:
-            return NSScreen.screens.first
+        let screens = NSScreen.screens
+        let pref: StabilityPolicy.DisplayPreference = prefs.display == .builtIn ? .builtIn : .primary
+        guard let i = StabilityPolicy.targetScreenIndex(screens.map(Self.describe), preference: pref) else { return nil }
+        return screens[i]
+    }
+
+    /// Display set or sleep state changed: place the Island now, then once more after macOS settles (safe-area
+    /// insets and `visibleFrame` arrive late after a connect or lid change), and make sure it is still on screen.
+    private func screensChanged() {
+        let sig = StabilityPolicy.signature(NSScreen.screens.map(Self.describe))
+        if sig != lastScreens {
+            if !lastScreens.isEmpty { ErrorLog.info("Displays changed: \(sig.isEmpty ? "none" : sig)", category: "window") }
+            lastScreens = sig
         }
+        reposition()
+        settleWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reposition()
+                if !NSScreen.screens.isEmpty { self.panel.orderFrontRegardless() }
+            }
+        }
+        settleWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
     }
 
     func reposition() {
@@ -107,9 +139,14 @@ final class IslandController {
                 centerX = frame.minX + (l.maxX + r.minX) / 2 - (l.minX)
                 if !(frame.minX...frame.maxX).contains(centerX) { centerX = frame.midX }
             }
-            if style == .floating || !notch.hasNotch { centerX += prefs.horizontalOffset }
+            // R20: the offset is clamped to this screen's width (a big offset set on a wide display, then a smaller one),
+            // which keeps the Island itself at least 12 pt inside; the 760-pt panel may run past the edge.
+            if style == .floating || !notch.hasNotch {
+                centerX += CGFloat(PlacementRange.clampOffset(prefs.horizontalOffset, screenWidth: Double(frame.width)))
+            }
             let size = IslandGeometry.windowSize
-            target = NSRect(origin: NSPoint(x: (centerX - size.width / 2).rounded(), y: frame.maxY - size.height), size: size)
+            let x = (centerX - size.width / 2).rounded()
+            target = NSRect(origin: NSPoint(x: x, y: frame.maxY - size.height), size: size)
             offset = (notch.hasNotch ? notch.height : menuBar) + CGFloat(prefs.floatingGap)
         case .dock:
             target = IslandGeometry.dockWindowFrame(screen: frame, visible: screen.visibleFrame, dock: Self.readDock(),
@@ -121,7 +158,16 @@ final class IslandController {
             offset = CGFloat(prefs.edgeGap)
         }
         if panel.frame != target { panel.setFrame(target, display: true, animate: false) }
-        model.updateGeometry(notch: notch, style: style, floatingTopOffset: offset)
+        // Largest Island this screen allows (Session 3's 5.4 max size): long answers never cover too much of it.
+        var bounds = IslandGeometry.maxExpandedSize(style: style, screen: frame.size, visible: screen.visibleFrame,
+                                                    notch: notch, topOffset: style == .attached ? 0 : offset)
+        // Near a screen edge the expanded Island is narrowed so it never spills off the screen (R20).
+        if !style.isSide {
+            bounds.width = min(bounds.width, CGFloat(PlacementRange.expandedWidthBound(islandCenterX: Double(target.midX),
+                                                                                       screenMinX: Double(frame.minX),
+                                                                                       screenMaxX: Double(frame.maxX))))
+        }
+        model.updateGeometry(notch: notch, style: style, floatingTopOffset: offset, bounds: bounds)
         Log.window.info("Island on \(screen.localizedName, privacy: .public) notch=\(notch.hasNotch) w=\(notch.width) h=\(notch.height)")
     }
 
@@ -164,6 +210,19 @@ final class IslandController {
         if let k = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
             MainActor.assumeIsolated { (self?.handleKey(e) ?? false) } ? nil : e
         }) { monitors.append(k) }
+    }
+
+    /// Developer hook (`heykiki://dev/stability/...`): run the display-change path as if macOS had posted it.
+    func devScreensChanged() { screensChanged() }
+
+    /// Developer hook: where the panel and the Island are now, and the displays (for edge-case checks).
+    var devPlacement: [String: Any] {
+        let r = islandScreenRect, f = panel.frame
+        return ["panel": [f.minX, f.minY, f.width, f.height], "island": [r.minX, r.minY, r.width, r.height],
+                "visible": panel.isVisible, "onScreen": panel.occlusionState.contains(.visible),
+                "screen": panel.screen?.localizedName ?? "none", "style": String(describing: model.style),
+                "pinnedOwnSpace": sticky.active, "level": panel.level.rawValue,
+                "displays": StabilityPolicy.signature(NSScreen.screens.map(Self.describe))]
     }
 
     /// Developer hook: re-evaluate hover against the cursor where it is now (synthetic mouse moves don't reach the monitors).

@@ -1086,7 +1086,11 @@ do {
 check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == "" && "éclair".capitalizedFirst == "Éclair" && "abc".dropFirst().capitalizedFirst == "Bc", "text: capitalizedFirst")
 claudeCodeTests()
 closedNotchTests()
+voiceTests()
 placementTests()
+settingsTests()
+responseTests()
+stabilityTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -19,6 +19,10 @@ public enum ClosedSignal: Equatable, Sendable {
     case music(MediaSourceKind)
     case lowBattery(percent: Int)
     case pausedTimer(FocusTimerState)
+    /// Hands-free is on and waiting for "Hey Kiki": slow, faint breathing bars.
+    case armed
+    /// Hands-free couldn't open the microphone (shown briefly; Settings has the details).
+    case voiceError
     /// Nothing to report: the breathing "ready" dot.
     case ready
 }
@@ -31,11 +35,13 @@ public struct ClosedNotchInputs: Equatable, Sendable {
     public var meetingStart: Date?
     public var music: MediaSourceKind?
     public var lowBattery: Int?
+    /// From the hands-free coordinator. Active states count like `kiki` when there is no session to show.
+    public var voice: VoiceState
 
     public init(claudeWaiting: Int = 0, kiki: KikiMood? = nil, timer: FocusTimerState? = nil, meetingStart: Date? = nil,
-                music: MediaSourceKind? = nil, lowBattery: Int? = nil) {
+                music: MediaSourceKind? = nil, lowBattery: Int? = nil, voice: VoiceState = .idle) {
         self.claudeWaiting = claudeWaiting; self.kiki = kiki; self.timer = timer; self.meetingStart = meetingStart
-        self.music = music; self.lowBattery = lowBattery
+        self.music = music; self.lowBattery = lowBattery; self.voice = voice
     }
 }
 
@@ -44,15 +50,19 @@ public enum ClosedNotch {
     public static let meetingWindow: TimeInterval = 15 * 60
     public static let lowBatteryPercent = 20
 
-    /// Priority: waiting for your answer, Kiki, running timer, meeting soon, music, low battery, paused timer, ready.
+    /// Priority: waiting for your answer, Kiki (listening / thinking / speaking / error), running timer, meeting soon,
+    /// music, low battery, paused timer, hands-free armed, ready.
     public static func signal(_ i: ClosedNotchInputs, now: Date = Date()) -> ClosedSignal {
         if i.claudeWaiting > 0 { return .permission(count: i.claudeWaiting) }
         if let k = i.kiki { return .kiki(k) }
+        if i.voice == .error { return .voiceError }
+        if i.voice.isActive, let k = i.voice.mood { return .kiki(k) }
         if let t = i.timer, t.isRunning { return .timer(t) }
         if let m = i.meetingStart, let minutes = meetingMinutes(start: m, now: now) { return .meeting(minutes: minutes) }
         if let s = i.music { return .music(s) }
         if let b = i.lowBattery, b <= lowBatteryPercent { return .lowBattery(percent: b) }
         if let t = i.timer { return .pausedTimer(t) }
+        if i.voice == .wakeWordArmed { return .armed }
         return .ready
     }
 

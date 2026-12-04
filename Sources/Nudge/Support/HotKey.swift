@@ -30,7 +30,11 @@ final class HotKey {
             }
             return noErr
         }, 2, &specs, nil, nil)
-        if status != noErr { Log.app.error("HotKey handler install failed: \(status)"); return false }
+        if status != noErr {
+            Log.app.error("HotKey handler install failed: \(status)")
+            ErrorLog.error("Keyboard shortcut handler could not be installed (\(status))", category: "hotkey")
+            return false
+        }
         handlerInstalled = true
         return true
     }
@@ -46,6 +50,7 @@ final class HotKey {
         let reg = RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
         guard reg == noErr else {
             Log.app.error("HotKey \(keyCode) mods \(modifiers) register failed: \(reg)")
+            ErrorLog.warning("Shortcut key \(keyCode) mods \(modifiers) is taken by another app (\(reg))", category: "hotkey")
             return nil
         }
         HotKey.actions[id] = action
