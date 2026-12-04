@@ -1,7 +1,34 @@
+import type { ReactNode } from 'react'
 import { IconChevron } from './Icons'
 import { CONTACT_EMAIL } from '@/lib/site'
 
-const faqs: [string, string][] = [
+const linkClass =
+  'inline-flex items-center gap-1 font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
+
+function SponsorLink({
+  href,
+  src,
+  icon = false,
+  children,
+}: {
+  href: string
+  src?: string
+  icon?: boolean
+  children: ReactNode
+}) {
+  return (
+    <a href={href} target="_blank" rel="sponsored noopener" className={linkClass}>
+      {icon && src ? (
+        // Official marks are tiny favicons; a plain img keeps them aligned with the text.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={14} height={14} className="size-[14px] shrink-0 rounded-[3px]" />
+      ) : null}
+      {children}
+    </a>
+  )
+}
+
+const faqs: [string, ReactNode][] = [
   ['is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
   ['which macs does it work on?', 'macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
   ['do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
@@ -10,6 +37,22 @@ const faqs: [string, string][] = [
   ['is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
   ['does it work with claude code?', 'yes, on free and pro. press connect in settings › claude code. heykiki adds a hook to your claude code settings (after saving a backup), shows when claude finishes or needs you, and lets you allow or deny requests from the notch. if heykiki is closed or you don’t answer within a minute, claude code asks as usual. disconnect removes the hook.'],
   ['will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
+  [
+    'what powers kiki?',
+    <>
+      kiki works thanks to{' '}
+      <SponsorLink href="https://free.ai/" src="/sponsors/free-ai.svg" icon>
+        Free.ai
+      </SponsorLink>{' '}
+      and{' '}
+      <SponsorLink href="https://cartesia.ai/" src="/sponsors/cartesia.svg" icon>
+        Cartesia
+      </SponsorLink>
+      . AI tools provided by{' '}
+      <SponsorLink href="https://free.ai/">Free.ai</SponsorLink>, and kiki’s voice runs on{' '}
+      <SponsorLink href="https://cartesia.ai/">Cartesia</SponsorLink>.
+    </>,
+  ],
   ['does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
   ['how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
   ['how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],

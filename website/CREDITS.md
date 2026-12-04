@@ -9,3 +9,4 @@
 - **Instrument Serif** and **Geist Mono**, SIL Open Font License, loaded with `next/font/google`.
 - **Island images** in `public/island` and app screenshots in `public/shots` are real HeyKiki screenshots.
 - Icons are drawn for HeyKiki (`components/Icons.tsx`); the Apple logo is used only to mark the macOS download.
+- **Free.ai** and **Cartesia** marks in `public/sponsors` are their official site favicons, used to credit the tools that power Kiki.
