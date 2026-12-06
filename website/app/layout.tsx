@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Inter, Instrument_Serif, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { Analytics } from '@/components/Analytics'
+import { SignInProvider } from '@/components/SignIn'
 
 // Inter (SIL Open Font License) for body and headings. Its tight tracking and tall x-height stay close to the old
 // look; next/font self-hosts the files at build time. Falls back to the system font (SF Pro on a Mac).
@@ -51,7 +52,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${inter.variable} ${instrument.variable} ${geistMono.variable}`}>
       <body>
-        {children}
+        <SignInProvider>
+          {children}
+        </SignInProvider>
         <Analytics />
       </body>
     </html>
