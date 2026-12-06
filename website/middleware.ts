@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isOwner, parseAllowlist } from '@/lib/analytics/allowlist'
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/env'
 
-// Keeps the sign-in session fresh. Only runs for account pages and the owner-only analytics routes, so the marketing pages stay static.
+// Keeps the sign-in session fresh. Homepage is only matched to recover /?code=…; otherwise it stays static.
 //
 // For the analytics page and its data routes this is also the FIRST gate: anyone who is not a signed-in, allowlisted owner is
 // rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what any unknown address
@@ -11,7 +11,16 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/e
 const isPrivate = (p: string) => p === '/analytics' || p.startsWith('/analytics/') || p.startsWith('/api/analytics/')
 
 export async function middleware(request: NextRequest) {
-  const priv = isPrivate(request.nextUrl.pathname)
+  const url = request.nextUrl
+  // If Site URL is the site root, Supabase returns /?code=… instead of /auth/callback. Send it there.
+  if (url.searchParams.has('code') && url.pathname !== '/auth/callback') {
+    const dest = url.clone()
+    dest.pathname = '/auth/callback'
+    return NextResponse.redirect(dest)
+  }
+  if (url.pathname === '/') return NextResponse.next()
+
+  const priv = isPrivate(url.pathname)
   const hide = () => NextResponse.rewrite(new URL('/not-found-hk', request.url))
 
   // `next dev` only: a cookie simulates a signed-in user so this can be tried without Google. Never true in a production build.
@@ -37,4 +46,4 @@ export async function middleware(request: NextRequest) {
   return response
 }
 
-export const config = { matcher: ['/account/:path*', '/login', '/auth/:path*', '/analytics/:path*', '/api/analytics/:path*'] }
+export const config = { matcher: ['/', '/account/:path*', '/login', '/auth/:path*', '/analytics/:path*', '/api/analytics/:path*'] }

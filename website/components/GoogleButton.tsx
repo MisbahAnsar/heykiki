@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { oauthCallbackUrl, safeNext } from '@/lib/auth/redirect'
 
-export function GoogleButton({ next = '/account' }: { next?: string }) {
+export function GoogleButton({ next = '/account', className = '' }: { next?: string; className?: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -14,13 +15,15 @@ export function GoogleButton({ next = '/account' }: { next?: string }) {
         disabled={busy}
         onClick={async () => {
           setBusy(true); setError('')
+          // redirectTo must be an exact allow-listed URL (no ?next=). Where to land after is a short-lived cookie.
+          document.cookie = `hk-auth-next=${encodeURIComponent(safeNext(next))}; Path=/; Max-Age=600; SameSite=Lax`
           const { error } = await createClient().auth.signInWithOAuth({
             provider: 'google',
-            options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+            options: { redirectTo: oauthCallbackUrl(window.location.origin) },
           })
           if (error) { setError('could not start sign-in. please try again.'); setBusy(false) }
         }}
-        className="inline-flex h-12 items-center gap-3 rounded-full border border-line bg-white px-6 text-[15.5px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition hover:bg-[#fafaf8] disabled:opacity-60"
+        className={`inline-flex h-12 items-center justify-center gap-3 rounded-full border border-line bg-white px-6 text-[15.5px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition hover:bg-[#fafaf8] disabled:opacity-60 ${className}`}
       >
         <svg viewBox="0 0 48 48" className="size-5" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />

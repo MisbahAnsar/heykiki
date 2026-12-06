@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { GhostTile } from './GhostMark'
 import { AppleLogo } from './Icons'
+import { SignInButton } from './SignIn'
 import { SmartLink } from './SmartLink'
 import { DOWNLOAD_URL } from '@/lib/site'
 
@@ -17,7 +18,7 @@ export function Nav() {
           <SmartLink href="#kiki" data-track="nav:kiki" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">kiki</SmartLink>
           <SmartLink href="#pricing" data-track="nav:pricing" className="hidden rounded-full px-3 py-2 transition hover:text-ink sm:block">pricing</SmartLink>
           <SmartLink href="#faq" data-track="nav:faq" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">faq</SmartLink>
-          <a href="/account" data-track="nav:signin" className="hidden rounded-full px-3 py-2 transition hover:text-ink md:block">sign in</a>
+          <SignInButton className="rounded-full px-3 py-2 transition hover:text-ink" />
           <SmartLink
             href={DOWNLOAD_URL}
             data-track="download:nav"
