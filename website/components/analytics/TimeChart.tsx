@@ -49,6 +49,7 @@ export function TimeChart({ points, bucket, label, color = '#ff7d1f' }: { points
     <div>
       <div
         ref={wrap}
+        data-chart
         className="relative cursor-crosshair select-none rounded-xl outline-offset-2"
         tabIndex={0}
         role="group"

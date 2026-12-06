@@ -24,7 +24,7 @@ export function UsersPanel({ selected, onSelect }: { selected: string | null; on
           <span className="sr-only">search signed-in users by e-mail, name or user id</span>
           <input
             type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="search e-mail, name or user id" maxLength={100}
-            className="h-11 w-full rounded-full border border-line bg-white px-5 text-[14.5px] text-ink outline-none transition placeholder:text-ink-3 focus:border-ink"
+            className="h-11 w-full cursor-text rounded-full border border-line bg-white px-5 text-[14.5px] text-ink outline-none transition placeholder:text-ink-3 focus:border-ink"
           />
         </label>
         <div className="mt-4">

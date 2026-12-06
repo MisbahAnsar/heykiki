@@ -79,15 +79,15 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
   const empty = !!t && t.pageviews === 0 && t.signed_in_users === 0 && t.errors === 0
 
   return (
-    <div className="min-h-dvh bg-[#fbfbf9]">
+    <div className="analytics-ui min-h-dvh bg-[#fbfbf9]">
       <header className="border-b border-line bg-white">
         <div className="wrap flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex min-w-0 cursor-pointer items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
             <GhostTile className="size-8" />heykiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">analytics</span>
           </Link>
-          <nav aria-label="Sections" className="flex gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
+          <nav aria-label="Sections" className="flex cursor-pointer gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
             {(['overview', 'users'] as const).map((k) => (
-              <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`${btn} h-8 rounded-full px-4 transition ${tab === k ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{k}</button>
+              <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`${btn} !cursor-pointer h-8 rounded-full px-4 transition ${tab === k ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:bg-white/70 hover:text-ink'}`}>{k}</button>
             ))}
           </nav>
         </div>
@@ -112,9 +112,9 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
               </div>
               {tab === 'overview' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <div role="group" aria-label="Date range" className="flex gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
+                  <div role="group" aria-label="Date range" className="flex cursor-pointer gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
                     {PRESETS.map((p) => (
-                      <button key={p.key} type="button" aria-pressed={preset === p.key} onClick={() => setPreset(p.key)} className={`${btn} h-8 rounded-full px-3.5 transition ${preset === p.key ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{p.label}</button>
+                      <button key={p.key} type="button" aria-pressed={preset === p.key} onClick={() => setPreset(p.key)} className={`${btn} !cursor-pointer h-8 rounded-full px-3.5 transition ${preset === p.key ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:bg-white/70 hover:text-ink'}`}>{p.label}</button>
                     ))}
                   </div>
                   <button type="button" onClick={() => setRefreshKey((k) => k + 1)} disabled={api.loading} className={`${btn} inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-medium text-white transition hover:bg-black disabled:opacity-60`}>
@@ -167,7 +167,7 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
                   action={
                     <div role="group" aria-label="Chart metric" className="flex max-w-full flex-wrap justify-end gap-1">
                       {METRICS.map((m) => (
-                        <button key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)} className={`${btn} h-8 rounded-full px-3 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-ink text-white' : 'bg-wash text-ink-2 hover:bg-[#ededea]'}`}>{m.label.toLowerCase()}</button>
+                        <button key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)} className={`${btn} !cursor-pointer h-8 rounded-full px-3 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-ink text-white' : 'bg-wash text-ink-2 hover:bg-[#ededea]'}`}>{m.label.toLowerCase()}</button>
                       ))}
                     </div>
                   }

@@ -86,3 +86,27 @@
     color: transparent;
   }
 }
+
+/* Analytics dashboard: beat Tailwind’s button { cursor: default } so overview / users / pills always show a pointer. */
+.analytics-ui button:not(:disabled),
+.analytics-ui a[href],
+.analytics-ui [role='button']:not([aria-disabled='true']),
+.analytics-ui [role='group'],
+.analytics-ui nav,
+.analytics-ui summary,
+.analytics-ui label,
+.analytics-ui select,
+.analytics-ui input[type='date'],
+.analytics-ui input[type='checkbox'],
+.analytics-ui input[type='radio'],
+.analytics-ui tr[onclick],
+.analytics-ui .cursor-pointer {
+  cursor: pointer !important;
+}
+.analytics-ui button:disabled,
+.analytics-ui [aria-disabled='true'] {
+  cursor: not-allowed !important;
+}
+.analytics-ui [data-chart] {
+  cursor: crosshair !important;
+}
