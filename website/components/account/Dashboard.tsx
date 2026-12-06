@@ -190,6 +190,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 <a href={PRO_CHECKOUT_URL} data-track="checkout:account-voice" className="font-medium text-ink underline decoration-line underline-offset-4">
                   start a 7-day trial · ${PRO_PRICE}/month
                 </a>
+                <span className="mt-1 block text-[12.5px] text-ink-3">card required. you won’t be charged until day 8. cancel anytime before then.</span>
               </p>
             )}
           </Panel>
@@ -215,6 +216,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 >
                   start free trial
                 </a>
+                <p className="mt-2 text-[12.5px] leading-[1.5] text-ink-3">7-day free trial. card required, you won’t be charged until day 8. cancel anytime before then.</p>
               </div>
             )}
             <ul className="mt-4 grid gap-2">

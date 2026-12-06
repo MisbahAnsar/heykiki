@@ -129,7 +129,9 @@ Environment variables (Vercel and `website/.env.local`):
 
 | Variable | Value |
 |---|---|
-| `DODO_MODE` | `test` while testing, remove or `live` for launch |
+| `DODO_MODE` | unset or `live` in production; `test` only locally |
+| `NEXT_PUBLIC_PRO_CHECKOUT_URL` | full live URL `https://checkout.dodopayments.com/buy/pdt_0Ns1MTt5XGrsmK02e81s3?quantity=1` (a bare `pdt_…` id also works) |
+| `NEXT_PUBLIC_DODO_PRODUCT_ID` | optional; defaults to `pdt_0Ns1MTt5XGrsmK02e81s3` |
 | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID` | Kiki's voice |
 | `ALLOW_UNLICENSED_VOICE` | leave unset (free-user previews allowed) |
 | later: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` | webhooks / sessions |
@@ -149,11 +151,22 @@ and expect out-of-order events (use `timestamp`). Retries run up to 8 times over
 
 ## 7. Going live
 
+Live product id: `pdt_0Ns1MTt5XGrsmK02e81s3`.
+Live payment link: `https://checkout.dodopayments.com/buy/pdt_0Ns1MTt5XGrsmK02e81s3?quantity=1`.
+Redirect URL after checkout: `heykiki.lol/thanks` (the Dodo field already shows `https://`, so type only `heykiki.lol/thanks`).
+
 1. Dodo account verification passes (live payments and payouts need it **(docs)**).
 2. Copy the product to live mode (the entitlement is created again in live) **(docs)**.
-3. New live payment link ⇒ `PRO_CHECKOUT_URL`; live webhook endpoint and secret; `DODO_MODE=live` (or unset) in Vercel.
+3. Wire the live payment link: set `NEXT_PUBLIC_PRO_CHECKOUT_URL` to the full live URL above (or the bare product id). Optional: `NEXT_PUBLIC_DODO_PRODUCT_ID=pdt_0Ns1MTt5XGrsmK02e81s3`. Set `DODO_MODE=live` or leave it unset in Vercel. Do **not** add a Dodo API key: licence activate/validate/deactivate are public.
 4. Test keys do not work on live and vice versa **(docs)**. Do one real purchase with your own card, check
    every step in §4, then refund it.
+
+### Live dashboard checklist
+
+- **License Key entitlement** attached to the live product: **2 activations**, **no expiration**, **automatic fulfilment**.
+- **Trial:** 7 days, **card required** ("Start the trial without a card" unticked). First charge on day 8 unless cancelled.
+- **Price:** $9.99 a month, tax inclusive.
+- **Payment link › Redirect URL:** `heykiki.lol/thanks`.
 
 ## 8. Decisions and limits you should know
 

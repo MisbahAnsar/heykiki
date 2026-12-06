@@ -13,7 +13,7 @@ export default function Refunds() {
     >
       <section>
         <h2>try before you pay</h2>
-        <p>pro starts with a 7-day free trial at checkout, so you can see if kiki is for you before paying. a card is required to start it, and the first payment happens after 7 days. to avoid being charged, cancel before the trial ends (see below).</p>
+        <p>pro starts with a 7-day free trial at checkout, so you can see if kiki is for you before paying. a card is required to start it, and the first payment happens on day 8. to avoid being charged, cancel before then through the link in the dodo receipt email, or email us (see below).</p>
       </section>
       <section>
         <h2>cancelling</h2>

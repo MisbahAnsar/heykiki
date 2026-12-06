@@ -19,7 +19,7 @@ export default function Terms() {
         <h2>heykiki pro</h2>
         <ul>
           <li>pro is a monthly subscription at $9.99 a month, GST included, billed by Dodo Payments (our merchant of record) and renewing until you cancel. checkout may show the price in your local currency.</li>
-          <li>pro starts with a 7-day free trial at checkout. a card is required, and you are charged after 7 days unless you cancel before the trial ends (email us, see below). without an active subscription, pro features stay locked.</li>
+          <li>pro starts with a 7-day free trial at checkout. a card is required, and you are charged on day 8 unless you cancel before then (through the link in the dodo receipt email, or email us, see below). without an active subscription, pro features stay locked.</li>
           <li>after you pay, you receive a license key by email and paste it into settings › pro. a key can be active on a limited number of macs; you can deactivate it on one mac to use it on another.</li>
           <li>if your subscription is cancelled, refunded or stops renewing, the key stops working.</li>
           <li>to cancel, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you used to buy. we cancel it for you and confirm by email. see <a href="/refunds">refunds</a> for refund rules.</li>

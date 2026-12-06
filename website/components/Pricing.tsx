@@ -27,8 +27,8 @@ const pro: Row[] = [
   ['clipboard memory, deep work & wind down', true],
 ]
 
-function Card({ name, blurb, price, unit, image, cta, href, track, rows, featured = false }: {
-  track: string; name: string; blurb: string; price: string; unit: string; image: string; cta: React.ReactNode; href: string; rows: Row[]; featured?: boolean
+function Card({ name, blurb, price, unit, image, cta, href, track, rows, featured = false, note }: {
+  track: string; name: string; blurb: string; price: string; unit: string; image: string; cta: React.ReactNode; href: string; rows: Row[]; featured?: boolean; note?: string
 }) {
   return (
     <article className={`flex flex-col rounded-[26px] p-2 ${featured ? 'bg-ink text-white' : 'bg-wash'}`}>
@@ -52,6 +52,9 @@ function Card({ name, blurb, price, unit, image, cta, href, track, rows, feature
         >
           {cta}
         </SmartLink>
+        {note ? (
+          <p className={`mt-3 text-[13px] leading-[1.5] ${featured ? 'text-white/70' : 'text-ink-2'}`}>{note}</p>
+        ) : null}
         <ul className="mt-6 grid gap-2.5 text-[14.5px]">
           {rows.map(([label, on]) => (
             <li key={label} className={`flex items-center gap-2.5 ${on ? '' : featured ? 'text-white/45' : 'text-ink-3'}`}>
@@ -95,6 +98,7 @@ export function Pricing() {
           href={PRO_CHECKOUT_URL}
           track="checkout:pricing"
           cta="get pro"
+          note="7-day free trial. card required, you won’t be charged until day 8. cancel anytime before then."
           rows={pro}
           featured
         />

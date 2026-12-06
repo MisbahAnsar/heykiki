@@ -35,7 +35,7 @@ const faqs: [string, string, ReactNode][] = [
   ['app-store', 'is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
   ['which-macs', 'which macs does it work on?', 'Apple silicon Macs (M1 or newer) with macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
   ['notarized', 'macOS says it can’t open or verify heykiki. what do i do?', 'this early build isn’t notarized by Apple yet. drag heykiki to applications and open it once. when macOS blocks it, go to system settings › privacy & security, scroll down and press “open anyway”. you only do this once.'],
-  ['account', 'do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
+  ['account', 'do i need an account?', 'no. the free app needs no account or card. pro is a license key you paste into settings; starting the trial at checkout does need a card.'],
   ['data', 'what does kiki do with my data?', 'the notch runs on your mac, and your speech is turned into text there too. when kiki speaks in her natural voice, only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
   ['say', 'what can i say to kiki?', 'try “pause the music”, “volume 20%”, “set a timer for 25 minutes” or “what’s a mutex?”. with pro: “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. settings › ask kiki lists examples you can try.'],
   ['microphone', 'is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
@@ -59,7 +59,8 @@ const faqs: [string, string, ReactNode][] = [
     </>,
   ],
   ['extensions', 'does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
-  ['license', 'how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
+  ['license', 'how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged on day 8 unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
+  ['trial-card', 'do i need a card for the free trial?', `yes. a card is needed to start the trial, and the first charge is on day 8 unless you cancel. cancel through the link in the dodo receipt email, or write to ${CONTACT_EMAIL}.`],
   ['cancel', 'how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
 ]
 
