@@ -47,6 +47,21 @@
   }
   ::selection { background: #ffd9b8; color: #131316; }
   :focus-visible { outline: 2px solid var(--color-sun); outline-offset: 3px; border-radius: 10px; }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary,
+  a[href],
+  label,
+  select,
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='date'] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation: none !important; transition: none !important; }

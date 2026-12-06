@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { GhostTile } from '../GhostMark'
 import { clickLabel, flag, fmtDuration, fmtInt, fmtRate, plural } from '@/lib/analytics/format'
+import { rangeForPreset, TZ_COOKIE, validTimeZone, ymdInZone, type RangePreset } from '@/lib/analytics/range'
 import type { Overview } from '@/lib/analytics/types'
 import { ActivityFeed } from './ActivityFeed'
 import { TimeChart } from './TimeChart'
@@ -11,8 +12,9 @@ import { UsersPanel } from './UsersPanel'
 import { useApi } from './useApi'
 import { BarList, Empty, ErrorBox, Panel, Pill, Skeleton, Stat, Table, Td } from './ui'
 
-type Preset = 'today' | '7d' | '30d' | 'custom'
+type Preset = RangePreset
 const PRESETS: { key: Preset; label: string }[] = [{ key: 'today', label: 'today' }, { key: '7d', label: '7 days' }, { key: '30d', label: '30 days' }, { key: 'custom', label: 'custom' }]
+const btn = 'cursor-pointer disabled:cursor-not-allowed'
 const METRICS = [
   { key: 'pageviews', label: 'Page views', color: '#ff7d1f' },
   { key: 'visitors', label: 'Visitors', color: '#2f7bf2' },
@@ -22,53 +24,55 @@ const METRICS = [
   { key: 'signins', label: 'Sign-ins', color: '#17b3a6' },
 ] as const
 
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
-
-function rangeFor(preset: Preset, from: string, to: string): { from: Date; to: Date } | null {
-  const today = startOfDay(new Date())
-  if (preset === 'today') return { from: today, to: addDays(today, 1) }
-  if (preset === '7d') return { from: addDays(today, -6), to: addDays(today, 1) }
-  if (preset === '30d') return { from: addDays(today, -29), to: addDays(today, 1) }
-  if (!from || !to) return null
-  const f = parseYmd(from)
-  const t = addDays(parseYmd(to), 1)
-  return t > f ? { from: f, to: t } : null
-}
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000)
 
 const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
 const country = (c: string) => (c === 'unknown' ? 'unknown' : (() => { try { return regionNames?.of(c) ?? c } catch { return c } })())
 
-export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'none' }) {
+export function Dashboard({ storeKind, initialOverview = null, initialQs = '', initialTz = '' }: {
+  storeKind: 'supabase' | 'memory' | 'none'
+  initialOverview?: Overview | null
+  initialQs?: string
+  initialTz?: string
+}) {
   const [preset, setPreset] = useState<Preset>('7d')
-  const todayStr = ymd(new Date())
-  const [cFrom, setCFrom] = useState(ymd(addDays(new Date(), -13)))
-  const [cTo, setCTo] = useState(todayStr)
+  const [tz, setTz] = useState(initialTz)
+  const todayStr = tz ? ymdInZone(new Date(), tz) : ''
+  const [cFrom, setCFrom] = useState(() => (initialTz ? ymdInZone(addDays(new Date(), -13), initialTz) : ''))
+  const [cTo, setCTo] = useState(() => (initialTz ? ymdInZone(new Date(), initialTz) : ''))
   const [metric, setMetric] = useState<(typeof METRICS)[number]['key']>('pageviews')
   const [tab, setTab] = useState<'overview' | 'users'>('overview')
   const [selectedUser, setSelectedUser] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [updated, setUpdated] = useState<Date | null>(null)
+  const [updated, setUpdated] = useState<Date | null>(initialOverview ? new Date() : null)
   const [skip, setSkip] = useState(false)
-  const [tz, setTz] = useState('UTC')
 
   useEffect(() => {
-    setTz(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    if (validTimeZone(z)) {
+      document.cookie = `${TZ_COOKIE}=${encodeURIComponent(z)};path=/;max-age=31536000;samesite=lax`
+      setTz((prev) => prev || z)
+    } else {
+      setTz((prev) => prev || 'UTC')
+    }
     try { setSkip(localStorage.getItem('hk-no-track') === '1') } catch { /* storage blocked */ }
   }, [])
 
-  const range = useMemo(() => rangeFor(preset, cFrom, cTo), [preset, cFrom, cTo])
+  useEffect(() => {
+    if (!tz || cFrom) return
+    setCFrom(ymdInZone(addDays(new Date(), -13), tz))
+    setCTo(ymdInZone(new Date(), tz))
+  }, [tz, cFrom])
+
+  const range = useMemo(() => (tz ? rangeForPreset(preset, tz, cFrom, cTo) : null), [preset, tz, cFrom, cTo])
   const days = range ? Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000) : 0
   const rangeError = preset === 'custom' && !range ? 'pick a start day that is not after the end day.' : days > 400 ? 'the range can be at most 400 days.' : ''
-  const qs = range && !rangeError ? `from=${encodeURIComponent(range.from.toISOString())}&to=${encodeURIComponent(range.to.toISOString())}&tz=${encodeURIComponent(tz)}` : null
-
-  // `refreshKey` is part of the url so the refresh button re-queries; the server ignores it
-  const api = useApi<Overview>(qs && storeKind !== 'none' ? `/api/analytics/overview?${qs}&r=${refreshKey}` : null)
+  const qs = range && tz && !rangeError ? `from=${encodeURIComponent(range.from.toISOString())}&to=${encodeURIComponent(range.to.toISOString())}&tz=${encodeURIComponent(tz)}` : null
+  const seeded = !!initialOverview && !!initialQs && qs === initialQs && refreshKey === 0
+  const api = useApi<Overview>(qs && storeKind !== 'none' && !seeded ? `/api/analytics/overview?${qs}&r=${refreshKey}` : null)
   useEffect(() => { if (api.data) setUpdated(new Date()) }, [api.data])
 
-  const o = api.data
+  const o = api.data ?? (seeded ? initialOverview : null)
   const t = o?.totals
   const bucket: 'hour' | 'day' = range && range.to.getTime() - range.from.getTime() <= 2 * 86_400_000 + 3_600_000 ? 'hour' : 'day'
   const metricDef = METRICS.find((m) => m.key === metric) ?? METRICS[0]
@@ -78,10 +82,12 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
     <div className="min-h-dvh bg-[#fbfbf9]">
       <header className="border-b border-line bg-white">
         <div className="wrap flex h-16 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]"><GhostTile className="size-8" />heykiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">analytics</span></div>
+          <Link href="/" className="flex min-w-0 cursor-pointer items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
+            <GhostTile className="size-8" />heykiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">analytics</span>
+          </Link>
           <nav aria-label="Sections" className="flex gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
             {(['overview', 'users'] as const).map((k) => (
-              <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`h-8 rounded-full px-4 transition ${tab === k ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{k}</button>
+              <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`${btn} h-8 rounded-full px-4 transition ${tab === k ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{k}</button>
             ))}
           </nav>
         </div>
@@ -100,7 +106,7 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
               <div>
                 <h1 className="text-[clamp(28px,4vw,40px)] font-medium leading-[1.05] tracking-[-0.04em]">{tab === 'overview' ? 'overview' : 'users'}</h1>
                 <p className="mt-1.5 text-[13.5px] text-ink-3" aria-live="polite">
-                  {tab === 'overview' && range && !rangeError ? `${range.from.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${days > 1 ? ` – ${addDays(range.to, -1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} · times in ${tz}` : tab === 'users' ? 'people who signed in with google, and what they did' : ''}
+                  {tab === 'overview' && range && tz && !rangeError ? `${range.from.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: tz })}${days > 1 ? ` – ${addDays(range.to, -1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz })}` : ''} · times in ${tz}` : tab === 'users' ? 'people who signed in with google, and what they did' : ''}
                   {updated && tab === 'overview' && <> · updated {updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</>}
                 </p>
               </div>
@@ -108,10 +114,10 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
                 <div className="flex flex-wrap items-center gap-2">
                   <div role="group" aria-label="Date range" className="flex gap-1 rounded-full bg-wash p-1 text-[13.5px] font-medium">
                     {PRESETS.map((p) => (
-                      <button key={p.key} type="button" aria-pressed={preset === p.key} onClick={() => setPreset(p.key)} className={`h-8 rounded-full px-3.5 transition ${preset === p.key ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{p.label}</button>
+                      <button key={p.key} type="button" aria-pressed={preset === p.key} onClick={() => setPreset(p.key)} className={`${btn} h-8 rounded-full px-3.5 transition ${preset === p.key ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-3 hover:text-ink'}`}>{p.label}</button>
                     ))}
                   </div>
-                  <button type="button" onClick={() => setRefreshKey((k) => k + 1)} disabled={api.loading} className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-medium text-white transition hover:bg-black disabled:opacity-60">
+                  <button type="button" onClick={() => setRefreshKey((k) => k + 1)} disabled={api.loading} className={`${btn} inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-medium text-white transition hover:bg-black disabled:opacity-60`}>
                     <svg viewBox="0 0 20 20" className={`size-4 ${api.loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3h-3" /></svg>
                     refresh
                   </button>
@@ -121,8 +127,8 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
 
             {tab === 'overview' && preset === 'custom' && (
               <div className="mt-4 flex flex-wrap items-center gap-3 text-[13.5px]">
-                <label className="flex items-center gap-2 text-ink-3">from <input type="date" value={cFrom} max={cTo || todayStr} onChange={(e) => setCFrom(e.target.value)} className="h-10 rounded-full border border-line bg-white px-3.5 text-ink outline-none focus:border-ink" /></label>
-                <label className="flex items-center gap-2 text-ink-3">to <input type="date" value={cTo} min={cFrom} max={todayStr} onChange={(e) => setCTo(e.target.value)} className="h-10 rounded-full border border-line bg-white px-3.5 text-ink outline-none focus:border-ink" /></label>
+                <label className="flex cursor-pointer items-center gap-2 text-ink-3">from <input type="date" value={cFrom} max={cTo || todayStr} onChange={(e) => setCFrom(e.target.value)} className="h-10 cursor-pointer rounded-full border border-line bg-white px-3.5 text-ink outline-none focus:border-ink" /></label>
+                <label className="flex cursor-pointer items-center gap-2 text-ink-3">to <input type="date" value={cTo} min={cFrom} max={todayStr} onChange={(e) => setCTo(e.target.value)} className="h-10 cursor-pointer rounded-full border border-line bg-white px-3.5 text-ink outline-none focus:border-ink" /></label>
                 {rangeError && <p role="alert" className="text-coral">{rangeError}</p>}
               </div>
             )}
@@ -161,7 +167,7 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
                   action={
                     <div role="group" aria-label="Chart metric" className="flex max-w-full flex-wrap justify-end gap-1">
                       {METRICS.map((m) => (
-                        <button key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)} className={`h-8 rounded-full px-3 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-ink text-white' : 'bg-wash text-ink-2 hover:bg-[#ededea]'}`}>{m.label.toLowerCase()}</button>
+                        <button key={m.key} type="button" aria-pressed={metric === m.key} onClick={() => setMetric(m.key)} className={`${btn} h-8 rounded-full px-3 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-ink text-white' : 'bg-wash text-ink-2 hover:bg-[#ededea]'}`}>{m.label.toLowerCase()}</button>
                       ))}
                     </div>
                   }
@@ -252,7 +258,7 @@ export function Dashboard({ storeKind }: { storeKind: 'supabase' | 'memory' | 'n
                 />
                 don’t count visits from this browser (when you’re signed out)
               </label>
-              <Link href="/" className="rounded underline decoration-line underline-offset-4 hover:text-ink">heykiki.lol</Link>
+              <Link href="/" className="cursor-pointer rounded underline decoration-line underline-offset-4 hover:text-ink">heykiki.lol</Link>
             </footer>
           </>
         )}

@@ -84,7 +84,7 @@ export function ErrorBox({ title, children, onRetry }: { title: string; children
     <div role="alert" className="rounded-[20px] border border-coral/30 bg-[#fff5f4] p-5">
       <p className="text-[15px] font-semibold text-ink">{title}</p>
       {children && <div className="mt-1 text-[13.5px] leading-[1.6] text-ink-2">{children}</div>}
-      {onRetry && <button type="button" onClick={onRetry} className="mt-3 inline-flex h-9 items-center rounded-full bg-ink px-4 text-[13.5px] font-medium text-white transition hover:bg-black">try again</button>}
+      {onRetry && <button type="button" onClick={onRetry} className="mt-3 inline-flex h-9 cursor-pointer items-center rounded-full bg-ink px-4 text-[13.5px] font-medium text-white transition hover:bg-black">try again</button>}
     </div>
   )
 }
