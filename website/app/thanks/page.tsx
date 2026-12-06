@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
-import { CopyKey } from '@/components/CopyKey'
-import { LegalPage } from '@/components/LegalPage'
+import Image from 'next/image'
+import Link from 'next/link'
+import { GhostMark, GhostTile } from '@/components/GhostMark'
+import { AppleLogo } from '@/components/Icons'
+import { SmartLink } from '@/components/SmartLink'
+import { CONTACT_EMAIL, DOWNLOAD_URL } from '@/lib/site'
 import { thanksOutcome } from '@/lib/thanks'
 
-// Dodo redirects here after checkout with ?status=…&license_key=…&email=… (several keys are comma-separated).
-// The key is also emailed, so this page is a convenience, never the only copy.
-// Query values (license key, email) are never sent to analytics: pageviews use pathname only.
+// Dodo redirects here after checkout with ?status=… (and sometimes license_key / email).
+// The key is emailed — this page never shows it, and never sends query values to analytics.
 export const metadata: Metadata = { title: 'Thank you', robots: { index: false, follow: false }, referrer: 'no-referrer' }
 export const dynamic = 'force-dynamic'
 
@@ -14,52 +17,66 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export default async function Thanks({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
-  const status = one(p.status).toLowerCase()
-  const email = one(p.email)
-  const keys = one(p.license_key).split(',').map((k) => k.trim()).filter((k) => k.length >= 8 && k.length <= 128 && !/\s/.test(k)).slice(0, 5)
-  const outcome = thanksOutcome(status)
+  const outcome = thanksOutcome(one(p.status).toLowerCase())
   const failed = outcome === 'failure'
   const pending = outcome === 'pending'
-  const showTrial = !failed
+
+  const kicker = failed ? 'ah, not this time.' : 'you’re in.'
+  const title = failed ? 'payment not completed.' : 'welcome to heykiki pro.'
+  const lead = failed
+    ? 'nothing was charged. you can try again from pricing whenever you’re ready.'
+    : pending
+      ? 'we’ve emailed you your license key. if it isn’t there yet, give it a minute — and peek at spam.'
+      : 'we’ve emailed you your license key. paste it in settings › pro, then say hi to kiki.'
 
   return (
-    <LegalPage
-      title={failed ? 'payment not completed.' : 'you’re in. thank you!'}
-      updated=""
-      hideUpdated
-      intro={failed
-        ? 'it looks like the payment didn’t go through, so nothing was charged to unlock pro. you can try again from the pricing section.'
-        : pending
-          ? 'your key is on its way. nothing went wrong — checkout is still finishing, and the key is emailed within a few minutes' + (email ? ` to ${email}` : '') + '.'
-          : 'welcome to heykiki pro. here is your license key. we’ve also emailed it to you' + (email ? ` at ${email}` : '') + '.'}
-    >
-      {!failed && (
-        <>
-          {keys.length > 0 ? (
-            <section>
-              <h2>your license key{keys.length > 1 ? 's' : ''}</h2>
-              <div className="mt-3 grid gap-3">{keys.map((k) => <CopyKey key={k} value={k} />)}</div>
-            </section>
-          ) : (
-            <section>
-              <h2>your key is on its way</h2>
-              <p>your license key is sent by email within a few minutes. check spam if you don’t see it, or write to us.</p>
-            </section>
-          )}
-          {showTrial && (
-            <p>your 7-day trial has started. you’ll be charged on day 8 unless you cancel.</p>
-          )}
-          <section>
-            <h2>turn pro on</h2>
-            <ul>
-              <li>open heykiki and go to <b>settings › pro</b>.</li>
-              <li>paste the key and press <b>activate</b>.</li>
-              <li>say hi to kiki. 👻</li>
-            </ul>
-            <p>a key works on up to 2 macs. to move it, press “deactivate on this mac” in settings first.</p>
-          </section>
-        </>
-      )}
-    </LegalPage>
+    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
+      <Image src="/sky/scene.jpg" alt="" fill priority sizes="100vw" className="-z-20 object-cover" />
+      <div className="absolute inset-0 -z-10 bg-[radial-gradient(70%_80%_at_50%_20%,rgb(255_248_232/0.88),rgb(255_255_255/0.55)_70%,rgb(255_255_255/0.82))]" />
+
+      <header className="wrap flex h-16 shrink-0 items-center justify-between">
+        <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
+          <GhostTile className="size-8" />
+          heykiki
+        </Link>
+        <Link href="/" className="text-[14.5px] font-medium text-ink-2 transition hover:text-ink">home</Link>
+      </header>
+
+      <main id="main" className="flex flex-1 flex-col items-center justify-center px-6 pb-20 pt-8 text-center">
+        <GhostMark className="w-16 animate-float text-white drop-shadow-[0_14px_20px_rgb(20_50_90/0.3)]" eyes="#131316" />
+        <p className="mt-7 font-serif text-[22px] italic leading-none tracking-[-0.02em] text-ink-2 sm:text-[26px]">{kicker}</p>
+        <h1 className="mt-3 max-w-[16ch] text-[clamp(40px,8vw,84px)] font-medium leading-[0.95] tracking-[-0.05em] text-balance">
+          {title}
+        </h1>
+        <p className="mx-auto mt-6 max-w-[420px] text-[17px] leading-[1.65] text-ink-2 text-pretty">{lead}</p>
+        {!failed && (
+          <p className="mx-auto mt-4 max-w-[380px] text-[14.5px] leading-[1.6] text-ink-3">
+            your 7-day trial has started. you won’t be charged until day 8 — cancel anytime before then.
+          </p>
+        )}
+        {failed ? (
+          <SmartLink
+            href="/#pricing"
+            className="mt-9 inline-flex h-12 items-center rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black"
+          >
+            see pricing
+          </SmartLink>
+        ) : (
+          <a
+            href={DOWNLOAD_URL}
+            data-track="download:thanks"
+            className="mt-9 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black"
+          >
+            <AppleLogo className="size-4" /> download for mac
+          </a>
+        )}
+        <p className="mt-10 text-[13.5px] text-ink-3">
+          questions?{' '}
+          <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>
+            write to us
+          </a>
+        </p>
+      </main>
+    </div>
   )
 }
