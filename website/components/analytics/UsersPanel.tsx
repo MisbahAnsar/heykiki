@@ -36,9 +36,9 @@ export function UsersPanel({ selected, onSelect }: { selected: string | null; on
             <>
               <Table caption="Signed-in users" head={[{ label: 'user' }, { label: 'first seen' }, { label: 'last seen' }, { label: 'events', right: true }]}>
                 {list.data.rows.map((u: UserRow) => (
-                  <tr key={u.user_id} className={u.user_id === selected ? 'bg-sun/10' : ''}>
+                  <tr key={u.user_id} className={`cursor-pointer transition hover:bg-wash ${u.user_id === selected ? 'bg-sun/10' : ''}`} onClick={() => onSelect(u.user_id)}>
                     <Td className="max-w-[220px]">
-                      <button type="button" onClick={() => onSelect(u.user_id)} aria-pressed={u.user_id === selected} className="block max-w-full truncate rounded text-left font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+                      <button type="button" onClick={() => onSelect(u.user_id)} aria-pressed={u.user_id === selected} className="block max-w-full cursor-pointer truncate rounded text-left font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
                         {u.email ?? `user ${u.user_id.slice(0, 8)}`}
                       </button>
                       {u.name && <span className="block truncate text-[12px] text-ink-3">{u.name}</span>}
@@ -52,8 +52,8 @@ export function UsersPanel({ selected, onSelect }: { selected: string | null; on
               <div className="mt-3 flex items-center justify-between text-[13px] text-ink-3">
                 <span>{offset + 1}–{offset + list.data.rows.length} of {fmtInt(list.data.total)}</span>
                 <span className="flex gap-2">
-                  <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} className="h-9 rounded-full bg-wash px-4 font-medium text-ink transition hover:bg-[#ededea] disabled:opacity-40">previous</button>
-                  <button type="button" disabled={offset + PAGE >= list.data.total} onClick={() => setOffset(offset + PAGE)} className="h-9 rounded-full bg-wash px-4 font-medium text-ink transition hover:bg-[#ededea] disabled:opacity-40">next</button>
+                  <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} className="h-9 cursor-pointer rounded-full bg-wash px-4 font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-40">previous</button>
+                  <button type="button" disabled={offset + PAGE >= list.data.total} onClick={() => setOffset(offset + PAGE)} className="h-9 cursor-pointer rounded-full bg-wash px-4 font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-40">next</button>
                 </span>
               </div>
             </>
@@ -78,7 +78,7 @@ function Timeline({ id, onBack }: { id: string; onBack: () => void }) {
 
   return (
     <div className="rounded-[22px] border border-line bg-white p-5">
-      <button type="button" onClick={onBack} className="mb-3 rounded text-[13px] font-medium text-ink-3 underline decoration-line underline-offset-4 hover:text-ink lg:hidden">← all users</button>
+      <button type="button" onClick={onBack} className="mb-3 cursor-pointer rounded text-[13px] font-medium text-ink-3 underline decoration-line underline-offset-4 hover:text-ink lg:hidden">← all users</button>
       {first.loading ? <Skeleton rows={8} /> : first.error || !first.data ? (
         <ErrorBox title="couldn’t load this timeline" onRetry={first.reload}>try again in a moment.</ErrorBox>
       ) : (
@@ -118,7 +118,7 @@ function Timeline({ id, onBack }: { id: string; onBack: () => void }) {
                   setOlder((o) => [...o, ...p.rows]); setNext(p.next)
                 } catch { /* keep what we have; the button stays so they can retry */ } finally { setBusy(false) }
               }}
-              className="inline-flex h-9 items-center rounded-full bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:opacity-60"
+              className="inline-flex h-9 cursor-pointer items-center rounded-full bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {busy ? 'loading…' : 'show older'}
             </button>

@@ -6,7 +6,7 @@ import { optedOut, sameOrigin, dayKey, visitorHash, countryFrom, requestIp } fro
 import { parseAllowlist, isOwner } from './allowlist.ts'
 import { cleanPath, isUntrackedPath, referrerHost, parseUtm, scrubMessage, sanitizeEvent, sanitizeBatch, MAX_EVENTS_PER_BATCH, type Context } from './sanitize.ts'
 import { touchSession, readSession, idFromBytes, SESSION_IDLE_MS, type SessionState } from './session.ts'
-import { parseRange, intParam } from './range.ts'
+import { parseRange, intParam, startOfZonedDay, rangeForPreset, ymdInZone } from './range.ts'
 import { bucketKey, bucketLabels, overview, timeline, users, activity, type StoredEvent } from './aggregate.ts'
 
 const hdr = (o: Record<string, string>) => ({ get: (k: string) => o[k.toLowerCase()] ?? null })
@@ -182,6 +182,20 @@ test('session id: reused while active, renewed after 30 minutes idle', () => {
   // a clock that goes backwards starts a new session instead of reusing a stale id
   const s: SessionState = { id: 'abcdefghij0123456789', last: t0 + 10_000 }
   assert.notEqual(touchSession(null, t0, mk, s).id, s.id)
+})
+
+test('zoned day bounds match UTC and Asia/Kolkata', () => {
+  const now = new Date('2026-12-06T12:00:00.000Z')
+  assert.equal(ymdInZone(now, 'UTC'), '2026-12-06')
+  assert.equal(ymdInZone(now, 'Asia/Kolkata'), '2026-12-06')
+  assert.equal(startOfZonedDay(now, 'UTC').toISOString(), '2026-12-06T00:00:00.000Z')
+  assert.equal(startOfZonedDay(now, 'Asia/Kolkata').toISOString(), '2026-12-05T18:30:00.000Z')
+  const late = new Date('2026-12-06T20:00:00.000Z')
+  assert.equal(ymdInZone(late, 'Asia/Kolkata'), '2026-12-07')
+  assert.equal(startOfZonedDay(late, 'Asia/Kolkata').toISOString(), '2026-12-06T18:30:00.000Z')
+  const week = rangeForPreset('7d', 'UTC', '', '', now)
+  assert.equal(week?.from.toISOString(), '2026-11-30T00:00:00.000Z')
+  assert.equal(week?.to.toISOString(), '2026-12-07T00:00:00.000Z')
 })
 
 test('date range validation', () => {

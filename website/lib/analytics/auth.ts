@@ -1,9 +1,11 @@
 import 'server-only'
-import { cookies } from 'next/headers'
+import { cache } from 'react'
+import { cookies, headers } from 'next/headers'
 import { createHash } from 'node:crypto'
 import { createClient } from '../supabase/server'
 import { supabaseConfigured } from '../supabase/env'
 import { isOwner, parseAllowlist, type AuthUserLike } from './allowlist.ts'
+import { OWNER_HEADER } from './owner-header.ts'
 
 export type AuthUser = NonNullable<AuthUserLike> & { id: string }
 
@@ -15,7 +17,7 @@ async function hasSessionCookie(): Promise<boolean> {
 }
 
 /** The signed-in user, verified with Supabase (never trusted from the client), or null. */
-export async function getAuthUser(): Promise<AuthUser | null> {
+export const getAuthUser = cache(async function getAuthUser(): Promise<AuthUser | null> {
   if (!(await hasSessionCookie())) return null
 
   // `next dev` only: a cookie `hk-dev-user=<email>` simulates a signed-in user so the owner check and the user timelines can
@@ -33,6 +35,11 @@ export async function getAuthUser(): Promise<AuthUser | null> {
   if (!supabaseConfigured) return null
   try {
     const supabase = await createClient()
+    const claims = await supabase.auth.getClaims()
+    const c = claims.data?.claims
+    if (!claims.error && c?.email && c.sub) {
+      return { id: c.sub, email: c.email, email_confirmed_at: 'jwt' }
+    }
     const { data, error } = await supabase.auth.getUser()
     if (error || !data.user) return null
     const u = data.user
@@ -40,7 +47,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
   } catch {
     return null
   }
-}
+})
 
 export function ownerEmails(): string[] {
   return parseAllowlist(process.env.ANALYTICS_ADMIN_EMAILS)
@@ -48,5 +55,6 @@ export function ownerEmails(): string[] {
 
 /** True only for a verified, signed-in user whose e-mail is on the ANALYTICS_ADMIN_EMAILS allowlist. Server-side only. */
 export async function currentUserIsOwner(): Promise<boolean> {
+  if ((await headers()).get(OWNER_HEADER) === '1') return true
   return isOwner(await getAuthUser(), ownerEmails())
 }

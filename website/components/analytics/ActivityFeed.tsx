@@ -42,7 +42,7 @@ export function ActivityFeed({ range, refreshKey, onUser }: { range: string; ref
             <div className="min-w-0 flex-1">
               <p className="break-words text-ink">
                 {r.user_id ? (
-                  <button type="button" onClick={() => onUser(r.user_id as string)} className="rounded font-medium underline decoration-line underline-offset-4 hover:decoration-ink">{who(r)}</button>
+                  <button type="button" onClick={() => onUser(r.user_id as string)} className="cursor-pointer rounded font-medium underline decoration-line underline-offset-4 hover:decoration-ink">{who(r)}</button>
                 ) : <span className="font-medium">{who(r)}</span>}{' '}
                 <span className="text-ink-2">{describe(r)}</span>
               </p>
@@ -59,7 +59,7 @@ export function ActivityFeed({ range, refreshKey, onUser }: { range: string; ref
           type="button"
           disabled={more}
           onClick={() => { setMore(true); load(next).then((p) => { setRows((x) => [...x, ...p.rows]); setNext(p.next) }).catch(() => setState('error')).finally(() => setMore(false)) }}
-          className="mt-3 inline-flex h-9 items-center rounded-full bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:opacity-60"
+          className="mt-3 inline-flex h-9 cursor-pointer items-center rounded-full bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {more ? 'loading…' : 'show older'}
         </button>
