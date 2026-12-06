@@ -9,6 +9,7 @@ export function CopyKey({ value }: { value: string }) {
       <code className="min-w-0 flex-1 break-all rounded-xl bg-white px-4 py-3 font-mono text-[14.5px] text-ink">{value}</code>
       <button
         type="button"
+        data-track="copy:license-key"
         onClick={async () => {
           try { await navigator.clipboard.writeText(value); setCopied(true); window.setTimeout(() => setCopied(false), 2000) } catch {}
         }}

@@ -7,17 +7,19 @@ const linkClass =
 
 function SponsorLink({
   href,
+  track,
   src,
   icon = false,
   children,
 }: {
   href: string
+  track: string
   src?: string
   icon?: boolean
   children: ReactNode
 }) {
   return (
-    <a href={href} target="_blank" rel="sponsored noopener" className={linkClass}>
+    <a href={href} data-track={track} target="_blank" rel="sponsored noopener" className={linkClass}>
       {icon && src ? (
         // Official marks are tiny favicons; a plain img keeps them aligned with the text.
         // eslint-disable-next-line @next/next/no-img-element
@@ -28,52 +30,54 @@ function SponsorLink({
   )
 }
 
-const faqs: [string, ReactNode][] = [
-  ['is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
-  ['which macs does it work on?', 'Apple silicon Macs (M1 or newer) with macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
-  ['macOS says it can’t open or verify heykiki. what do i do?', 'this early build isn’t notarized by Apple yet. drag heykiki to applications and open it once. when macOS blocks it, go to system settings › privacy & security, scroll down and press “open anyway”. you only do this once.'],
-  ['do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
-  ['what does kiki do with my data?', 'the notch runs on your mac, and your speech is turned into text there too. when kiki speaks in her natural voice, only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
-  ['what can i say to kiki?', 'try “pause the music”, “volume 20%”, “set a timer for 25 minutes” or “what’s a mutex?”. with pro: “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. settings › ask kiki lists examples you can try.'],
-  ['is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
-  ['does it work with claude code?', 'yes, on free and pro. press connect in settings › claude code. heykiki adds a hook to your claude code settings (after saving a backup), shows when claude finishes or needs you, and lets you allow or deny requests from the notch. if heykiki is closed or you don’t answer within a minute, claude code asks as usual. disconnect removes the hook.'],
-  ['will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
+// [stable id for analytics, question, answer]
+const faqs: [string, string, ReactNode][] = [
+  ['app-store', 'is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
+  ['which-macs', 'which macs does it work on?', 'Apple silicon Macs (M1 or newer) with macOS 14 Sonoma or later. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
+  ['notarized', 'macOS says it can’t open or verify heykiki. what do i do?', 'this early build isn’t notarized by Apple yet. drag heykiki to applications and open it once. when macOS blocks it, go to system settings › privacy & security, scroll down and press “open anyway”. you only do this once.'],
+  ['account', 'do i need an account?', 'no. the free app needs no account or card. pro is just a license key you paste into settings.'],
+  ['data', 'what does kiki do with my data?', 'the notch runs on your mac, and your speech is turned into text there too. when kiki speaks in her natural voice, only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
+  ['say', 'what can i say to kiki?', 'try “pause the music”, “volume 20%”, “set a timer for 25 minutes” or “what’s a mutex?”. with pro: “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. settings › ask kiki lists examples you can try.'],
+  ['microphone', 'is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
+  ['claude-code', 'does it work with claude code?', 'yes, on free and pro. press connect in settings › claude code. heykiki adds a hook to your claude code settings (after saving a backup), shows when claude finishes or needs you, and lets you allow or deny requests from the notch. if heykiki is closed or you don’t answer within a minute, claude code asks as usual. disconnect removes the hook.'],
+  ['slow', 'will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
   [
+    'powers',
     'what powers kiki?',
     <>
       kiki works thanks to{' '}
-      <SponsorLink href="https://free.ai/" src="/sponsors/free-ai.svg" icon>
+      <SponsorLink href="https://free.ai/" track="external:free-ai" src="/sponsors/free-ai.svg" icon>
         Free.ai
       </SponsorLink>{' '}
       and{' '}
-      <SponsorLink href="https://cartesia.ai/" src="/sponsors/cartesia.svg" icon>
+      <SponsorLink href="https://cartesia.ai/" track="external:cartesia" src="/sponsors/cartesia.svg" icon>
         Cartesia
       </SponsorLink>
       . AI tools provided by{' '}
-      <SponsorLink href="https://free.ai/">Free.ai</SponsorLink>, and kiki’s voice runs on{' '}
-      <SponsorLink href="https://cartesia.ai/">Cartesia</SponsorLink>.
+      <SponsorLink href="https://free.ai/" track="external:free-ai">Free.ai</SponsorLink>, and kiki’s voice runs on{' '}
+      <SponsorLink href="https://cartesia.ai/" track="external:cartesia">Cartesia</SponsorLink>.
     </>,
   ],
-  ['does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
-  ['how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
-  ['how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
+  ['extensions', 'does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
+  ['license', 'how does the pro license work?', 'start your 7-day free trial on heykiki.lol (a card is needed, and you’re charged after 7 days unless you cancel), get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs.'],
+  ['cancel', 'how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
 ]
 
 export function Faq() {
   return (
-    <section id="faq" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="faq-title">
+    <section id="faq" data-track-section="faq" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="faq-title">
       <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
         <div>
           <h2 id="faq-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">questions.</h2>
           <p className="mt-4 text-[16px] text-ink-2">
             stuck on something else? write to{' '}
-            <a className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            <a data-track="contact:faq" className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </p>
         </div>
         <div className="divide-y divide-line border-y border-line">
-          {faqs.map(([q, a]) => (
-            <details key={q} className="group py-1">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-4 text-[17px] font-medium tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
+          {faqs.map(([id, q, a]) => (
+            <details key={id} className="group py-1">
+              <summary data-track={`faq:${id}`} className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-4 text-[17px] font-medium tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
                 {q}
                 <IconChevron className="size-4 shrink-0 text-ink-3 transition group-open:rotate-180" />
               </summary>

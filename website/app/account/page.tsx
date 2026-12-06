@@ -37,12 +37,12 @@ export default async function Account() {
         {plan === 'pro' ? (
           <p>you’re on pro. thank you! your license key was emailed to you when you subscribed. to cancel or ask for a refund, email us.</p>
         ) : (
-          <p>start a 7-day free trial to unlock kiki’s voice, briefs, reminders, rewrites and more. <a href={PRO_CHECKOUT_URL}>start free trial</a></p>
+          <p>start a 7-day free trial to unlock kiki’s voice, briefs, reminders, rewrites and more. <a href={PRO_CHECKOUT_URL} data-track="checkout:account">start free trial</a></p>
         )}
       </section>
       <section>
         <form action="/auth/signout" method="post">
-          <button type="submit" className="inline-flex h-11 items-center rounded-full bg-wash px-5 text-[15px] font-medium text-ink transition hover:bg-[#ededea]">sign out</button>
+          <button type="submit" data-track="signout:account" className="inline-flex h-11 items-center rounded-full bg-wash px-5 text-[15px] font-medium text-ink transition hover:bg-[#ededea]">sign out</button>
         </form>
       </section>
     </LegalPage>

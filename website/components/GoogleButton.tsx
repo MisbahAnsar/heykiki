@@ -10,6 +10,7 @@ export function GoogleButton({ next = '/account' }: { next?: string }) {
     <div>
       <button
         type="button"
+        data-track="signin:google"
         disabled={busy}
         onClick={async () => {
           setBusy(true); setError('')

@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="2 december 2026"
+      updated="6 december 2026"
       intro="the short version: the free app runs on your mac and doesn’t need an account. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
@@ -42,15 +42,25 @@ export default function Privacy() {
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>
-        <p>you never need an account for the free app. if you choose “continue with google” on this website, google tells us your email address, name and profile picture. we store them in our database (hosted by Supabase) together with when you joined, when you last visited and your plan (free or pro). we use this to show you your account and to count how many people use heykiki and how many are pro. we don’t read your google mail, contacts or anything else, and we don’t sell your data. email us to delete your account and everything we hold about it.</p>
+        <p>you never need an account for the free app. if you choose “continue with google” on this website, google tells us your email address, name and profile picture. we store them in our database (hosted by Supabase) together with when you joined, when you last visited and your plan (free or pro). we use this to show you your account and to count how many people use heykiki and how many are pro. while you’re signed in, the website analytics described below also link what you do on the site to your account. we don’t read your google mail, contacts or anything else, and we don’t sell your data. email us to delete your account and everything we hold about it.</p>
       </section>
       <section>
         <h2>this website</h2>
-        <p>heykiki.lol doesn’t use analytics or advertising cookies. if you sign in, a cookie keeps you signed in (it is strictly necessary and is removed when you sign out). our hosting provider keeps ordinary server logs (such as IP address and time of request) for security and reliability.</p>
+        <p>heykiki.lol measures how the site is used with a small analytics system that we run ourselves, in our own database (hosted by Supabase). there are no third-party analytics or advertising scripts, no advertising cookies and no fingerprinting. this is about the website only: the mac app sends us nothing.</p>
+        <ul>
+          <li><b>what we record.</b> for each page you open: the page address without anything after a “?”, the site you came from (only its domain, like google.com), any utm campaign tags in the link, and a rough device type (desktop, phone or tablet), browser, operating system and country. we also record clicks on our own buttons and links (download, get pro, menu links, faq questions, outside links we show, sign in and sign out), how far down a page you scroll (25, 50, 75 and 100%), roughly how long a page was open on screen, and javascript errors your browser hits (with email addresses and query strings removed).</li>
+          <li><b>what we never record.</b> anything you type, form contents, the text of pages, your ip address, or your user-agent string. the country comes from a header our hosting provider adds, and your ip address is not saved by us.</li>
+          <li><b>how a visit is grouped.</b> a random code in your browser’s session storage (not a cookie) ties one visit together. it disappears when you close the tab and is replaced after 30 minutes of inactivity. to count unique visitors in a day, our server turns your ip address and browser details plus a random daily salt into a one-way code and keeps only that code. the salt is deleted after two days, so the codes can’t be recomputed or linked from one day to the next.</li>
+          <li><b>if you sign in.</b> events from that visit (and later visits while you’re signed in) are also tied to your account, so we can see how people use the site, for example that someone signed in, clicked download and looked at pricing. email us to delete your account and this activity goes with it.</li>
+          <li><b>opting out.</b> if your browser sends do not track or global privacy control, the analytics code doesn’t run and the server records nothing. visits from bots are ignored too.</li>
+          <li><b>how long, and who sees it.</b> raw events are deleted after 180 days. only the site owner can see them, on a private page that needs a signed-in, approved account. we don’t sell this data or share it with anyone.</li>
+          <li><b>cookies.</b> because the analytics use no cookies, there is nothing to consent to and so no cookie banner. if you sign in, one cookie keeps you signed in; it is strictly necessary and is removed when you sign out.</li>
+          <li><b>server logs.</b> our hosting provider keeps ordinary server logs (such as ip address and time of request) for security and reliability. that is separate from the analytics above.</li>
+        </ul>
       </section>
       <section>
         <h2>changes and your rights</h2>
-        <p>if we add accounts or analytics later, we will update this page before they go live. you can ask us what we hold about you, or to delete it, at the email below. because most data stays on your mac, you can also remove it yourself by deleting the HeyKiki folder in Application Support.</p>
+        <p>if we change what we collect, we will update this page before it goes live. you can ask us what we hold about you, or to delete it, at the email below. because most data stays on your mac, you can also remove it yourself by deleting the HeyKiki folder in Application Support.</p>
       </section>
     </LegalPage>
   )

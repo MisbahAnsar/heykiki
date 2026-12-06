@@ -27,8 +27,8 @@ const pro: Row[] = [
   ['clipboard memory, deep work & wind down', true],
 ]
 
-function Card({ name, blurb, price, unit, image, cta, href, rows, featured = false }: {
-  name: string; blurb: string; price: string; unit: string; image: string; cta: React.ReactNode; href: string; rows: Row[]; featured?: boolean
+function Card({ name, blurb, price, unit, image, cta, href, track, rows, featured = false }: {
+  track: string; name: string; blurb: string; price: string; unit: string; image: string; cta: React.ReactNode; href: string; rows: Row[]; featured?: boolean
 }) {
   return (
     <article className={`flex flex-col rounded-[26px] p-2 ${featured ? 'bg-ink text-white' : 'bg-wash'}`}>
@@ -45,6 +45,7 @@ function Card({ name, blurb, price, unit, image, cta, href, rows, featured = fal
         </p>
         <SmartLink
           href={href}
+          data-track={track}
           className={`mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition ${
             featured ? 'bg-white text-ink hover:bg-white/90' : 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] hover:bg-[#fafaf8]'
           }`}
@@ -66,7 +67,7 @@ function Card({ name, blurb, price, unit, image, cta, href, rows, featured = fal
 
 export function Pricing() {
   return (
-    <section id="pricing" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="pricing-title">
+    <section id="pricing" data-track-section="pricing" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="pricing-title">
       <div className="grid gap-6 md:grid-cols-2 md:items-end">
         <h2 id="pricing-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
           start free. go pro when you want kiki to do more.
@@ -81,6 +82,7 @@ export function Pricing() {
           unit="forever. no card, no account."
           image="/sky/strip-meadow.jpg"
           href={DOWNLOAD_URL}
+          track="download:pricing"
           cta={<><AppleLogo className="size-4" /> download free</>}
           rows={free}
         />
@@ -91,6 +93,7 @@ export function Pricing() {
           unit="a month · after a 7-day free trial"
           image="/sky/strip-gold.jpg"
           href={PRO_CHECKOUT_URL}
+          track="checkout:pricing"
           cta="get pro"
           rows={pro}
           featured

@@ -16,7 +16,7 @@ const items: { tint: Tint; icon: React.ReactNode; title: string; text: string }[
 
 export function Kiki() {
   return (
-    <section id="kiki" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="kiki-title">
+    <section id="kiki" data-track-section="kiki" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="kiki-title">
       <div className="relative isolate overflow-hidden rounded-[30px] px-4 py-14 sm:px-10 sm:py-20">
         <Image src="/sky/scene.jpg" alt="" fill sizes="(min-width: 1160px) 1112px, 100vw" className="-z-10 object-cover object-bottom" />
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(60%_70%_at_85%_0%,rgb(255_222_160/0.8),transparent_70%)]" />

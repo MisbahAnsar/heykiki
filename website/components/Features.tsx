@@ -115,7 +115,7 @@ function SkyCard({ tint, children, className = '' }: { tint: Tint; children: Rea
 
 export function Features() {
   return (
-    <section id="features" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="features-title">
+    <section id="features" data-track-section="features" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="features-title">
       <div className="grid gap-6 md:grid-cols-2 md:items-end">
         <h2 id="features-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
           everything lives
