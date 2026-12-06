@@ -4,9 +4,9 @@ export function Panel({ title, hint, action, children, className = '' }: { title
   return (
     <section className={`min-w-0 rounded-[22px] border border-line bg-white p-5 ${className}`} aria-label={title}>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 sm:shrink-0">
+        <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
-          {hint && <p className="mt-0.5 text-[12.5px] leading-[1.5] text-ink-3">{hint}</p>}
+          {hint && <p className="mt-0.5 text-[12.5px] leading-[1.5] text-pretty text-ink-3">{hint}</p>}
         </div>
         {action}
       </div>
