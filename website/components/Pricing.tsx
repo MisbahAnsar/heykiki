@@ -75,7 +75,7 @@ export function Pricing() {
         <h2 id="pricing-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
           start free. go pro when you want kiki to do more.
         </h2>
-        <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two plans, no tricks. the notch is free forever. pro is a license key you paste into heykiki — no account needed.</p>
+        <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two plans, no tricks. the notch is free forever. pro is a license key you paste into heykiki - no account needed.</p>
       </div>
       <div className="mx-auto mt-12 grid max-w-[920px] gap-4 md:grid-cols-2">
         <Card
@@ -104,7 +104,7 @@ export function Pricing() {
         />
       </div>
       <p className="mx-auto mt-6 max-w-[620px] text-center text-[13.5px] leading-[1.6] text-ink-3">
-        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email — paste it in HeyKiki › Settings and pro unlocks. price: $9.99 a month, GST included. checkout may show it in your local currency.
+        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email - paste it in HeyKiki › Settings and pro unlocks. price: $9.99 a month, GST included. checkout may show it in your local currency.
       </p>
     </section>
   )

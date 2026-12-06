@@ -123,7 +123,7 @@ export function Features() {
           in the notch.
         </h2>
         <p className="max-w-[440px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">
-          free, forever. a native mac app, light on battery, that only shows up when there’s something worth seeing — then gets out of the way.
+          free, forever. a native mac app, light on battery, that only shows up when there’s something worth seeing - then gets out of the way.
         </p>
       </div>
 

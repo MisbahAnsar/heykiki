@@ -40,7 +40,7 @@ const faqs: [string, string, ReactNode][] = [
   ['say', 'what can i say to kiki?', 'try “pause the music”, “volume 20%”, “set a timer for 25 minutes” or “what’s a mutex?”. with pro: “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. settings › ask kiki lists examples you can try.'],
   ['microphone', 'is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
   ['claude-code', 'does it work with claude code?', 'yes, on free and pro. press connect in settings › claude code. heykiki adds a hook to your claude code settings (after saving a backup), shows when claude finishes or needs you, and lets you allow or deny requests from the notch. if heykiki is closed or you don’t answer within a minute, claude code asks as usual. disconnect removes the hook.'],
-  ['slow', 'will it slow my mac down?', 'no. it’s a native app that sleeps until something happens — a song changes, a file finishes, a meeting is close.'],
+  ['slow', 'will it slow my mac down?', 'no. it’s a native app that sleeps until something happens - a song changes, a file finishes, a meeting is close.'],
   [
     'powers',
     'what powers kiki?',

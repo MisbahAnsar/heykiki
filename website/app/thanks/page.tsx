@@ -8,7 +8,7 @@ import { CONTACT_EMAIL, DOWNLOAD_URL } from '@/lib/site'
 import { thanksOutcome } from '@/lib/thanks'
 
 // Dodo redirects here after checkout with ?status=… (and sometimes license_key / email).
-// The key is emailed — this page never shows it, and never sends query values to analytics.
+// The key is emailed - this page never shows it, and never sends query values to analytics.
 export const metadata: Metadata = { title: 'Thank you', robots: { index: false, follow: false }, referrer: 'no-referrer' }
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +26,7 @@ export default async function Thanks({ searchParams }: { searchParams: Promise<P
   const lead = failed
     ? 'nothing was charged. you can try again from pricing whenever you’re ready.'
     : pending
-      ? 'we’ve emailed you your license key. if it isn’t there yet, give it a minute — and peek at spam.'
+      ? 'we’ve emailed you your license key. if it isn’t there yet, give it a minute - and peek at spam.'
       : 'we’ve emailed you your license key. paste it in settings › pro, then say hi to kiki.'
 
   return (
@@ -51,7 +51,7 @@ export default async function Thanks({ searchParams }: { searchParams: Promise<P
         <p className="mx-auto mt-6 max-w-[420px] text-[17px] leading-[1.65] text-ink-2 text-pretty">{lead}</p>
         {!failed && (
           <p className="mx-auto mt-4 max-w-[380px] text-[14.5px] leading-[1.6] text-ink-3">
-            your 7-day trial has started. you won’t be charged until day 8 — cancel anytime before then.
+            your 7-day trial has started. you won’t be charged until day 8 - cancel anytime before then.
           </p>
         )}
         {failed ? (

@@ -25,13 +25,13 @@ const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono'
 export const metadata: Metadata = {
   metadataBase: new URL('https://heykiki.lol'),
   title: {
-    default: 'HeyKiki — a tiny ghost in your notch that runs your Mac’s day',
+    default: 'HeyKiki - a tiny ghost in your notch that runs your Mac’s day',
     template: '%s · HeyKiki',
   },
   description:
-    'HeyKiki turns your MacBook notch into a Dynamic Island for music, timers, meetings and Claude Code — plus Kiki, a voice companion you can talk to. Free for the notch, Pro for $9.99/month.',
+    'HeyKiki turns your MacBook notch into a Dynamic Island for music, timers, meetings and Claude Code - plus Kiki, a voice companion you can talk to. Free for the notch, Pro for $9.99/month.',
   openGraph: {
-    title: 'HeyKiki — a tiny ghost in your notch',
+    title: 'HeyKiki - a tiny ghost in your notch',
     description: 'A Dynamic Island for your Mac. Music, timers, meetings and Kiki, a voice that talks back.',
     url: 'https://heykiki.lol',
     siteName: 'HeyKiki',
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'HeyKiki — a tiny ghost in your notch',
+    title: 'HeyKiki - a tiny ghost in your notch',
     description: 'A Dynamic Island for your Mac, with a voice that talks back.',
   },
   icons: { icon: '/favicon.svg' },

@@ -120,7 +120,7 @@ struct SideMediaView: View {
     private var subtitle: String {
         if item.isAdvertisement { return "Advertisement" }
         let parts = [item.artist, item.album].filter { !$0.isEmpty && $0 != item.title }
-        return parts.isEmpty ? item.source.displayName : parts.joined(separator: " — ")
+        return parts.isEmpty ? item.source.displayName : parts.joined(separator: " - ")
     }
 }
 

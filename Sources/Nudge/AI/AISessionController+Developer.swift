@@ -11,7 +11,7 @@ extension AISessionController {
         showDeveloperState(m)
     }
 
-    // MARK: Developer previews (screenshots) — real events applied to a fresh machine.
+    // MARK: Developer previews (screenshots) - real events applied to a fresh machine.
 
     func devPreview(_ name: String) {
         if let body = Self.devAnswers[name] { devShowAnswer(body); return }
@@ -53,7 +53,7 @@ extension AISessionController {
                 break
             }
             go(.stepCompleted("ask", detail: "Done"))
-            go(.complete(AIResult(title: "nudge-mac summary", body: "• A native macOS Dynamic Island app (Swift 6, SwiftUI + AppKit), built with SwiftPM.\n• Sources/NudgeCore: pure logic — geometry, activities, AI actions and validation.\n• Sources/HeyKiki: the app — Island window, media sources, activities, AI session.\n• Sources/NudgeSelfTest: dependency-free test runner.\n• scripts/: build, run and smoke-test helpers. Start with README.md.")))
+            go(.complete(AIResult(title: "nudge-mac summary", body: "• A native macOS Dynamic Island app (Swift 6, SwiftUI + AppKit), built with SwiftPM.\n• Sources/NudgeCore: pure logic - geometry, activities, AI actions and validation.\n• Sources/HeyKiki: the app - Island window, media sources, activities, AI session.\n• Sources/NudgeSelfTest: dependency-free test runner.\n• scripts/: build, run and smoke-test helpers. Start with README.md.")))
         }
         showDeveloperState(m)
         if name != "background" { onNeedsAttention?() }

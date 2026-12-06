@@ -16,16 +16,16 @@ function countryName(code: string): string {
 }
 
 function when(iso: string | null): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const ago = fmtAgo(iso)
   const abs = new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   return ago ? `${ago} · ${abs}` : abs
 }
 
 function since(iso: string | null): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return '—'
+  if (!Number.isFinite(t)) return '-'
   const days = Math.max(0, Math.floor((Date.now() - t) / 86_400_000))
   const date = new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   if (days <= 0) return `today · ${date}`
@@ -118,14 +118,14 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           </div>
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
             <dt className="text-[12.5px] text-ink-3">website last visit</dt>
-            <dd className="mt-1 text-[14.5px] font-medium text-ink">{site?.lastVisit ? when(site.lastVisit) : '—'}</dd>
+            <dd className="mt-1 text-[14.5px] font-medium text-ink">{site?.lastVisit ? when(site.lastVisit) : '-'}</dd>
           </div>
         </dl>
 
         <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="usage snapshot">
-          <Stat label="page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '—'} sub="on heykiki.lol while signed in" />
-          <Stat label="sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '—'} sub="separate visits from this account" />
-          <Stat label="days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '—'} sub="days you opened the site" />
+          <Stat label="page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '-'} sub="on heykiki.lol while signed in" />
+          <Stat label="sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '-'} sub="separate visits from this account" />
+          <Stat label="days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '-'} sub="days you opened the site" />
           <Stat
             label="kiki’s voice this month"
             value={pro ? '∞' : fmtInt(account.voice.cap)}
@@ -161,7 +161,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               <p className="mt-3 text-[13px] leading-[1.55] text-ink-2">
                 {pro
                   ? `your license works on up to ${PRO_MACS} macs. remaining voice is not capped, so this bar stays full.`
-                  : 'heykiki on your mac keeps the running total (settings → pro) and resets on the 1st of the month. this website cannot read that number — it never leaves your computer.'}
+                  : 'heykiki on your mac keeps the running total (settings → pro) and resets on the 1st of the month. this website cannot read that number - it never leaves your computer.'}
               </p>
             </div>
 
@@ -178,7 +178,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 <p className="text-[12.5px] font-medium uppercase tracking-[0.08em] text-ink-3">does not use characters</p>
                 <ul className="mt-2 grid gap-1.5 text-[13.5px] text-ink-2">
                   <li>the island, music, timers, battery, clipboard</li>
-                  <li>your speech-to-text — that stays on the mac</li>
+                  <li>your speech-to-text - that stays on the mac</li>
                   <li>typing, shortcuts and app control on pro</li>
                 </ul>
               </div>
@@ -261,7 +261,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
 
           <Panel title="where you browse from" hint="device and country from this account’s signed-in visits.">
             {!account.siteLoaded || !site || site.pageviews === 0 ? (
-              <Empty>nothing to map yet — this fills in after you use the site signed in.</Empty>
+              <Empty>nothing to map yet - this fills in after you use the site signed in.</Empty>
             ) : (
               <div className="grid gap-5">
                 <div>
@@ -297,7 +297,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               {site.recent.map((e, i) => (
                 <li key={e.id ?? `${e.created_at}-${i}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                   <p className="min-w-0 text-[13.5px] text-ink">{activityLine(e)}</p>
-                  <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3">{fmtAgo(e.created_at)} · {e.path ?? '—'}</p>
+                  <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3">{fmtAgo(e.created_at)} · {e.path ?? '-'}</p>
                 </li>
               ))}
             </ul>
@@ -308,7 +308,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           <Panel title="heykiki on your mac" hint="the app is local. this website account does not log you into the mac app." action={<IconLaptop className="size-5 text-ink-2" />}>
             <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
               <li>download the .dmg, open heykiki, and pin kiki to the notch.</li>
-              <li>voice remaining, music, timers and rules live on that mac — not in this dashboard.</li>
+              <li>voice remaining, music, timers and rules live on that mac - not in this dashboard.</li>
               {pro
                 ? <li>paste your emailed license key in settings → pro. it works on up to {PRO_MACS} macs.</li>
                 : <li>no account is required to use the free island. sign-in here is only for this website.</li>}

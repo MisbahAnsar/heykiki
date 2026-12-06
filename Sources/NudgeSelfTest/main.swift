@@ -137,7 +137,7 @@ check(MeetingLinks.find(in: ["https://example.com/meeting", nil]) == nil, "calen
 check(MeetingLinks.timeUntil(Date().addingTimeInterval(299)) == "in 5 min", "calendar: time until")
 
 
-// MARK: Kiki Actions — task state machine
+// MARK: Kiki Actions - task state machine
 do {
     var m = TaskMachine()
     func ok(_ e: TaskEvent) -> Bool { (try? m.apply(e)) != nil }
@@ -187,7 +187,7 @@ do {
     check((try? f.apply(.startListening(activeApp: nil))) != nil, "ai: new session after failure")
 }
 
-// MARK: Kiki Actions — validation & permissions
+// MARK: Kiki Actions - validation & permissions
 do {
     check(ActionKind.runShell.permission == .shell && !PermissionLevel.shell.isAllowed, "perm: shell disabled")
     check(ActionKind.deleteFile.permission == .destructiveForbidden && !ActionKind.deleteFile.permission.isAllowed, "perm: delete forbidden")
@@ -259,7 +259,7 @@ do {
     try? fm.removeItem(at: tmp); try? fm.removeItem(at: outside)
 }
 
-// MARK: Kiki Actions — parsing, routing, redaction, diff, priority
+// MARK: Kiki Actions - parsing, routing, redaction, diff, priority
 do {
     let pp = ActionProposal.parse("Sure!\n```json\n{\"action\": \"Summarize_Folder\", \"summary\": \"Look {at} it\"}\n```")
     check(pp?.action == "summarize_folder" && pp?.summary == "Look {at} it", "parse: fenced JSON with braces in strings")
@@ -375,7 +375,7 @@ do {
     check(cn.countdownTo == now && IslandNotice(symbol: "x", title: "y").countdownTo == nil, "notice: countdown field defaults nil")
 }
 
-// MARK: Rename to HeyKiki — identity, config and one-time legacy migration
+// MARK: Rename to HeyKiki - identity, config and one-time legacy migration
 do {
     check(AppIdentity.bundleID == "lol.heykiki.app" && AppIdentity.name == "HeyKiki" && AppIdentity.urlScheme == "heykiki", "identity: HeyKiki ids")
     check(NudgeConfig.defaultFileURL?.path.hasSuffix("Application Support/HeyKiki/config.json") == true, "config: lives in HeyKiki support folder")

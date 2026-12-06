@@ -222,7 +222,7 @@ public enum AppVersionText {
 }
 
 /// The UI rule "no emojis": catches pictographs and emoji presentation, but not the symbols the UI uses on purpose
-/// (⌃ ⌥ ⌘ › · – — “ ” ← →).
+/// (⌃ ⌥ ⌘ › · – - “ ” ← →).
 public enum UICopy {
     /// Text-style marks that are fine in plain UI copy: ✓ ✕ ✗.
     static let plainDingbats: Set<UInt32> = [0x2713, 0x2715, 0x2717]

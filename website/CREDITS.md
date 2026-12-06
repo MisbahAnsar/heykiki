@@ -1,6 +1,6 @@
 # Website credits
 
-- **Sky & meadow photo** (base of all `public/sky/*` images): "Clouds Above a Meadow" by Andriy Nestruiev, via Pexels —
+- **Sky & meadow photo** (base of all `public/sky/*` images): "Clouds Above a Meadow" by Andriy Nestruiev, via Pexels -
   https://www.pexels.com/photo/clouds-above-a-meadow-15651878/ . Pexels License (https://www.pexels.com/license/): free for
   commercial use and modification, no attribution required (listed as a courtesy); don't resell the unmodified photo.
   Cropped and colour-graded for HeyKiki (brighter azure, fresher green, warm bloom).

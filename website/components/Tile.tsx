@@ -14,7 +14,7 @@ const gradients: Record<Tint, string> = {
   ink: 'from-[#3f4452] to-[#101114]',
 }
 
-/** Colorful rounded icon tile — the same visual language as the app's Settings. */
+/** Colorful rounded icon tile - the same visual language as the app's Settings. */
 export function Tile({ tint, children, size = 'md', className = '' }: { tint: Tint; children: ReactNode; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const s = size === 'sm' ? 'size-7 rounded-[9px] [&_svg]:size-4' : size === 'lg' ? 'size-12 rounded-[15px] [&_svg]:size-6' : 'size-10 rounded-[12px] [&_svg]:size-5'
   return (

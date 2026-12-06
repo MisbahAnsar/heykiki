@@ -124,7 +124,7 @@ final class AISessionController: ObservableObject {
 
     /// First sentence of an error message, short enough to say.
     static func spokenFailure(_ message: String) -> String {
-        var t = message.components(separatedBy: " — ")[0].replacingOccurrences(of: "\\s*\\([^)]*\\)", with: "", options: .regularExpression)
+        var t = message.components(separatedBy: " - ")[0].replacingOccurrences(of: "\\s*\\([^)]*\\)", with: "", options: .regularExpression)
         if let r = t.range(of: ". ") { t = String(t[..<r.lowerBound]) + "." }
         t = t.replacingOccurrences(of: ", then press Retry", with: "").replacingOccurrences(of: " and press Retry", with: "").replacingOccurrences(of: ", then try again", with: "")
         return String(t.prefix(160))

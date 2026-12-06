@@ -1,7 +1,7 @@
 import AppKit
 import NudgeCore
 
-/// Lightweight clipboard “Clips” watcher — when the pasteboard changes, posts a short Island notice.
+/// Lightweight clipboard “Clips” watcher - when the pasteboard changes, posts a short Island notice.
 /// macOS has no pasteboard-change notification, so it checks `changeCount` (a cheap integer compare;
 /// content is read only after it changes) every 2 seconds with generous timer tolerance so the system
 /// can coalesce wake-ups. Checking pauses entirely while the displays sleep or the user session is

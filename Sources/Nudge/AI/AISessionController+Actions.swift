@@ -38,7 +38,7 @@ extension AISessionController {
                 let f = s.data.folder
                 var footer = ""
                 if let f {
-                    footer = "\n\n— Read \(f.fileCount) files in \(f.directoryCount) folders (read-only)."
+                    footer = "\n\n- Read \(f.fileCount) files in \(f.directoryCount) folders (read-only)."
                     if !f.skippedDirectories.isEmpty { footer += " Skipped \(f.skippedDirectories.sorted().joined(separator: ", "))." }
                     if f.skippedSecrets > 0 { footer += " Ignored \(f.skippedSecrets) secret-looking file\(f.skippedSecrets == 1 ? "" : "s")." }
                 }
@@ -76,7 +76,7 @@ extension AISessionController {
         return out
     }
 
-    /// Project the user already chose (folder picker) — the only place a draft may be written.
+    /// Project the user already chose (folder picker) - the only place a draft may be written.
     var projectForDraft: URL? {
         if let o = devProjectOverride { return o }
         guard let p = prefs.aiLastProject, !p.isEmpty else { return nil }
@@ -99,7 +99,7 @@ extension AISessionController {
                 case .notTrusted:
                     if kind == .explainSelection {
                         ContextReader.promptForAccessibility()
-                        throw StepFailure(message: "HeyKiki needs Accessibility access to read selected text. Allow HeyKiki in System Settings › Privacy & Security › Accessibility, then press Retry — or copy the text and say “explain what I copied”.", recoverable: true)
+                        throw StepFailure(message: "HeyKiki needs Accessibility access to read selected text. Allow HeyKiki in System Settings › Privacy & Security › Accessibility, then press Retry - or copy the text and say “explain what I copied”.", recoverable: true)
                     }
                 case .empty, .unsupported:
                     if kind == .explainSelection {
@@ -168,7 +168,7 @@ extension AISessionController {
     private func writeDraft() async throws -> String {
         guard let root = projectForDraft else { throw ActionValidationError.needsProject }
         let d = data.diagnosis ?? DiagnosisReply(diagnosis: data.result?.body ?? "", fix: "", draftPath: nil, draft: nil)
-        // Draft notes are markdown only, at the project root — never source edits applied blindly,
+        // Draft notes are markdown only, at the project root - never source edits applied blindly,
         // and never an overwrite of one of the user's own notes (only our KIKI_FIX.md is updated, with a backup).
         var rel = (d.draftPath.map { ($0 as NSString).lastPathComponent } ?? "").trimmingCharacters(in: .whitespaces)
         if !rel.lowercased().hasSuffix(".md") || rel.hasPrefix(".") { rel = "KIKI_FIX.md" }

@@ -88,7 +88,7 @@ final class NudgePreferences: ObservableObject {
     @Published var calendarLeadMinutes: Int = 0 { didSet { save(calendarLeadMinutes, Keys.calendarLead) } }
     /// Volume live activity in the notch (Boring Notch / Alcove-style HUD).
     @Published var volumeHUDEnabled: Bool = false { didSet { save(volumeHUDEnabled, Keys.volumeHUD) } }
-    /// Clipboard “Clips” — brief notice when you copy text, links, files or images.
+    /// Clipboard “Clips” - brief notice when you copy text, links, files or images.
     @Published var clipboardEnabled: Bool = false { didSet { save(clipboardEnabled, Keys.clipboard) } }
     /// Bluetooth connect / disconnect live activity. On by default; waits for Bluetooth access (Settings › Permissions).
     @Published var bluetoothEnabled: Bool = false { didSet { save(bluetoothEnabled, Keys.bluetooth) } }

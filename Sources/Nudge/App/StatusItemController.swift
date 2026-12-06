@@ -59,7 +59,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if let np = media.nowPlaying {
-            let title = NSMenuItem(title: "\(np.title)\(np.artist.isEmpty ? "" : " — \(np.artist)")", action: nil, keyEquivalent: "")
+            let title = NSMenuItem(title: "\(np.title)\(np.artist.isEmpty ? "" : " - \(np.artist)")", action: nil, keyEquivalent: "")
             title.isEnabled = false
             menu.addItem(title)
             menu.addItem(make(np.isPlaying ? "Pause" : "Play", #selector(playPause)))

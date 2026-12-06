@@ -1,4 +1,4 @@
-/** Kiki the ghost — same silhouette as the app's menu bar icon. */
+/** Kiki the ghost - same silhouette as the app's menu bar icon. */
 export function GhostMark({ className = '', eyes = '#131316' }: { className?: string; eyes?: string }) {
   return (
     <svg className={className} viewBox="0 0 64 64" fill="none" aria-hidden="true">

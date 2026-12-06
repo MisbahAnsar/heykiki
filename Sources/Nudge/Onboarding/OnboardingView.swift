@@ -218,7 +218,7 @@ private struct PermissionsPage: View {
                         if prefs.downloadsEnabled {
                             Label("Downloads: macOS asks the first time HeyKiki looks at your Downloads folder.", systemImage: "arrow.down.circle")
                         }
-                        Label("Microphone, Speech and Accessibility are optional — only for talking to Kiki and media keys.", systemImage: "info.circle")
+                        Label("Microphone, Speech and Accessibility are optional - only for talking to Kiki and media keys.", systemImage: "info.circle")
                         Label("Change any of these later in Settings › Permissions.", systemImage: "gearshape")
                     }
                     .font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
@@ -368,7 +368,7 @@ private struct DonePage: View {
             VStack(spacing: 12) {
                 Tip(keys: "Hover", symbol: "cursorarrow.motionlines", text: "Move the pointer to the notch to open the Island")
                 Tip(keys: "⌃⌥N", symbol: "keyboard", text: "Show or hide the Island from anywhere")
-                Tip(keys: prefs.voiceShortcutLabel, symbol: "waveform", text: "Talk to Kiki — press again when you're done")
+                Tip(keys: prefs.voiceShortcutLabel, symbol: "waveform", text: "Talk to Kiki - press again when you're done")
                 Tip(keys: "Ghost", symbol: "menubar.rectangle", text: "The ghost in the menu bar has Settings and this tour")
             }
             .padding(18)
@@ -408,7 +408,7 @@ private struct PageHeader: View {
     }
 }
 
-/// A still drawing of the Island under a notch — illustrative only, not live content.
+/// A still drawing of the Island under a notch - illustrative only, not live content.
 private struct IslandIllustration: View {
     var body: some View {
         ZStack(alignment: .top) {

@@ -74,7 +74,7 @@ private struct IslandSurface: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // Pitch black — must match the hardware notch / bezel exactly when attached.
+            // Pitch black - must match the hardware notch / bezel exactly when attached.
             if floating && model.glass {
                 KikiVisualEffect(material: .hudWindow)
                 shape.fill(Color.black.opacity(0.30))

@@ -307,7 +307,7 @@ private struct MediaTab: View {
                 LabeledContent("Brave") {
                     Text(braveStatus).foregroundStyle(.secondary)
                 }
-                Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support — no extension, no Spotify login or API. HeyKiki only checks while Brave is already running and never opens it. macOS asks once to let HeyKiki control Brave (Automation).")
+                Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support - no extension, no Spotify login or API. HeyKiki only checks while Brave is already running and never opens it. macOS asks once to let HeyKiki control Brave (Automation).")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Use Brave JavaScript when allowed (recommended)", isOn: $prefs.spotifyWebEnhanced)
                 LabeledContent("Brave JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
@@ -340,7 +340,7 @@ private struct MediaTab: View {
 
     private var braveStatus: String {
         if !SpotifyWebSource.isBraveInstalled { return "Brave is not installed" }
-        if SpotifyWebSource.lastAutomationDenied { return "Permission denied — allow in Settings › Privacy & Security › Automation" }
+        if SpotifyWebSource.lastAutomationDenied { return "Permission denied - allow in Settings › Privacy & Security › Automation" }
         return SpotifyWebSource.isBraveRunning ? "Running" : "Not running"
     }
 
@@ -484,7 +484,7 @@ private struct ActivitiesTab: View {
         switch DownloadsWatcher.status {
         case .off: return prefs.downloadsEnabled ? "Starting…" : "Off"
         case .watching: return "Watching ~/Downloads"
-        case .denied(let why): return "No access — \(why)"
+        case .denied(let why): return "No access - \(why)"
         }
     }
 
@@ -492,7 +492,7 @@ private struct ActivitiesTab: View {
         switch BluetoothWatcher.status {
         case .off: return "Off"
         case .needsPermission: return "Waiting for permission…"
-        case .denied: return "No access — allow in System Settings › Privacy & Security › Bluetooth"
+        case .denied: return "No access - allow in System Settings › Privacy & Security › Bluetooth"
         case .watching: return "On"
         case .unavailable: return "Not available on this Mac"
         }
@@ -503,7 +503,7 @@ private struct ActivitiesTab: View {
         case .off: return "Off"
         case .waiting: return "Waiting for permission…"
         case .active: return "On"
-        case .denied: return "No access — allow in System Settings › Privacy & Security › Calendars"
+        case .denied: return "No access - allow in System Settings › Privacy & Security › Calendars"
         }
     }
 }
@@ -561,7 +561,7 @@ private struct AssistantTab: View {
                         if hasKey { Button("Remove") { Keychain.delete(); hasKey = false } }
                     }
                     if !prefs.aiRemoteEnabled {
-                        Text("Off — HeyKiki uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
+                        Text("Off - HeyKiki uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

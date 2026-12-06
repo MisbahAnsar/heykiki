@@ -3,10 +3,10 @@ import CoreAudio
 import NudgeCore
 
 /// Listens for default-output volume / mute changes and posts notch HUD updates.
-/// Event-driven via CoreAudio property listeners — no polling.
+/// Event-driven via CoreAudio property listeners - no polling.
 @MainActor
 final class VolumeWatcher {
-    /// 'vmvc' — virtual master volume (AudioHardwareService). Declared locally so we don't need that header.
+    /// 'vmvc' - virtual master volume (AudioHardwareService). Declared locally so we don't need that header.
     private static let virtualMainVolume = AudioObjectPropertySelector(0x766D7663)
 
     var onChange: ((_ level: Double, _ muted: Bool) -> Void)?

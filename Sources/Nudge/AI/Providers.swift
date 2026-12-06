@@ -9,7 +9,7 @@ import FoundationModels
 
 /// Apple's on-device foundation model via FoundationModels. Nothing leaves the Mac.
 /// `@Generable` needs a compiler plugin that only ships with Xcode, so HeyKiki asks for JSON as text
-/// and validates it itself (ActionProposal / ActionValidator) — the model never acts directly.
+/// and validates it itself (ActionProposal / ActionValidator) - the model never acts directly.
 struct AppleOnDeviceProvider: LLMProvider {
     var kind: ProviderKind { .appleOnDevice }
     var displayName: String { "On-device model" }
@@ -35,7 +35,7 @@ struct AppleOnDeviceProvider: LLMProvider {
             case .unavailable(let reason):
                 switch reason {
                 case .appleIntelligenceNotEnabled:
-                    return .unavailable("Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry — or pick another provider in HeyKiki Settings › Assistant.")
+                    return .unavailable("Apple Intelligence is off. Turn it on in System Settings › Apple Intelligence & Siri, then press Retry - or pick another provider in HeyKiki Settings › Assistant.")
                 case .deviceNotEligible:
                     return .unavailable("This Mac can't run Apple's on-device model. Choose Ollama or an OpenAI-compatible provider in HeyKiki Settings › Assistant.")
                 case .modelNotReady:

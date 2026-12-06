@@ -487,7 +487,7 @@ struct KikiPermissionProgress: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(granted == total ? "All set — everything you picked is allowed" : "\(granted) of \(total) allowed")
+                Text(granted == total ? "All set - everything you picked is allowed" : "\(granted) of \(total) allowed")
                     .font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
                     .contentTransition(.numericText())
                 Spacer()
