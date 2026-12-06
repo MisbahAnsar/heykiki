@@ -9,6 +9,7 @@ func settingsTests() {
     settingsResetTests()
     settingsVersionTests()
     settingsCopyTests()
+    supportLinkTests()
     onboardingStepTests()
     notchIntroTests()
     placementRangeTests()
@@ -113,6 +114,45 @@ private func settingsVersionTests() {
     check(AppVersionText.display(short: nil, build: nil) == "Development build" && AppVersionText.display(short: " ", build: "") == "Development build",
           "version: none")
     check(AppVersionText.short("0.1.0") == "v0.1.0" && AppVersionText.short(nil) == "dev", "version: sidebar form")
+}
+
+private func supportLinkTests() {
+    check(SupportLinks.xHandle == "Misbahtwts" && !SupportLinks.xHandle.hasPrefix("@"), "support: handle has no @")
+    check(SupportLinks.xDM != nil && SupportLinks.contactURL() == SupportLinks.xDM, "support: filled id opens the DM")
+    check(SupportLinks.contactURL()?.absoluteString == "https://x.com/messages/compose?recipient_id=1740615395642421248",
+          "support: compose link")
+    let placeholder = URL(string: "https://x.com/messages/compose?recipient_id=REPLACE_WITH_MY_X_NUMERIC_ID")
+    check(SupportLinks.contactURL(handle: "Misbahtwts", directMessage: placeholder)?.absoluteString == "https://x.com/Misbahtwts",
+          "support: placeholder id opens the profile")
+    check(SupportLinks.contactURL(handle: "@Misbahtwts", directMessage: nil)?.absoluteString == "https://x.com/Misbahtwts",
+          "support: missing DM opens the profile")
+    check(SupportLinks.contactURL(handle: "REPLACE_WITH_MY_X_HANDLE", directMessage: nil) == nil, "support: placeholder handle opens nothing")
+    check(SupportLinks.contactURL(handle: "", directMessage: nil) == nil, "support: empty handle opens nothing")
+    check(SupportLinks.contactURL(handle: "bad handle", directMessage: nil) == nil, "support: unsafe handle opens nothing")
+    let foreign = URL(string: "https://evil.example/messages/compose?recipient_id=1740615395642421248")
+    check(SupportLinks.contactURL(handle: "Misbahtwts", directMessage: foreign)?.absoluteString == "https://x.com/Misbahtwts",
+          "support: another host opens the profile")
+
+    let text = SupportLinks.diagnostic(version: "Version 0.1.0 (1)", macOS: "Version 15.1 (Build 24B83)", model: "Mac14,6",
+                                       handsFree: true, claudeCode: false)
+    check(text == "HeyKiki Version 0.1.0 (1)\nmacOS Version 15.1 (Build 24B83)\nModel Mac14,6\nHands-free: on\nClaude Code: off",
+          "support: diagnostic lines")
+    let flags = SupportLinks.diagnostic(version: "Version 1 (2)", macOS: "Version 14.0", model: "MacBookPro18,3",
+                                        handsFree: false, claudeCode: true)
+    check(flags.contains("Hands-free: off") && flags.contains("Claude Code: on"), "support: hands-free and Claude Code flags")
+    let hostile = SupportLinks.diagnostic(
+        version: "Version 1.0 (1) /Users/ada/license.json transcript",
+        macOS: "ada@example.com clipboard sk-live-secret",
+        model: "Mac14,6 calendar ~/Desktop/notes.txt",
+        handsFree: false, claudeCode: false)
+    for banned in ["/Users/", "@", "sk-", "sk-live", "transcript", "clipboard", "license", "licence", ".json", "calendar", "~/"] {
+        check(!text.localizedCaseInsensitiveContains(banned) && !flags.localizedCaseInsensitiveContains(banned)
+              && !hostile.localizedCaseInsensitiveContains(banned), "support: diagnostic has no \(banned)")
+    }
+    check(hostile.contains("Model Mac14,6") && hostile.contains("Hands-free: off") && hostile.contains("Claude Code: off"),
+          "support: model and flags stay after cleaning")
+    check(!UICopy.containsEmoji(text) && !UICopy.containsEmoji(SupportLinks.copiedNotice), "support: no emoji in the diagnostic or notice")
+    check(SupportLinks.copiedNotice == "Details copied, paste them in the DM", "support: paste notice")
 }
 
 private func settingsCopyTests() {

@@ -41,7 +41,7 @@ struct PreferencesView: View {
                     case .rules: RulesTab(rules: rules, pro: pro)
                     case .askKiki: AskKikiTab()
                     case .claudeCode: ClaudeCodeTab(claude: claude).kikiForm()
-                    case .about: AboutTab(prefs: prefs, showTour: showTour).kikiForm()
+                    case .about: AboutTab(prefs: prefs, claude: claude, showTour: showTour).kikiForm()
                     }
                 }
                 .id(router.tab)

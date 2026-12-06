@@ -202,10 +202,12 @@ struct PermissionStatusRow: View {
 
 struct AboutTab: View {
     @ObservedObject var prefs: NudgePreferences
+    var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @LocalState private var confirmReset = false
     @LocalState private var resetDone = false
     @LocalState private var copied = false
+    @LocalState private var bugCopied = false
 
     static let versionText = AppVersionText.display(
         short: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
@@ -229,6 +231,23 @@ struct AboutTab: View {
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)
+                HStack(spacing: 8) {
+                    Button("Report a bug") { reportBug() }
+                        .buttonStyle(KikiSecondaryButton(compact: true))
+                        .accessibilityLabel("Report a bug")
+                        .accessibilityHint("Copies a short diagnostic and opens an X direct message")
+                    Button("Suggest a feature") { suggestFeature() }
+                        .buttonStyle(KikiSecondaryButton(compact: true))
+                        .accessibilityLabel("Suggest a feature")
+                        .accessibilityHint("Opens an X direct message")
+                    Spacer(minLength: 0)
+                }
+                if bugCopied {
+                    Text(SupportLinks.copiedNotice)
+                        .font(.caption)
+                        .foregroundStyle(Kiki.ink2)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
             }
             DiagnosticsSettingsSection()
             Section("Reset") {
@@ -276,6 +295,17 @@ struct AboutTab: View {
         copied = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
     }
+
+    private func reportBug() {
+        claude.refreshStatus()
+        SupportContact.reportBug(handsFree: prefs.handsFree, claudeCode: claude.status == .connected)
+        bugCopied = true
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: SupportLinks.copiedNotice, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { bugCopied = false }
+    }
+
+    private func suggestFeature() { SupportContact.suggestFeature() }
 }
 
 /// A labelled slider with its current value on the right and min / centre / max marks underneath.

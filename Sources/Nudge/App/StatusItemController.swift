@@ -100,6 +100,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(ask)
         menu.addItem(make("Type to Kiki…", #selector(askType)))
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(supportItem("Report a bug", #selector(reportBug), help: "Copies a short diagnostic and opens an X direct message"))
+        menu.addItem(supportItem("Suggest a feature", #selector(suggestFeature), help: "Opens an X direct message"))
         let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
         let themeMenu = NSMenu()
         for t in NudgePreferences.ThemeChoice.allCases {
@@ -147,11 +149,25 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return i
     }
 
+    private func supportItem(_ title: String, _ sel: Selector, help: String) -> NSMenuItem {
+        let i = make(title, sel)
+        i.setAccessibilityLabel(title)
+        i.setAccessibilityHelp(help)
+        return i
+    }
+
     @objc private func playPause() { app.perform(.togglePlayPause) }
     @objc private func next() { app.perform(.next) }
     @objc private func previous() { app.perform(.previous) }
     @objc private func toggleIsland() { app.toggleIsland() }
     @objc private func openSettings() { app.openPreferences() }
+    @objc private func reportBug() {
+        app.claude.refreshStatus()
+        SupportContact.reportBug(handsFree: app.prefs.handsFree, claudeCode: app.claude.status == .connected)
+        app.activities.post(IslandNotice(id: "support-copied", symbol: "doc.on.clipboard", title: SupportLinks.copiedNotice,
+                                         duration: 2.4, isTransient: false))
+    }
+    @objc private func suggestFeature() { SupportContact.suggestFeature() }
     @objc private func pickTheme(_ sender: NSMenuItem) {
         if let t = (sender.representedObject as? String).flatMap(NudgePreferences.ThemeChoice.init(rawValue:)) { prefs.theme = t }
     }
