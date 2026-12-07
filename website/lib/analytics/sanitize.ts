@@ -32,9 +32,13 @@ export function cleanPath(v: unknown): string | null {
   return p === '' ? '/' : p
 }
 
-/** Pages we never track: the dashboard and the API. */
+/** Pages we never track: owner dashboards and the API. */
 export function isUntrackedPath(path: string | null): boolean {
-  return !!path && (path === '/analytics' || path.startsWith('/analytics/') || path.startsWith('/api/'))
+  return !!path && (
+    path === '/analytics' || path.startsWith('/analytics/') ||
+    path === '/admin' || path.startsWith('/admin/') ||
+    path.startsWith('/api/')
+  )
 }
 
 /** "https://www.Google.com/search?q=secret" → "google.com". Host only; our own site and junk → null. */

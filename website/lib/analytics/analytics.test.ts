@@ -85,6 +85,9 @@ test('paths: no query strings, no off-site, dashboard excluded', () => {
   assert.equal(isUntrackedPath('/analytics'), true)
   assert.equal(isUntrackedPath('/analytics/foo'), true)
   assert.equal(isUntrackedPath('/analyticsfoo'), false)
+  assert.equal(isUntrackedPath('/admin/discounts'), true)
+  assert.equal(isUntrackedPath('/admin'), true)
+  assert.equal(isUntrackedPath('/administration'), false)
   assert.equal(isUntrackedPath('/api/collect'), true)
   assert.equal(isUntrackedPath('/account'), false)
 })
@@ -141,6 +144,7 @@ test('events: whitelist, shape and limits', () => {
   assert.equal(sanitizeEvent({ type: 'signin_complete', path: '/account' }, ctx), null)            // server-only event
   assert.equal(sanitizeEvent({ type: 'pageview', path: '/analytics' }, ctx), null)
   assert.equal(sanitizeEvent({ type: 'pageview', path: '/analytics/x' }, ctx), null)
+  assert.equal(sanitizeEvent({ type: 'pageview', path: '/admin/discounts' }, ctx), null)
   assert.equal(sanitizeEvent({ type: 'pageview' }, ctx), null)
   assert.equal(sanitizeEvent({ type: 'keylog', path: '/' }, ctx), null)
   assert.equal(sanitizeEvent(null, ctx), null)

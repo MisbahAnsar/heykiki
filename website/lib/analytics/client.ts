@@ -38,7 +38,10 @@ let seenSection = new Set<string>()
 let errorCount = 0
 let io: IntersectionObserver | null = null
 
-const untracked = (p: string) => p === '/analytics' || p.startsWith('/analytics/') || p.startsWith('/api/')
+const untracked = (p: string) =>
+  p === '/analytics' || p.startsWith('/analytics/') ||
+  p === '/admin' || p.startsWith('/admin/') ||
+  p.startsWith('/api/')
 
 /** Do Not Track, Global Privacy Control, automation, or the owner's own "don't count this browser" switch. */
 function optedOut(): boolean {

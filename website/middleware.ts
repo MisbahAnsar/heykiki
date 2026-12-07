@@ -6,11 +6,13 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/e
 
 // Keeps the sign-in session fresh. Homepage is only matched to recover /?code=…; otherwise it stays static.
 //
-// For the analytics page and its data routes this is also the FIRST gate: anyone who is not a signed-in, allowlisted owner is
-// rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what any unknown address
-// returns), not a hint that something is here. The page and every data route check the owner again on their own (or trust
-// OWNER_HEADER, which is stripped from the client and set here only after a verified check).
-const isPrivate = (p: string) => p === '/analytics' || p.startsWith('/analytics/') || p.startsWith('/api/analytics/')
+// For the analytics and discounts pages (and their data routes) this is also the FIRST gate: anyone who is not a signed-in,
+// allowlisted owner is rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what
+// any unknown address returns), not a hint that something is here. The page and every data route check the owner again on
+// their own (or trust OWNER_HEADER, which is stripped from the client and set here only after a verified check).
+const isPrivate = (p: string) =>
+  p === '/analytics' || p.startsWith('/analytics/') || p.startsWith('/api/analytics/') ||
+  p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/')
 
 function pass(request: NextRequest, owner: boolean) {
   const headers = new Headers(request.headers)
@@ -72,4 +74,4 @@ export async function middleware(request: NextRequest) {
   return response
 }
 
-export const config = { matcher: ['/', '/account/:path*', '/login', '/auth/:path*', '/analytics/:path*', '/api/analytics/:path*'] }
+export const config = { matcher: ['/', '/account/:path*', '/login', '/auth/:path*', '/analytics/:path*', '/api/analytics/:path*', '/admin/:path*', '/api/admin/:path*'] }

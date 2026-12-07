@@ -11,7 +11,7 @@ import { usePathname } from 'next/navigation'
 export function Analytics() {
   const pathname = usePathname()
   useEffect(() => {
-    if (pathname === '/analytics' || pathname.startsWith('/analytics/')) return
+    if (pathname === '/analytics' || pathname.startsWith('/analytics/') || pathname === '/admin' || pathname.startsWith('/admin/')) return
     const run = () => { import('@/lib/analytics/client').then((m) => m.pageview(pathname)).catch(() => {}) }
     // a moment after the page is up, so it never competes with rendering
     const t = window.setTimeout(run, 600)
