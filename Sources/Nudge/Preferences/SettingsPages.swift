@@ -203,7 +203,6 @@ struct PermissionStatusRow: View {
 struct AboutTab: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject private var updates = UpdateController.shared
-    var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @LocalState private var confirmReset = false
     @LocalState private var resetDone = false
@@ -265,7 +264,7 @@ struct AboutTab: View {
                         Text("Reset settings")
                         Text("Puts theme, notch, activities, music, Kiki voice, hands-free and Pro switches back to how they were on first launch.")
                             .font(.caption).foregroundStyle(Kiki.ink2)
-                        Text("Keeps your licence, rules, Kiki's memory, Claude Code connection, API key, launch at login and the welcome tour.")
+                        Text("Keeps your licence, rules, Kiki's memory, API key, launch at login and the welcome tour.")
                             .font(.caption).foregroundStyle(Kiki.ink3)
                     }
                 }
@@ -289,7 +288,7 @@ struct AboutTab: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your licence, rules, Kiki's memory, Claude Code connection and API key are kept.")
+            Text("Your licence, rules, Kiki's memory and API key are kept.")
         }
     }
 
@@ -303,8 +302,7 @@ struct AboutTab: View {
     }
 
     private func reportBug() {
-        claude.refreshStatus()
-        SupportContact.reportBug(handsFree: prefs.handsFree, claudeCode: claude.status == .connected)
+        SupportContact.reportBug(handsFree: prefs.handsFree)
         bugCopied = true
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: SupportLinks.copiedNotice, .priority: NSAccessibilityPriorityLevel.high.rawValue])

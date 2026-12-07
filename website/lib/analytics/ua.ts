@@ -2,7 +2,7 @@
 // the raw user-agent string is never stored, only these few buckets.
 import type { Device } from './types.ts'
 
-const BOT = /bot|crawl|spider|slurp|headless|phantom|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|skype|curl|wget|httpie|python|java\/|go-http|libwww|okhttp|axios|node-fetch|undici|postman|insomnia|scrapy|selenium|puppeteer|playwright|vercel|netlify|github|cloudflare|datadog|newrelic|chrome-lighthouse|ahrefs|semrush|mj12|dotbot|bingpreview|petalbot|gptbot|claude-user|claude-web|anthropic-ai|perplexity|bytespider/i
+const BOT = /bot|crawl|spider|slurp|headless|phantom|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|skype|curl|wget|httpie|python|java\/|go-http|libwww|okhttp|axios|node-fetch|undici|postman|insomnia|scrapy|selenium|puppeteer|playwright|vercel|netlify|github|cloudflare|datadog|newrelic|chrome-lighthouse|ahrefs|semrush|mj12|dotbot|bingpreview|petalbot|gptbot|anthropic-ai|perplexity|bytespider/i
 
 /** True when the request is (probably) not a person: empty or very short UA, or a known bot / tool / preview fetcher. */
 export function isBot(ua: string | null | undefined): boolean {

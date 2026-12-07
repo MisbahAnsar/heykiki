@@ -16,7 +16,7 @@ public enum KikiIdentity {
         let about = u.contains("you") || u.contains("kiki") || u.contains("heykiki") || u.contains("hey kiki")
 
         // "are you made by Apple / OpenAI / Google …", "are you siri / chatgpt …"
-        let companies = ["apple", "openai", "open ai", "google", "anthropic", "microsoft", "meta", "amazon", "claude", "chatgpt", "chat gpt", "gemini", "siri", "alexa"]
+        let companies = ["apple", "openai", "open ai", "google", "anthropic", "microsoft", "meta", "amazon", "chatgpt", "chat gpt", "gemini", "siri", "alexa"]
         if about, has(u, ["made by", "created by", "built by", "developed by", "from apple", "from google", "from openai", "owned by", "by apple", "by openai", "by google", "by anthropic", "by microsoft"])
             || (u.hasPrefix("are you ") && has(u, companies)) || (u.hasPrefix("is kiki ") && has(u, companies)) {
             if has(u, companies) {

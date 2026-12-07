@@ -14,7 +14,7 @@ public enum AppCommandParser {
     }
     private static func clean(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”'.,;:!?")) }
 
-    static let chatApps = ["grok", "chatgpt", "chat gpt", "claude", "gemini", "perplexity", "copilot", "deepseek"]
+    static let chatApps = ["grok", "chatgpt", "chat gpt", "gemini", "perplexity", "copilot", "deepseek"]
     static let browsers = ["brave", "brave browser", "chrome", "google chrome", "safari", "firefox", "arc", "edge", "microsoft edge"]
     static let knownApps: Set<String> = Set(chatApps + browsers + ["notes", "messages", "mail", "slack", "discord", "whatsapp", "telegram", "textedit", "pages", "word",
         "notion", "obsidian", "terminal", "xcode", "vs code", "vscode", "cursor", "spotify", "teams", "zoom", "reminders", "calendar", "x", "twitter", "linkedin"])
@@ -102,7 +102,7 @@ public enum AppCommandParser {
             return [.openApp(name), .typeText(body)] + (autoSend ? [.pressKey("return")] : [])
         }
         // ask Grok <question>
-        if let m = rx("^(?:please )?(?:ask|tell) (grok|chat ?gpt|claude|gemini|perplexity|copilot|deepseek)(?: to)?[,:]? (.+)$", in: t), let app = group(m, 1, in: t), let q = group(m, 2, in: t) {
+        if let m = rx("^(?:please )?(?:ask|tell) (grok|chat ?gpt|gemini|perplexity|copilot|deepseek)(?: to)?[,:]? (.+)$", in: t), let app = group(m, 1, in: t), let q = group(m, 2, in: t) {
             let body = clean(q)
             guard !body.isEmpty else { return nil }
             return [.openApp(ActionClauseParser.appName(app)), .typeText(body), .pressKey("return")]

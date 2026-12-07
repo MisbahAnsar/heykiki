@@ -210,7 +210,7 @@ public enum IslandGeometry {
 
     // MARK: Vertical capsule on a screen edge
 
-    /// Widest card of the side style (Kiki sessions and Claude Code requests).
+    /// Widest card of the side style (Kiki sessions).
     public static let sideCardWidth: CGFloat = 316
 
     /// `size.width` is the thickness (how far it reaches into the screen), `size.height` its length.

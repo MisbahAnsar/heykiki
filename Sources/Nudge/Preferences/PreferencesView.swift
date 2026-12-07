@@ -9,7 +9,6 @@ struct PreferencesView: View {
     @ObservedObject var pro: ProController
     @ObservedObject var license: LicenseManager
     @ObservedObject var rules: RuleEngine
-    var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @ObservedObject var router: SettingsRouter = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,8 +39,7 @@ struct PreferencesView: View {
                     case .pro: ProTab(prefs: prefs, pro: pro, license: license)
                     case .rules: RulesTab(rules: rules, pro: pro)
                     case .askKiki: AskKikiTab()
-                    case .claudeCode: ClaudeCodeTab(claude: claude).kikiForm()
-                    case .about: AboutTab(prefs: prefs, claude: claude, showTour: showTour).kikiForm()
+                    case .about: AboutTab(prefs: prefs, showTour: showTour).kikiForm()
                     }
                 }
                 .id(router.tab)
@@ -84,7 +82,6 @@ extension SettingsPage {
         case .pro: return .orange
         case .rules: return .yellow
         case .askKiki: return .teal
-        case .claudeCode: return .ink
         case .about: return .sky
         }
     }

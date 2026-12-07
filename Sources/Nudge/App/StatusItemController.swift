@@ -163,8 +163,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func toggleIsland() { app.toggleIsland() }
     @objc private func openSettings() { app.openPreferences() }
     @objc private func reportBug() {
-        app.claude.refreshStatus()
-        SupportContact.reportBug(handsFree: app.prefs.handsFree, claudeCode: app.claude.status == .connected)
+        SupportContact.reportBug(handsFree: app.prefs.handsFree)
         app.activities.post(IslandNotice(id: "support-copied", symbol: "doc.on.clipboard", title: SupportLinks.copiedNotice,
                                          duration: 2.4, isTransient: false))
     }

@@ -12,7 +12,6 @@ const free: Row[] = [
   ['talk with ⌃space or “hey kiki” (beta)', true],
   ['songs, volume & timers by voice', true],
   ['ask questions, explain text, summarize a folder', true],
-  ['claude code alerts & approvals', true],
   ['kiki’s voice, 5,000 characters a month', true],
   ['rules, app control & rewriting', false],
 ]

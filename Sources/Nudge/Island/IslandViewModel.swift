@@ -91,7 +91,6 @@ final class IslandViewModel: ObservableObject {
             return presentation == .expanded && session.stage == .needsApproval ? .aiApproval : .aiSession
         case .timer: return .timer
         case .notice: return .notice
-        case .claudePermission: return presentation == .expanded ? .aiApproval : .aiSession
         }
     }
 
@@ -109,7 +108,6 @@ final class IslandViewModel: ObservableObject {
         if case .assistant(let a) = activity, let session = a.session {
             hint = AISizing.hint(for: session, showAll: expandedAnswerID == session.id)
         }
-        if case .claudePermission(let card) = activity { hint = card.sizeHint }
         return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
                                      floatingTopOffset: floatingTopOffset, ai: hint,
                                      compactWing: usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing,

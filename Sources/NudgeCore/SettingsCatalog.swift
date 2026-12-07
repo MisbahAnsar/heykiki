@@ -3,9 +3,9 @@ import Foundation
 // MARK: - Settings: pages, keys, defaults and reset (pure; the app's NudgePreferences and Settings window use these)
 
 /// Every Settings page, in sidebar order. Raw values are the `heykiki://settings/<page>` names, so the old ones
-/// (general, permissions, activities, media, assistant, pro, rules, askKiki, claudeCode) keep working.
+/// (general, permissions, activities, media, assistant, pro, rules, askKiki) keep working.
 public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
-    case general, notch, assistant, handsFree, activities, media, permissions, claudeCode, pro, rules, askKiki, about
+    case general, notch, assistant, handsFree, activities, media, permissions, pro, rules, askKiki, about
     public var id: String { rawValue }
 
     /// Sidebar groups (a small gap is drawn between them).
@@ -15,7 +15,7 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .general, .notch, .activities, .media: return .app
         case .assistant, .handsFree, .permissions: return .kiki
-        case .claudeCode, .pro, .rules, .askKiki: return .extras
+        case .pro, .rules, .askKiki: return .extras
         case .about: return .info
         }
     }
@@ -32,7 +32,6 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         case .activities: return "Activities"
         case .media: return "Music"
         case .permissions: return "Permissions"
-        case .claudeCode: return "Claude Code"
         case .pro: return "Pro"
         case .rules: return "Rules"
         case .askKiki: return "Ask Kiki"
@@ -49,7 +48,6 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         case .activities: return "Choose what shows up in your notch."
         case .media: return "Spotify in the desktop app or in Brave. No logins, no extensions."
         case .permissions: return "What HeyKiki may use on this Mac, and why. Nothing is asked until you tap Allow."
-        case .claudeCode: return "See when Claude Code finishes or needs you, and answer it from the notch."
         case .pro: return "Kiki's natural voice, briefs, memory and helpers."
         case .rules: return "Things you told Kiki to do automatically."
         case .askKiki: return "Everything Kiki can do, with sentences to try."
@@ -66,7 +64,6 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         case .activities: return "square.stack.3d.up.fill"
         case .media: return "music.note"
         case .permissions: return "hand.raised.fill"
-        case .claudeCode: return "terminal.fill"
         case .pro: return "sparkles"
         case .rules: return "bolt.fill"
         case .askKiki: return "questionmark.bubble.fill"
@@ -86,7 +83,6 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         case "look", "island", "placement", "appearance", "display": return .notch
         case "logs", "diagnostics", "version", "reset": return .about
         case "privacy", "permission": return .permissions
-        case "claude": return .claudeCode
         case "ask", "examples", "help": return .askKiki
         default: return nil
         }
@@ -179,12 +175,12 @@ public enum SettingsDefaults {
 
 /// What "Reset to defaults" may touch. It only removes NudgePreferences keys that have a factory default, and never
 /// the welcome-tour progress, developer mode, the last picked folder, or anything stored outside these keys
-/// (licence, rules, Kiki's memory, Claude Code connection, Keychain API key, launch at login).
+/// (licence, rules, Kiki's memory, Keychain API key, launch at login).
 public enum SettingsReset {
     public static let preservedKeys: Set<String> = [SettingsKeys.onboardingVersion, SettingsKeys.developerMode, SettingsKeys.aiLastProject]
 
     /// Words in a key that mark data, not a setting. A key containing one is never reset, even if registered by mistake.
-    public static let protectedFragments = ["license", "licence", "rule", "memory.json", "claudecode", "keychain", "apikey", "token", "onboarding"]
+    public static let protectedFragments = ["license", "licence", "rule", "memory.json", "keychain", "apikey", "token", "onboarding"]
 
     public static func isProtected(_ key: String) -> Bool {
         if preservedKeys.contains(key) { return true }

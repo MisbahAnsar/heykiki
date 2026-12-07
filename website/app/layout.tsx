@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: '%s · HeyKiki',
   },
   description:
-    'HeyKiki turns your MacBook notch into a Dynamic Island for music, timers, meetings and Claude Code - plus Kiki, a voice companion you can talk to. Free for the notch, Pro for $9.99/month.',
+    'HeyKiki turns your MacBook notch into a Dynamic Island for music, timers and meetings - plus Kiki, a voice companion you can talk to. Free for the notch, Pro for $9.99/month.',
   openGraph: {
     title: 'HeyKiki - a tiny ghost in your notch',
     description: 'A Dynamic Island for your Mac. Music, timers, meetings and Kiki, a voice that talks back.',

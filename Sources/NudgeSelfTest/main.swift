@@ -1084,7 +1084,6 @@ do {
 }
 
 check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == "" && "éclair".capitalizedFirst == "Éclair" && "abc".dropFirst().capitalizedFirst == "Bc", "text: capitalizedFirst")
-claudeCodeTests()
 closedNotchTests()
 voiceTests()
 sparklePublicKeyTests()

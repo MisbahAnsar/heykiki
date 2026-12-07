@@ -108,7 +108,6 @@ export const ACCOUNT_FEATURES: { id: string; label: string; hint: string; free: 
   { id: 'talk', label: 'talk with ⌃space or “hey kiki”', hint: 'speech stays on your mac', free: true },
   { id: 'voice', label: 'kiki’s natural voice', hint: '5,000 characters a month on free; no cap on pro', free: true, voice: true },
   { id: 'ask', label: 'ask, explain, summarise a folder', hint: 'answers on the island', free: true },
-  { id: 'claude', label: 'claude code alerts & approvals', hint: 'stays on your mac', free: true },
   { id: 'apps', label: 'open apps, type, send & shortcuts', hint: 'kiki asks first', free: false },
   { id: 'rewrite', label: 'rewrite, translate & draft replies', hint: 'from anything on screen', free: false },
   { id: 'rules', label: 'rules that keep working', hint: 'say it once', free: false },

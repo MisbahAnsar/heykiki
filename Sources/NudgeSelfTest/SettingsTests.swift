@@ -19,7 +19,7 @@ private func settingsPageTests() {
     // Every page is in the sidebar exactly once, and the old URL names still resolve.
     check(Set(SettingsPage.ordered).count == SettingsPage.allCases.count && SettingsPage.ordered.count == SettingsPage.allCases.count,
           "settings: every page in the sidebar once")
-    for old in ["general", "permissions", "activities", "media", "assistant", "pro", "rules", "askKiki", "claudeCode"] {
+    for old in ["general", "permissions", "activities", "media", "assistant", "pro", "rules", "askKiki"] {
         check(SettingsPage(rawValue: old) != nil && SettingsPage.resolve(old)?.rawValue == old, "settings: old tab name \(old) still opens")
     }
     check(SettingsPage.resolve("voice") == .assistant && SettingsPage.resolve("Music") == .media, "settings: aliases voice / music")
@@ -29,7 +29,7 @@ private func settingsPageTests() {
     check(SettingsPage.resolve("") == nil && SettingsPage.resolve("bogus") == nil, "settings: unknown names don't resolve")
     // The brief's tabs, and nothing removed.
     let titles = Set(SettingsPage.allCases.map(\.title))
-    for t in ["General", "Notch", "Kiki voice", "Hands-free", "Activities", "Music", "Permissions", "Claude Code", "Pro", "Rules", "Ask Kiki", "About"] {
+    for t in ["General", "Notch", "Kiki voice", "Hands-free", "Activities", "Music", "Permissions", "Pro", "Rules", "Ask Kiki", "About"] {
         check(titles.contains(t), "settings: has the \(t) page")
     }
     check(SettingsPage.ordered.first == .general && SettingsPage.ordered.last == .about, "settings: General first, About last")
@@ -83,7 +83,7 @@ private func settingsResetTests() {
     for kept in [SettingsKeys.onboardingVersion, SettingsKeys.developerMode, SettingsKeys.aiLastProject] {
         check(!SettingsReset.keysToReset(registered: SettingsDefaults.values.keys.map { $0 } + [kept]).contains(kept), "reset: keeps \(kept)")
     }
-    for data in ["LicenseKey", "license.json", "ProLicence", "RulesStore", "memory.json", "ClaudeCodeHookInstalled", "OpenAIAPIKey", "AuthToken"] {
+    for data in ["LicenseKey", "license.json", "ProLicence", "RulesStore", "memory.json", "OpenAIAPIKey", "AuthToken"] {
         check(SettingsReset.isProtected(data) && !SettingsReset.keysToReset(registered: [data]).contains(data), "reset: never touches \(data)")
     }
     check(SettingsReset.keysToReset(registered: ["Theme", "Theme"]) == ["Theme"], "reset: duplicates collapse")
@@ -134,22 +134,22 @@ private func supportLinkTests() {
           "support: another host opens the profile")
 
     let text = SupportLinks.diagnostic(version: "Version 0.1.0 (1)", macOS: "Version 15.1 (Build 24B83)", model: "Mac14,6",
-                                       handsFree: true, claudeCode: false)
-    check(text == "HeyKiki Version 0.1.0 (1)\nmacOS Version 15.1 (Build 24B83)\nModel Mac14,6\nHands-free: on\nClaude Code: off",
+                                       handsFree: true)
+    check(text == "HeyKiki Version 0.1.0 (1)\nmacOS Version 15.1 (Build 24B83)\nModel Mac14,6\nHands-free: on",
           "support: diagnostic lines")
     let flags = SupportLinks.diagnostic(version: "Version 1 (2)", macOS: "Version 14.0", model: "MacBookPro18,3",
-                                        handsFree: false, claudeCode: true)
-    check(flags.contains("Hands-free: off") && flags.contains("Claude Code: on"), "support: hands-free and Claude Code flags")
+                                        handsFree: false)
+    check(flags.contains("Hands-free: off"), "support: hands-free flag")
     let hostile = SupportLinks.diagnostic(
         version: "Version 1.0 (1) /Users/ada/license.json transcript",
         macOS: "ada@example.com clipboard sk-live-secret",
         model: "Mac14,6 calendar ~/Desktop/notes.txt",
-        handsFree: false, claudeCode: false)
+        handsFree: false)
     for banned in ["/Users/", "@", "sk-", "sk-live", "transcript", "clipboard", "license", "licence", ".json", "calendar", "~/"] {
         check(!text.localizedCaseInsensitiveContains(banned) && !flags.localizedCaseInsensitiveContains(banned)
               && !hostile.localizedCaseInsensitiveContains(banned), "support: diagnostic has no \(banned)")
     }
-    check(hostile.contains("Model Mac14,6") && hostile.contains("Hands-free: off") && hostile.contains("Claude Code: off"),
+    check(hostile.contains("Model Mac14,6") && hostile.contains("Hands-free: off"),
           "support: model and flags stay after cleaning")
     check(!UICopy.containsEmoji(text) && !UICopy.containsEmoji(SupportLinks.copiedNotice), "support: no emoji in the diagnostic or notice")
     check(SupportLinks.copiedNotice == "Details copied, paste them in the DM", "support: paste notice")

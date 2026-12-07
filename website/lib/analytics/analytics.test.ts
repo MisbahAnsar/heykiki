@@ -16,11 +16,11 @@ const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Ap
 test('bots are ignored, people are not', () => {
   for (const ua of [null, '', 'curl/8.1', 'Googlebot/2.1 (+http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)',
     'Mozilla/5.0 AppleWebKit/537.36 HeadlessChrome/120.0 Safari/537.36', 'Mozilla/5.0 (X11; Linux x86_64) Lighthouse', 'python-requests/2.31 something long enough here',
-    'Mozilla/5.0 (compatible; GPTBot/1.0)', 'Mozilla/5.0 AppleWebKit/537.36 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)', 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)', 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)']) assert.equal(isBot(ua), true, String(ua))
+    'Mozilla/5.0 (compatible; GPTBot/1.0)', 'Mozilla/5.0 (compatible; Bytespider; +http://www.bytedance.com)', 'Mozilla/5.0 AppleWebKit/537.36 (compatible; PerplexityBot/1.0)', 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)']) assert.equal(isBot(ua), true, String(ua))
   for (const ua of [CHROME_MAC, SAFARI_IPHONE,
     'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15',
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/18.3 Chrome/156.0.0.0 Safari/537.36']) assert.equal(isBot(ua), false, ua)
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Cursor/2.0 Chrome/128.0.0.0 Safari/537.36']) assert.equal(isBot(ua), false, ua)
 })
 
 test('user agent → coarse browser / os / device', () => {
@@ -319,7 +319,7 @@ test('display helpers', () => {
   assert.equal(flag('IN'), '🇮🇳'); assert.equal(flag(null), '🌐'); assert.equal(flag('xx'), '🌐')
   assert.deepEqual(clickLabel('download:hero'), { group: 'download', label: 'hero', kind: 'download' })
   assert.equal(clickLabel('signin_start').label, 'sign-in started')
-  assert.equal(describe({ type: 'click', name: 'faq:claude-code', path: '/', detail: null, value: null }), 'opened faq “claude code”')
+  assert.equal(describe({ type: 'click', name: 'faq:slow', path: '/', detail: null, value: null }), 'opened faq “slow”')
   assert.equal(describe({ type: 'click', name: 'download:hero', path: '/', detail: null, value: null }), 'clicked download (hero)')
   assert.equal(describe({ type: 'pageview', name: null, path: '/pricing', detail: null, value: null }), 'viewed /pricing')
   assert.deepEqual(niceTicks(0), [0, 1]); assert.deepEqual(niceTicks(7), [0, 2, 4, 6, 8]); assert.deepEqual(niceTicks(100), [0, 50, 100])

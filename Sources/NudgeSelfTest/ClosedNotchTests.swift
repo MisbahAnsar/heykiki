@@ -17,31 +17,30 @@ private func closedPriorityTests() {
     let paused = running.paused(at: now)
     let soon = now.addingTimeInterval(8 * 60)
 
-    // Every combination of the seven things that can be going on: the first one in priority order wins.
+    // Every combination of the six things that can be going on: the first one in priority order wins.
     var wrong: [Int] = []
     var cases = 0
-    for mask in 0..<128 {
+    for mask in 0..<64 {
         for pausedInstead in [false, true] {
-            let has = (0..<7).map { mask & (1 << $0) != 0 }
-            if pausedInstead && (has[2] || !has[6]) { continue }          // a timer is either running or paused
-            if !pausedInstead && has[6] { continue }
+            let has = (0..<6).map { mask & (1 << $0) != 0 }
+            if pausedInstead && (has[1] || !has[5]) { continue }          // a timer is either running or paused
+            if !pausedInstead && has[5] { continue }
             cases += 1
             var i = ClosedNotchInputs()
-            if has[0] { i.claudeWaiting = 2 }
-            if has[1] { i.kiki = .listening }
-            if has[2] { i.timer = running }
-            if has[3] { i.meetingStart = soon }
-            if has[4] { i.music = .spotify }
-            if has[5] { i.lowBattery = 12 }
-            if has[6] { i.timer = paused }
-            let order: [(Bool, ClosedSignal)] = [(has[0], .permission(count: 2)), (has[1], .kiki(.listening)), (has[2], .timer(running)),
-                                                 (has[3], .meeting(minutes: 8)), (has[4], .music(.spotify)), (has[5], .lowBattery(percent: 12)),
-                                                 (has[6], .pausedTimer(paused))]
+            if has[0] { i.kiki = .listening }
+            if has[1] { i.timer = running }
+            if has[2] { i.meetingStart = soon }
+            if has[3] { i.music = .spotify }
+            if has[4] { i.lowBattery = 12 }
+            if has[5] { i.timer = paused }
+            let order: [(Bool, ClosedSignal)] = [(has[0], .kiki(.listening)), (has[1], .timer(running)),
+                                                 (has[2], .meeting(minutes: 8)), (has[3], .music(.spotify)), (has[4], .lowBattery(percent: 12)),
+                                                 (has[5], .pausedTimer(paused))]
             let expected = order.first { $0.0 }?.1 ?? .ready
             if ClosedNotch.signal(i, now: now) != expected { wrong.append(mask) }
         }
     }
-    check(cases == 96 && wrong.isEmpty, "closed notch: priority holds for all \(cases) combinations (wrong: \(wrong.prefix(5)))")
+    check(cases == 48 && wrong.isEmpty, "closed notch: priority holds for all \(cases) combinations (wrong: \(wrong.prefix(5)))")
     check(ClosedNotch.signal(ClosedNotchInputs(), now: now) == .ready, "closed notch: nothing going on shows the ready dot")
     for mood in [KikiMood.idle, .listening, .thinking, .speaking] {
         check(ClosedNotch.signal(ClosedNotchInputs(kiki: mood, timer: running, music: .spotify), now: now) == .kiki(mood), "closed notch: Kiki \(mood) beats timer and music")
@@ -53,7 +52,7 @@ private func closedPriorityTests() {
           "closed notch: a meeting 20 minutes away doesn't show yet")
 }
 
-/// Hands-free and Kiki's voice in the closed notch (contract 5.1): permission > active voice (listening / thinking /
+/// Hands-free and Kiki's voice in the closed notch (contract 5.1): active voice (listening / thinking /
 /// speaking / error) > running timer > meeting > music > low battery > paused timer > armed > ready dot.
 private func closedVoiceTests() {
     let now = Date()
@@ -63,18 +62,17 @@ private func closedVoiceTests() {
 
     // Armed against every combination of the other signals: it only shows when nothing else does.
     var wrong: [Int] = []
-    for mask in 0..<64 {
-        let has = (0..<6).map { mask & (1 << $0) != 0 }
-        if has[1] && has[5] { continue }   // one timer: running or paused
+    for mask in 0..<32 {
+        let has = (0..<5).map { mask & (1 << $0) != 0 }
+        if has[0] && has[4] { continue }   // one timer: running or paused
         var i = ClosedNotchInputs(voice: .wakeWordArmed)
-        if has[0] { i.claudeWaiting = 1 }
-        if has[1] { i.timer = running }
-        if has[2] { i.meetingStart = soon }
-        if has[3] { i.music = .spotify }
-        if has[4] { i.lowBattery = 10 }
-        if has[5] { i.timer = paused }
-        let order: [(Bool, ClosedSignal)] = [(has[0], .permission(count: 1)), (has[1], .timer(running)), (has[2], .meeting(minutes: 5)),
-                                             (has[3], .music(.spotify)), (has[4], .lowBattery(percent: 10)), (has[5], .pausedTimer(paused))]
+        if has[0] { i.timer = running }
+        if has[1] { i.meetingStart = soon }
+        if has[2] { i.music = .spotify }
+        if has[3] { i.lowBattery = 10 }
+        if has[4] { i.timer = paused }
+        let order: [(Bool, ClosedSignal)] = [(has[0], .timer(running)), (has[1], .meeting(minutes: 5)),
+                                             (has[2], .music(.spotify)), (has[3], .lowBattery(percent: 10)), (has[4], .pausedTimer(paused))]
         let expected = order.first { $0.0 }?.1 ?? .armed
         if ClosedNotch.signal(i, now: now) != expected { wrong.append(mask) }
     }
@@ -82,12 +80,10 @@ private func closedVoiceTests() {
     check(ClosedNotch.signal(ClosedNotchInputs(voice: .wakeWordArmed), now: now) == .armed, "closed voice: armed replaces the ready dot")
     check(ClosedNotch.signal(ClosedNotchInputs(voice: .idle), now: now) == .ready, "closed voice: hands-free off keeps the ready dot")
 
-    // Active voice beats timer, meeting, music and battery; permission still beats it.
+    // Active voice beats timer, meeting, music and battery.
     for (v, signal) in [(VoiceState.listening, ClosedSignal.kiki(.listening)), (.thinking, .kiki(.thinking)), (.speaking, .kiki(.speaking)), (.error, .voiceError)] {
         let busy = ClosedNotchInputs(timer: running, meetingStart: soon, music: .spotify, lowBattery: 5, voice: v)
         check(ClosedNotch.signal(busy, now: now) == signal, "closed voice: \(v.rawValue) beats timer, meeting, music and battery")
-        var asked = busy; asked.claudeWaiting = 2
-        check(ClosedNotch.signal(asked, now: now) == .permission(count: 2), "closed voice: a Claude Code question beats \(v.rawValue)")
     }
     // A session already on screen wins over the coordinator's view (it's the same event, seen first).
     check(ClosedNotch.signal(ClosedNotchInputs(kiki: .thinking, voice: .listening), now: now) == .kiki(.thinking), "closed voice: the session's own mood wins")

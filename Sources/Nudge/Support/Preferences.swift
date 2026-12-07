@@ -205,7 +205,7 @@ final class NudgePreferences: ObservableObject {
 
     /// Settings › About › Reset to defaults. Removes the saved value of every setting that has a factory default, so
     /// each one falls back to `SettingsDefaults`. Never touches the welcome-tour progress, developer mode, the last
-    /// picked folder, the licence, rules, Kiki's memory, the Claude Code connection, the Keychain API key or launch at
+    /// picked folder, the licence, rules, Kiki's memory, the Keychain API key or launch at
     /// login (those are not NudgePreferences keys). Returns the keys it cleared.
     /// Settings › Notch › Reset placement: gaps and offsets back to their defaults (centred). Style, Side and Display stay.
     func resetPlacement() {

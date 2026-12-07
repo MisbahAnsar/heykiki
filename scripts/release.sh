@@ -40,9 +40,8 @@ swift run --arch arm64 NudgeSelfTest 2>&1 | tee /dev/stderr | grep -q " 0 failed
 step "Build $HEYKIKI_VERSION ($HEYKIKI_BUILD)"
 ./scripts/build-app.sh
 
-step "Sign inside-out (Sparkle helpers, hook, app; hardened runtime, secure timestamp; no --deep)"
+step "Sign inside-out (Sparkle helpers, app; hardened runtime, secure timestamp; no --deep)"
 sign_sparkle_inside_out "$APP" --options runtime --timestamp --sign "$HEYKIKI_SIGN_ID"
-"${SIGN[@]}" --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook"
 "${SIGN[@]}" --entitlements Config/HeyKiki.entitlements "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 # Read the whole codesign dump: grep -q closes the pipe early and trips `set -o pipefail`.

@@ -59,8 +59,6 @@ public enum AssistantPhase: Equatable, Sendable {
 public enum NoticeAction: Equatable, Sendable {
     case revealFile(path: String)
     case openURL(URL)
-    /// Bring forward the terminal Claude Code is running in.
-    case openTerminal(bundleID: String?)
 }
 
 /// Short-lived banner (e.g. "Spotify needs permission", "Download finished").
@@ -132,8 +130,6 @@ public enum IslandActivity: Equatable, Sendable {
     case timer(FocusTimerState)
     case assistant(AssistantPhase)
     case notice(IslandNotice)
-    /// Claude Code is waiting for a permission decision.
-    case claudePermission(ClaudePermissionCard)
 
     public var priority: Int {
         switch self {
@@ -141,7 +137,6 @@ public enum IslandActivity: Equatable, Sendable {
         case .timer: return 15
         case .assistant: return 20
         case .notice: return 30
-        case .claudePermission: return 35
         }
     }
 
@@ -157,7 +152,6 @@ public enum IslandActivity: Equatable, Sendable {
             default: return "assistant"
             }
         case .notice(let n): return "notice.\(n.id)"
-        case .claudePermission(let c): return "claude.\(c.id)"
         }
     }
 
@@ -166,9 +160,8 @@ public enum IslandActivity: Equatable, Sendable {
     /// AI work (they queue). A *transient* notice is also held back (`holdTransient`) while the user is
     /// looking at expanded music or a timer.
     public static func resolve(media: NowPlaying?, timer: FocusTimerState? = nil, assistant: AssistantPhase,
-                               notice: IslandNotice?, holdTransient: Bool = false, claude: ClaudePermissionCard? = nil) -> IslandActivity? {
-        if let s = assistant.session, s.stage.isActive, !(claude != nil && s.stage.isTerminal) { return .assistant(assistant) }
-        if let claude { return .claudePermission(claude) }   // someone is waiting for an answer
+                               notice: IslandNotice?, holdTransient: Bool = false) -> IslandActivity? {
+        if let s = assistant.session, s.stage.isActive { return .assistant(assistant) }
         if let notice, !(notice.isTransient && holdTransient && (media != nil || timer != nil)) { return .notice(notice) }
         if assistant.isActive { return .assistant(assistant) }
         if let timer { return .timer(timer) }

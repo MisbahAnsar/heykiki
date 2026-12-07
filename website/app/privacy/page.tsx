@@ -18,7 +18,6 @@ export default function Privacy() {
           <li>one optional network call: album artwork is looked up from Apple’s public iTunes Search API using the song title and artist. you can turn it off in settings › music.</li>
           <li><b>talking to kiki.</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; nothing is saved or sent to us.</li>
           <li><b>kiki’s voice.</b> the free app includes a monthly allowance of her natural voice. as described under pro below, the sentence she is about to say is sent to our server to make the audio.</li>
-          <li><b>claude code</b> (only if you press connect). heykiki adds a hook to your claude code settings file after saving a backup, and keeps a copy for restoring it on your mac until you disconnect. claude code’s events reach heykiki over a local connection on your mac, and optional spoken updates use the macOS voice. none of this is sent to us.</li>
           <li>if you choose to connect your own ollama or openai-compatible provider for kiki’s actions, the text you ask about goes to that provider. it is off by default and heykiki shows you what will be sent and asks first.</li>
         </ul>
       </section>

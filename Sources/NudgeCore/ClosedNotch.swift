@@ -10,8 +10,6 @@ public enum KikiMood: Equatable, Sendable {
 
 /// The one thing the right wing shows.
 public enum ClosedSignal: Equatable, Sendable {
-    /// Claude Code is waiting for an answer.
-    case permission(count: Int)
     /// Kiki is listening, thinking or speaking (`.idle`: a Kiki session that is waiting on you or just finished).
     case kiki(KikiMood)
     case timer(FocusTimerState)
@@ -28,7 +26,6 @@ public enum ClosedSignal: Equatable, Sendable {
 }
 
 public struct ClosedNotchInputs: Equatable, Sendable {
-    public var claudeWaiting: Int
     /// nil when there is no Kiki session and she isn't speaking.
     public var kiki: KikiMood?
     public var timer: FocusTimerState?
@@ -38,9 +35,9 @@ public struct ClosedNotchInputs: Equatable, Sendable {
     /// From the hands-free coordinator. Active states count like `kiki` when there is no session to show.
     public var voice: VoiceState
 
-    public init(claudeWaiting: Int = 0, kiki: KikiMood? = nil, timer: FocusTimerState? = nil, meetingStart: Date? = nil,
+    public init(kiki: KikiMood? = nil, timer: FocusTimerState? = nil, meetingStart: Date? = nil,
                 music: MediaSourceKind? = nil, lowBattery: Int? = nil, voice: VoiceState = .idle) {
-        self.claudeWaiting = claudeWaiting; self.kiki = kiki; self.timer = timer; self.meetingStart = meetingStart
+        self.kiki = kiki; self.timer = timer; self.meetingStart = meetingStart
         self.music = music; self.lowBattery = lowBattery; self.voice = voice
     }
 }
@@ -50,10 +47,9 @@ public enum ClosedNotch {
     public static let meetingWindow: TimeInterval = 15 * 60
     public static let lowBatteryPercent = 20
 
-    /// Priority: waiting for your answer, Kiki (listening / thinking / speaking / error), running timer, meeting soon,
+    /// Priority: Kiki (listening / thinking / speaking / error), running timer, meeting soon,
     /// music, low battery, paused timer, hands-free armed, ready.
     public static func signal(_ i: ClosedNotchInputs, now: Date = Date()) -> ClosedSignal {
-        if i.claudeWaiting > 0 { return .permission(count: i.claudeWaiting) }
         if let k = i.kiki { return .kiki(k) }
         if i.voice == .error { return .voiceError }
         if i.voice.isActive, let k = i.voice.mood { return .kiki(k) }

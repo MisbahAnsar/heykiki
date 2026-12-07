@@ -2,7 +2,7 @@ import Foundation
 import NudgeCore
 
 /// Session 4: error-log rotation and throttling, crash-report matching, unclean-exit note, single-instance policy,
-/// the incremental Claude usage reader, and the placement/lifecycle helpers in `StabilityPolicy`.
+/// and the placement/lifecycle helpers in `StabilityPolicy`.
 func stabilityTests() {
     // MARK: Log rotation
     check(LogRotation.fileName(index: 0) == "heykiki.log" && LogRotation.fileName(index: 2) == "heykiki.2.log", "log: file names")
@@ -67,70 +67,8 @@ func stabilityTests() {
     check(SingleInstancePolicy.shouldExit(me: d, others: [c]) != SingleInstancePolicy.shouldExit(me: c, others: [d]),
           "single: missing launch date: exactly one quits")
 
-    // MARK: Claude usage, incremental
-    claudeUsageIndexTests()
-
     // MARK: Placement and lifecycle policy
     stabilityPolicyTests()
-}
-
-private func claudeUsageIndexTests() {
-    let fm = FileManager.default
-    let root = fm.temporaryDirectory.appendingPathComponent("hk-s4-usage-\(UUID().uuidString)", isDirectory: true)
-    let project = root.appendingPathComponent("-Users-x-app", isDirectory: true)
-    try? fm.createDirectory(at: project, withIntermediateDirectories: true)
-    defer { try? fm.removeItem(at: root) }
-    let file = project.appendingPathComponent("s1.jsonl")
-    let today = Calendar.current.startOfDay(for: Date())
-    let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    func line(_ id: String, _ at: Date, input: Int, output: Int, cwd: String = "/Users/x/app") -> String {
-        #"{"type":"assistant","timestamp":"\#(iso.string(from: at))","cwd":"\#(cwd)","message":{"id":"\#(id)","usage":{"input_tokens":\#(input),"output_tokens":\#(output),"cache_read_input_tokens":5}}}"# + "\n"
-    }
-    func append(_ s: String) {
-        if let h = try? FileHandle(forWritingTo: file) { _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(s.utf8)); try? h.close() }
-        else { try? Data(s.utf8).write(to: file) }
-    }
-    let at = today.addingTimeInterval(3600)
-    append(line("m1", at, input: 10, output: 1) + line("m1", at, input: 10, output: 1) + #"{"type":"user","note":"no usage here at all, long enough"}"# + "\n")
-    let index = ClaudeUsageIndex()
-    let cut = [today]
-    var r = index.summarize(root: root, since: cut)
-    check(r.first?.messages == 1 && r.first?.inputTokens == 10 && r.first?.cacheTokens == 5, "usage index: first read, repeats counted once")
-    check(r.first?.topProject == "app" && r.first?.sessions == 1, "usage index: project and session")
-    let firstBytes = index.lastBytesRead
-    r = index.summarize(root: root, since: cut)
-    check(index.lastBytesRead == 0 && r.first?.messages == 1, "usage index: nothing new, nothing read")
-    let more = line("m2", at, input: 20, output: 2)
-    append(more)
-    r = index.summarize(root: root, since: cut)
-    check(index.lastBytesRead == UInt64(more.utf8.count), "usage index: reads only the appended bytes")
-    check(r.first?.messages == 2 && r.first?.inputTokens == 30 && r.first?.outputTokens == 3, "usage index: appended message counted")
-    // A line still being written (no newline yet) is not counted until it is complete.
-    let partial = line("m3", at, input: 40, output: 4)
-    append(String(partial.dropLast(20)))
-    r = index.summarize(root: root, since: cut)
-    check(r.first?.messages == 2, "usage index: half-written line waits")
-    append(String(partial.suffix(20)))
-    r = index.summarize(root: root, since: cut)
-    check(r.first?.messages == 3 && r.first?.inputTokens == 70, "usage index: completed line counted once")
-    // Same answer as a fresh one-shot read.
-    let fresh = ClaudeUsageReader.summarize(root: root, since: cut)
-    check(fresh == r, "usage index: matches a full read")
-    // File replaced by a shorter one: start over.
-    try? Data(line("n1", at, input: 1, output: 1).utf8).write(to: file)
-    r = index.summarize(root: root, since: cut)
-    check(r.first?.messages == 1 && r.first?.inputTokens == 1, "usage index: rewritten file read again")
-    // Deleted file forgotten.
-    try? fm.removeItem(at: file)
-    r = index.summarize(root: root, since: cut)
-    check(r.first?.messages == 0 && index.trackedFiles == 0, "usage index: deleted file forgotten")
-    check(firstBytes > 0, "usage index: first read counted bytes")
-    // Old messages outside the window are not counted.
-    append(line("old", today.addingTimeInterval(-86400 * 9), input: 99, output: 9) + line("new", at, input: 1, output: 0))
-    r = index.summarize(root: root, since: [today, today.addingTimeInterval(-86400 * 7)])
-    check(r.count == 2 && r[0].messages == 1 && r[1].messages == 1, "usage index: older than the week ignored")
-    check(ClaudeUsageIndex().summarize(root: root.appendingPathComponent("missing"), since: cut).first?.messages == 0, "usage index: missing folder is empty")
-    check(ClaudeUsageIndex().summarize(root: root, since: []).isEmpty, "usage index: no cutoffs, no summaries")
 }
 
 private func stabilityPolicyTests() {

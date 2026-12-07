@@ -2,7 +2,7 @@ import SwiftUI
 import NudgeCore
 
 // The expanded Island of the side style: a tall card that grows out of the screen edge. Music, the clock and the
-// timer are laid out for a narrow column; Kiki sessions, Claude Code requests and notices reuse the existing cards.
+// timer are laid out for a narrow column; Kiki sessions and notices reuse the existing cards.
 
 struct SideExpandedContent: View {
     @ObservedObject var model: IslandViewModel
@@ -12,8 +12,6 @@ struct SideExpandedContent: View {
         switch model.activity {
         case .notice(let n)?:
             NoticeView(notice: n, layout: model.layout, attached: false, actions: actions)
-        case .claudePermission(let c)?:
-            ClaudePermissionView(card: c, topInset: 0, actions: actions.claude)
         case .media(let m)?:
             SideMediaView(item: m, actions: actions)
         case .assistant(.session(let s))?:

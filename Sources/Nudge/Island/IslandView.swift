@@ -21,7 +21,6 @@ struct IslandActions {
     var laterMeetings: () -> Int = { 0 }
     var openURL: (URL) -> Void = { _ in }
     var ai = AIControls()
-    var claude = ClaudeActions()
 }
 
 /// Root of the transparent panel. Only the Island itself is drawn; everything else is clear.
@@ -139,7 +138,6 @@ private struct IslandSurface: View {
         case .assistant(let a)?: return "Kiki. \(a.label)"
         case .notice(let n)?: return "HeyKiki. \(n.title)\(n.subtitle.isEmpty ? "" : ". \(n.subtitle)")"
         case .timer(let t)?: return "HeyKiki \(t.title) timer, \(FocusTimerState.clock(t.remaining())) left\(t.isRunning ? "" : ", paused")"
-        case .claudePermission(let c)?: return "Claude Code, \(c.project). Permission needed for \(c.tool)"
         case .none: return "HeyKiki"
         }
     }
@@ -161,14 +159,6 @@ private struct IslandContent: View {
                 SideExpandedContent(model: model, actions: actions)
             } else {
                 switch (model.presentation, model.activity) {
-                case (.expanded, .claudePermission(let c)?):
-                    ClaudePermissionView(card: c, topInset: attached ? layout.notchInset : 0, actions: actions.claude)
-                case (_, .claudePermission(let c)?):
-                    Wings(layout: layout, attached: attached) {
-                        Image(systemName: "hand.raised.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.orange)
-                    } trailing: {
-                        Text("\(c.waiting + 1)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.orange)
-                    }
                 case (.expanded, .media(let m)?):
                     ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions)
                 case (.expanded, .assistant(.session(let s))?):

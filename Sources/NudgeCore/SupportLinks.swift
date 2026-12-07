@@ -24,15 +24,14 @@ public enum SupportLinks {
         return url
     }
 
-    /// App version and build, macOS version, Mac model, and whether hands-free and Claude Code are on.
+    /// App version and build, macOS version, Mac model, and whether hands-free is on.
     /// Free-form fields are reduced to a short plain line so a path, address, transcript or key cannot come along.
-    public static func diagnostic(version: String, macOS: String, model: String, handsFree: Bool, claudeCode: Bool) -> String {
+    public static func diagnostic(version: String, macOS: String, model: String, handsFree: Bool) -> String {
         [
             "HeyKiki \(field(version))",
             "macOS \(field(macOS))",
             "Model \(field(model))",
             "Hands-free: \(handsFree ? "on" : "off")",
-            "Claude Code: \(claudeCode ? "on" : "off")",
         ].joined(separator: "\n")
     }
 

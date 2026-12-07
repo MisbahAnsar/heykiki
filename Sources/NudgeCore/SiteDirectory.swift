@@ -26,7 +26,7 @@ public enum SiteDirectory {
         "amazon": ("https://www.amazon.in", ["amazon."]), "notion": ("https://www.notion.so", ["notion.so"]), "figma": ("https://www.figma.com", ["figma.com"]),
         "slack": ("https://app.slack.com", ["slack.com"]), "vercel": ("https://vercel.com/dashboard", ["vercel.com"]), "supabase": ("https://supabase.com/dashboard", ["supabase.com"]),
         "chatgpt": ("https://chatgpt.com", ["chatgpt.com", "chat.openai.com"]), "chat gpt": ("https://chatgpt.com", ["chatgpt.com"]),
-        "claude": ("https://claude.ai", ["claude.ai"]), "grok": ("https://grok.com", ["grok.com"]), "gemini": ("https://gemini.google.com", ["gemini.google.com"]),
+        "grok": ("https://grok.com", ["grok.com"]), "gemini": ("https://gemini.google.com", ["gemini.google.com"]),
         "perplexity": ("https://www.perplexity.ai", ["perplexity.ai"]), "stack overflow": ("https://stackoverflow.com", ["stackoverflow.com"]),
         "stackoverflow": ("https://stackoverflow.com", ["stackoverflow.com"]), "hacker news": ("https://news.ycombinator.com", ["news.ycombinator.com"]),
         "pinterest": ("https://www.pinterest.com", ["pinterest.com"]), "twitch": ("https://www.twitch.tv", ["twitch.tv"]),

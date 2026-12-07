@@ -28,7 +28,6 @@ struct ClosedIslandView: View {
         var i = ClosedNotchInputs()
         if closed.speaking { i.kiki = .speaking }
         switch activity {
-        case .claudePermission(let c)?: i.claudeWaiting = c.waiting + 1
         case .assistant?:
             if let s = session {
                 switch s.stage {
@@ -126,12 +125,6 @@ struct ClosedIslandView: View {
 
     @ViewBuilder private func trailing(_ signal: ClosedSignal) -> some View {
         switch signal {
-        case .permission(let n):
-            HStack(spacing: 3) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 10, weight: .semibold))
-                Text("\(n)").font(.system(size: 12, weight: .bold, design: .rounded))
-            }
-            .foregroundStyle(Color.orange)
         case .kiki(let mood):
             if let s = session, s.typing {
                 AICompactTrailing(s: s)

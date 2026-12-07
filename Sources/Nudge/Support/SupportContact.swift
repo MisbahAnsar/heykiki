@@ -4,8 +4,8 @@ import NudgeCore
 
 /// Opens the X conversation from Settings and the menu bar. Bug reports also copy a short diagnostic first.
 enum SupportContact {
-    static func reportBug(handsFree: Bool, claudeCode: Bool) {
-        copy(SupportLinks.diagnostic(version: versionText, macOS: macOSVersion, model: macModel(), handsFree: handsFree, claudeCode: claudeCode))
+    static func reportBug(handsFree: Bool) {
+        copy(SupportLinks.diagnostic(version: versionText, macOS: macOSVersion, model: macModel(), handsFree: handsFree))
         openContact()
     }
 

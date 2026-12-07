@@ -30,7 +30,6 @@ build() {
   cat "$LOG.part" >>"$LOG"; rm -f "$LOG.part"
 }
 build --product Nudge
-build --product NudgeHook
 BIN_DIR="$(swift build --arch arm64 -c "$CONFIG" --show-bin-path)"
 WARNINGS="$(grep -E "warning:" "$LOG" | grep -vE "ld: warning: search path '/Library/Developer/CommandLineTools/[^']*' not found" | sort -u || true)"
 if [ -n "$WARNINGS" ]; then
@@ -42,10 +41,8 @@ else
 fi
 APP="build/HeyKiki.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/HeyKiki"
-# The hook command Claude Code runs (Settings › Claude Code).
-cp "$BIN_DIR/NudgeHook" "$APP/Contents/Helpers/heykiki-hook"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Optional version stamp for a release (Resources/Info.plist keeps the checked-in values).
 [ -n "${HEYKIKI_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HEYKIKI_VERSION" "$APP/Contents/Info.plist"
@@ -95,7 +92,6 @@ if [ "${HEYKIKI_ADHOC:-${NUDGE_ADHOC:-0}}" != "1" ] && ID="$(scripts/signing-ide
   # Nested code is signed first, then the bundle that contains it. No --deep. No hardened runtime here:
   # release.sh re-signs with Developer ID + --options runtime --timestamp.
   sign_sparkle_inside_out "$APP" "${LOCAL_SIGN[@]}" 2>/dev/null || true
-  codesign --force "${LOCAL_SIGN[@]}" --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook" 2>/dev/null || true
   if codesign --force "${LOCAL_SIGN[@]}" \
        -r='designated => identifier "lol.heykiki.app" and certificate leaf = H"'"$ID"'"' "$APP" 2>/dev/null; then
     SIGNED=1; echo "Signed with HeyKiki Local Signing ($ID)"
@@ -104,7 +100,6 @@ fi
 if [ "$SIGNED" = "0" ]; then
   echo "warning: using ad-hoc signature (permissions will need re-granting after each rebuild)"
   sign_sparkle_inside_out "$APP" --sign - --timestamp=none
-  codesign --force --sign - --timestamp=none --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook"
   codesign --force --sign - --timestamp=none "$APP"
 fi
 echo "Built $APP (arm64, Sparkle $(otool -L "$APP/Contents/MacOS/HeyKiki" | awk '/Sparkle.framework/{print $1; exit}'))"
