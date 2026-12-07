@@ -109,6 +109,8 @@ final class KikiVoice: NSObject, ObservableObject {
         var req = URLRequest(url: endpoint, timeoutInterval: 20)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Ask for raw streaming PCM; without this header the server sends WAV (for builds 4 and 5).
+        req.setValue("pcm", forHTTPHeaderField: "x-heykiki-audio")
         req.httpBody = VoiceRequest.body(text: text)
         for (k, v) in extraHeaders() { req.setValue(v, forHTTPHeaderField: k) }
 

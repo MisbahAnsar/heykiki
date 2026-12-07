@@ -1,12 +1,12 @@
 import { entitlementFor } from '@/lib/entitlement'
 import { json } from '@/lib/http'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
-import { SPEAK_CONTENT_TYPE, SPEAK_OUTPUT_FORMAT } from '@/lib/speak'
+import { speakFormatFor } from '@/lib/speak'
 
 // HeyKiki's voice server: the app sends text, this turns it into Kiki's voice with Cartesia.
 // The Cartesia key lives only in this server's environment (never in the app or the repo).
 // Cartesia POST /tts/bytes streams the body as audio is generated; we pass that stream through
-// as raw PCM so the Mac can start playback at time-to-first-byte.
+// as raw PCM (when the app asks for it) so the Mac can start playback at time-to-first-byte.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +37,7 @@ export async function POST(req: Request) {
   if (!text) return json(400, { error: 'text is required' })
   if (text.length > MAX_CHARS) return json(413, { error: `text is limited to ${MAX_CHARS} characters` })
 
+  const format = speakFormatFor(req.headers)
   const cartesiaStarted = Date.now()
   const upstream = await fetch('https://api.cartesia.ai/tts/bytes', {
     method: 'POST',
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
       voice: { mode: 'id', id: voiceId },
       // 25% faster than the voice's natural pace (1.0). Kept at 1.25 on purpose: faster starts to sound rushed.
       generation_config: { speed: SPEECH_SPEED },
-      output_format: SPEAK_OUTPUT_FORMAT,
+      output_format: format.output,
     }),
   }).catch(() => null)
 
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
   return new Response(stream, {
     status: 200,
     headers: {
-      'content-type': SPEAK_CONTENT_TYPE,
+      'content-type': format.contentType,
       'cache-control': 'no-store',
       'x-accel-buffering': 'no',
     },
