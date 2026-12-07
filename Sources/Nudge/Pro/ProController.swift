@@ -399,6 +399,7 @@ final class ProController: ObservableObject {
     var debug: [String: Any] {
         ["status": status.label, "unlocked": isUnlocked, "mode": mode.rawValue, "voiceEngine": voice.lastEngine.rawValue, "voiceStatus": voice.lastStatus, "freeVoiceUsed": freeVoice.usedThisMonth(),
          "voiceBytes": voice.lastBytes, "voiceSeconds": voice.lastDuration, "spokenCount": voice.spokenCount, "lastSpoken": lastSpoken,
+         "voiceMs": ["sent": voice.lastSentMs, "firstByte": voice.lastFirstByteMs, "play": voice.lastPlayMs, "lastByte": voice.lastByteMs],
          "clips": clips.entries.count, "promises": PromiseBook.open(promises).map(\.text), "reminders": reminders.filter { !$0.fired }.map { $0.title }, "streak": focus.streak(), "focusToday": focus.minutes(on: Date()),
          "inTrial": trialInfo()?.inTrial ?? false, "voiceUsed": trialInfo()?.used ?? 0, "name": memory.firstName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
     }

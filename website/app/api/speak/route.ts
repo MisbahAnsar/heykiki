@@ -1,9 +1,12 @@
 import { entitlementFor } from '@/lib/entitlement'
 import { json } from '@/lib/http'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
+import { SPEAK_CONTENT_TYPE, SPEAK_OUTPUT_FORMAT } from '@/lib/speak'
 
 // HeyKiki's voice server: the app sends text, this turns it into Kiki's voice with Cartesia.
 // The Cartesia key lives only in this server's environment (never in the app or the repo).
+// Cartesia POST /tts/bytes streams the body as audio is generated; we pass that stream through
+// as raw PCM so the Mac can start playback at time-to-first-byte.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +19,10 @@ export async function POST(req: Request) {
   const apiKey = process.env.CARTESIA_API_KEY
   const voiceId = process.env.CARTESIA_VOICE_ID
   if (!apiKey || !voiceId) return json(503, { error: 'voice is not configured' })
+
+  const entStarted = Date.now()
   const ent = await entitlementFor(req)
+  const entMs = Date.now() - entStarted
   if (!ent.ok) return json(ent.status, { error: ent.reason })
 
   if (rateLimited('speak', clientIp(req), MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
@@ -31,6 +37,7 @@ export async function POST(req: Request) {
   if (!text) return json(400, { error: 'text is required' })
   if (text.length > MAX_CHARS) return json(413, { error: `text is limited to ${MAX_CHARS} characters` })
 
+  const cartesiaStarted = Date.now()
   const upstream = await fetch('https://api.cartesia.ai/tts/bytes', {
     method: 'POST',
     headers: { 'X-API-Key': apiKey, 'Cartesia-Version': '2025-04-16', 'content-type': 'application/json' },
@@ -40,11 +47,37 @@ export async function POST(req: Request) {
       voice: { mode: 'id', id: voiceId },
       // 25% faster than the voice's natural pace (1.0). Kept at 1.25 on purpose: faster starts to sound rushed.
       generation_config: { speed: SPEECH_SPEED },
-      output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 24000 },
+      output_format: SPEAK_OUTPUT_FORMAT,
     }),
   }).catch(() => null)
 
+  const cartesiaTtfbMs = Date.now() - cartesiaStarted
   if (!upstream) return json(502, { error: 'voice service unreachable' })
-  if (!upstream.ok) return json(502, { error: 'voice service error' })
-  return new Response(upstream.body, { status: 200, headers: { 'content-type': 'audio/wav', 'cache-control': 'no-store' } })
+  if (!upstream.ok || !upstream.body) return json(502, { error: 'voice service error' })
+
+  let firstByte = true
+  const stream = upstream.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      if (firstByte) {
+        firstByte = false
+        console.info(JSON.stringify({
+          src: 'speak',
+          ent_ms: entMs,
+          cartesia_ttfb_ms: cartesiaTtfbMs,
+          first_byte_ms: Date.now() - cartesiaStarted,
+          chars: text.length,
+        }))
+      }
+      controller.enqueue(chunk)
+    },
+  }))
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'content-type': SPEAK_CONTENT_TYPE,
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+    },
+  })
 }

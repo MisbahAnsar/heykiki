@@ -13,6 +13,60 @@ func voiceTests() {
     listeningLayoutTests()
     wakePhraseTests()
     quickAnswerTests()
+    voicePCMTests()
+    voiceSpeakGateTests()
+}
+
+private func voicePCMTests() {
+    var leftover = Data()
+    let a = Data([0x01, 0x00, 0x02])
+    let frames = VoicePCM.frames(from: a, leftover: &leftover)
+    check(frames == Data([0x01, 0x00]) && leftover == Data([0x02]), "pcm: odd trailing byte is held")
+    let more = VoicePCM.frames(from: Data([0x03, 0x04, 0x00]), leftover: &leftover)
+    check(more == Data([0x02, 0x03, 0x04, 0x00]) && leftover.isEmpty, "pcm: leftover joins the next chunk")
+    leftover = Data()
+    let even = VoicePCM.frames(from: Data([0x00, 0x00, 0xff, 0x7f]), leftover: &leftover)
+    check(even.count == 4 && leftover.isEmpty, "pcm: even chunk is used as-is")
+    leftover = Data()
+    check(VoicePCM.frames(from: Data(), leftover: &leftover).isEmpty && leftover.isEmpty, "pcm: empty chunk")
+    check(VoicePCM.sampleRate == 24_000 && VoicePCM.bytesPerSample == 2, "pcm: 24 kHz 16-bit")
+    check(VoicePCM.duration(Data(count: 48_000)) == 1, "pcm: 1 second is 48000 bytes")
+    check(VoicePCM.minBytesToStart % 2 == 0 && VoicePCM.minCompleteBytes > 0, "pcm: start/complete thresholds")
+    check(VoicePCM.level(Data()) == 0, "pcm: empty level is silence")
+    // Full-scale 16-bit sample (little-endian 0x7FFF) is loud; zeros are silent.
+    let loud = Data([0xFF, 0x7F, 0xFF, 0x7F, 0x00, 0x80, 0x00, 0x80])
+    let quiet = Data(count: 64)
+    check(VoicePCM.level(loud) > VoicePCM.level(quiet), "pcm: loud chunk meters higher than silence")
+    check(VoicePCM.level(quiet) == 0, "pcm: zeros are silence")
+    let wav = Data("RIFF".utf8) + Data(count: 40) + Data([0x11, 0x00, 0x22, 0x00])
+    check(VoicePCM.stripLeadingWavHeader(wav) == Data([0x11, 0x00, 0x22, 0x00]), "pcm: 44-byte WAV header is stripped")
+    check(VoicePCM.stripLeadingWavHeader(Data([0x11, 0x00])) == Data([0x11, 0x00]), "pcm: raw PCM is left alone")
+    var buf = Data("RIFF".utf8) + Data(count: 20)
+    var decided = false
+    check(!VoicePCM.consumeWavHeader(buffer: &buf, decided: &decided) && !decided, "pcm: short RIFF waits for the rest")
+    buf.append(Data(count: 20) + Data([0x11, 0x00, 0x22, 0x00]))
+    check(VoicePCM.consumeWavHeader(buffer: &buf, decided: &decided) && decided && buf == Data([0x11, 0x00, 0x22, 0x00]),
+          "pcm: WAV header is dropped once 44 bytes arrive")
+    buf = Data([0x01, 0x00, 0x02, 0x00])
+    decided = false
+    check(VoicePCM.consumeWavHeader(buffer: &buf, decided: &decided) && decided && buf == Data([0x01, 0x00, 0x02, 0x00]),
+          "pcm: raw PCM is not treated as WAV")
+}
+
+private func voiceSpeakGateTests() {
+    var g = VoiceSpeakGate()
+    g.beginSpeaking()
+    check(g.stop() == true, "speak gate: stopping a playing line resumes music")
+    g = VoiceSpeakGate()
+    g.beginSpeaking()
+    g.beginReplace()
+    check(g.stop() == false, "speak gate: replacing a line does not resume music in between")
+    g.beginSpeaking()
+    check(g.isSpeaking && !g.replacing, "speak gate: the new line is now speaking")
+    g.finished()
+    check(!g.isSpeaking && !g.replacing, "speak gate: finished is idle")
+    g = VoiceSpeakGate()
+    check(g.stop() == false, "speak gate: stop while idle does not resume music")
 }
 
 private func voiceStateTests() {

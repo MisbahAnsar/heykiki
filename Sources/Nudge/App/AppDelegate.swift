@@ -58,7 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pro.licenseRecord = { [weak self] in self?.license.record }
         license.onChange = { [weak self] in self?.pro.licenseActive = self?.license.isActive ?? false }
         pro.voice.extraHeaders = { [weak self] in
-            guard let r = self?.license.record, self?.license.isActive == true else { return [:] }
+            guard let self else { return [:] }
+            // Local speak uses the unlicensed preview path (test Dodo would 402 a live key).
+            if let host = self.config.voiceEndpoint.host, host == "localhost" || host == "127.0.0.1" { return [:] }
+            guard let r = self.license.record, self.license.isActive == true else { return [:] }
             return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
         }
         pro.post = { [weak self] n in
