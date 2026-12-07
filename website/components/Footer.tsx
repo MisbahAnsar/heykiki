@@ -2,7 +2,8 @@ import Image from 'next/image'
 import { GhostMark, GhostTile } from './GhostMark'
 import { AppleLogo } from './Icons'
 import { SmartLink } from './SmartLink'
-import { CONTACT_EMAIL, DOWNLOAD_URL } from '@/lib/site'
+import { DownloadNote } from './DownloadNote'
+import { CONTACT_EMAIL, DOWNLOAD_REQUIREMENTS, DOWNLOAD_URL } from '@/lib/site'
 
 export function EndCta() {
   return (
@@ -16,6 +17,7 @@ export function EndCta() {
         <SmartLink href={DOWNLOAD_URL} data-track="download:end-cta" className="mt-8 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black">
           <AppleLogo className="size-4" /> download for mac
         </SmartLink>
+        <DownloadNote className="mx-auto mt-3" />
       </div>
     </section>
   )
@@ -40,7 +42,7 @@ export function Footer() {
             <h2 className="text-[13px] font-medium text-ink-3">{title}</h2>
             <ul className="mt-3 grid gap-2 text-[14.5px]">
               {links.map(([l, href, track]) => (
-                <li key={l}><SmartLink className="text-ink-2 transition hover:text-ink" href={href} data-track={track}>{l}</SmartLink></li>
+                <li key={l}><SmartLink className="text-ink-2 transition hover:text-ink" href={href} data-track={track} title={href === DOWNLOAD_URL ? DOWNLOAD_REQUIREMENTS : undefined}>{l}</SmartLink></li>
               ))}
             </ul>
           </nav>

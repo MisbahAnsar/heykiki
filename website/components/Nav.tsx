@@ -3,7 +3,7 @@ import { GhostTile } from './GhostMark'
 import { AppleLogo } from './Icons'
 import { SignInButton } from './SignIn'
 import { SmartLink } from './SmartLink'
-import { DOWNLOAD_URL } from '@/lib/site'
+import { DOWNLOAD_REQUIREMENTS, DOWNLOAD_URL } from '@/lib/site'
 
 export function Nav() {
   return (
@@ -22,6 +22,7 @@ export function Nav() {
           <SmartLink
             href={DOWNLOAD_URL}
             data-track="download:nav"
+            title={DOWNLOAD_REQUIREMENTS}
             className="ml-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-medium text-white transition hover:bg-black"
           >
             <AppleLogo className="size-3.5" />

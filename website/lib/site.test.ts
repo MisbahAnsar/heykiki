@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  DOWNLOAD_REQUIREMENTS,
   LIVE_DODO_PRODUCT_ID,
   liveCheckoutUrl,
   resolveCheckoutUrl,
@@ -56,6 +57,12 @@ test('junk relative paths fall back and warn once', () => {
     assert.equal(resolveCheckoutUrl(junk, '', warn), LIVE)
     assert.equal(warnings.length, 1)
   }
+})
+
+test('download requirements name Apple silicon and macOS 14, not Intel', () => {
+  assert.match(DOWNLOAD_REQUIREMENTS, /Apple silicon Mac \(M1 or later\)/)
+  assert.match(DOWNLOAD_REQUIREMENTS, /macOS 14/)
+  assert.doesNotMatch(DOWNLOAD_REQUIREMENTS, /Intel/)
 })
 
 test('non-Dodo host falls back and warns', () => {

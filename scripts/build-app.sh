@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds HeyKiki in release mode and assembles build/HeyKiki.app.
 # (The SwiftPM product is still called "Nudge" internally; the bundle, executable and id are HeyKiki.)
+# Apple silicon only (--arch arm64). Sparkle.framework is copied into Contents/Frameworks.
 # Signed with a stable local identity (scripts/signing-identity.sh) so privacy permissions survive
 # rebuilds; falls back to ad-hoc signing if that fails or HEYKIKI_ADHOC=1.
 #
@@ -8,18 +9,29 @@
 # "search path '/Library/Developer/CommandLineTools/...' not found" notes, which come from how SwiftPM is set up
 # with the Command Line Tools (no Xcode), not from HeyKiki's code. Any other warning is listed at the end;
 # STRICT=1 makes it fail the build. HEYKIKI_VERSION=1.2.3 and HEYKIKI_BUILD=42 stamp the bundle (see RELEASING.md).
+# HEYKIKI_RELEASE=1 (set by release.sh) fails if the Sparkle public key is still a placeholder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=sparkle.sh
+source "$(dirname "$0")/sparkle.sh"
 CONFIG="${CONFIG:-release}"
+if [ "${HEYKIKI_RELEASE:-0}" = "1" ]; then
+  SPARKLE_KEY="$(sparkle_public_key)"
+  if ! sparkle_key_is_usable "$SPARKLE_KEY"; then
+    echo "Sparkle public key is missing or still a placeholder." >&2
+    echo "Put the generate_keys public key in Config/sparkle-public-key.txt (or HEYKIKI_SPARKLE_PUBLIC_KEY)." >&2
+    exit 1
+  fi
+fi
 LOG="$(mktemp -t heykiki-build)"
 trap 'rm -f "$LOG"' EXIT
 build() {
-  if ! swift build -c "$CONFIG" "$@" >"$LOG.part" 2>&1; then cat "$LOG.part"; rm -f "$LOG.part"; exit 1; fi
+  if ! swift build --arch arm64 -c "$CONFIG" "$@" >"$LOG.part" 2>&1; then cat "$LOG.part"; rm -f "$LOG.part"; exit 1; fi
   cat "$LOG.part" >>"$LOG"; rm -f "$LOG.part"
 }
 build --product Nudge
 build --product NudgeHook
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+BIN_DIR="$(swift build --arch arm64 -c "$CONFIG" --show-bin-path)"
 WARNINGS="$(grep -E "warning:" "$LOG" | grep -vE "ld: warning: search path '/Library/Developer/CommandLineTools/[^']*' not found" | sort -u || true)"
 if [ -n "$WARNINGS" ]; then
   echo "$WARNINGS"
@@ -30,15 +42,44 @@ else
 fi
 APP="build/HeyKiki.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
 cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/HeyKiki"
 # The hook command Claude Code runs (Settings › Claude Code).
-mkdir -p "$APP/Contents/Helpers"
 cp "$BIN_DIR/NudgeHook" "$APP/Contents/Helpers/heykiki-hook"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Optional version stamp for a release (Resources/Info.plist keeps the checked-in values).
 [ -n "${HEYKIKI_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HEYKIKI_VERSION" "$APP/Contents/Info.plist"
 [ -n "${HEYKIKI_BUILD:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $HEYKIKI_BUILD" "$APP/Contents/Info.plist"
+
+SPARKLE_KEY="$(sparkle_public_key)"
+if sparkle_key_is_usable "$SPARKLE_KEY"; then
+  /usr/libexec/PlistBuddy -c "Delete :SUPublicEDKey" "$APP/Contents/Info.plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $SPARKLE_KEY" "$APP/Contents/Info.plist"
+elif [ "${HEYKIKI_RELEASE:-0}" = "1" ]; then
+  echo "Sparkle public key is missing or still a placeholder." >&2
+  echo "Put the generate_keys public key in Config/sparkle-public-key.txt (or HEYKIKI_SPARKLE_PUBLIC_KEY)." >&2
+  exit 1
+else
+  echo "warning: Sparkle public key is a placeholder; auto-updates will not verify (ok for local builds)"
+fi
+
+SPARKLE_SRC="$(sparkle_framework_src)"
+if [ -z "$SPARKLE_SRC" ] || [ ! -d "$SPARKLE_SRC" ]; then
+  echo "Sparkle.framework not found under .build/artifacts (did SwiftPM resolve Sparkle?)" >&2
+  exit 1
+fi
+ditto "$SPARKLE_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
+thin_tree_to_arm64 "$APP"
+if ! verify_arm64_only "$APP"; then
+  echo "HeyKiki.app contains a Mach-O that is not arm64-only" >&2
+  exit 1
+fi
+if ! otool -L "$APP/Contents/MacOS/HeyKiki" | grep -q 'Sparkle.framework'; then
+  echo "HeyKiki is not linked against Sparkle.framework" >&2
+  otool -L "$APP/Contents/MacOS/HeyKiki" >&2
+  exit 1
+fi
+
 # Menu bar mascot (headphones blob) — template PNGs for light/dark menu bar.
 cp Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png Resources/MenuBarIcon@3x.png "$APP/Contents/Resources/" 2>/dev/null || true
 # Large ghost artwork for the welcome tour.
@@ -50,16 +91,20 @@ fi
 SIGNED=0
 if [ "${HEYKIKI_ADHOC:-${NUDGE_ADHOC:-0}}" != "1" ] && ID="$(scripts/signing-identity.sh 2>/dev/null)" && [ -n "$ID" ]; then
   KC="$HOME/Library/Application Support/HeyKiki/signing/heykiki-signing.keychain-db"
-  # Nested code is signed first, then the bundle that contains it.
-  codesign --force --sign "$ID" --keychain "$KC" --timestamp=none --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook" 2>/dev/null || true
-  if codesign --force --sign "$ID" --keychain "$KC" --timestamp=none \
+  LOCAL_SIGN=(--sign "$ID" --keychain "$KC" --timestamp=none)
+  # Nested code is signed first, then the bundle that contains it. No --deep. No hardened runtime here:
+  # release.sh re-signs with Developer ID + --options runtime --timestamp.
+  sign_sparkle_inside_out "$APP" "${LOCAL_SIGN[@]}" 2>/dev/null || true
+  codesign --force "${LOCAL_SIGN[@]}" --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook" 2>/dev/null || true
+  if codesign --force "${LOCAL_SIGN[@]}" \
        -r='designated => identifier "lol.heykiki.app" and certificate leaf = H"'"$ID"'"' "$APP" 2>/dev/null; then
     SIGNED=1; echo "Signed with HeyKiki Local Signing ($ID)"
   fi
 fi
 if [ "$SIGNED" = "0" ]; then
   echo "warning: using ad-hoc signature (permissions will need re-granting after each rebuild)"
+  sign_sparkle_inside_out "$APP" --sign - --timestamp=none
   codesign --force --sign - --timestamp=none --identifier lol.heykiki.app.hook "$APP/Contents/Helpers/heykiki-hook"
   codesign --force --sign - --timestamp=none "$APP"
 fi
-echo "Built $APP"
+echo "Built $APP (arm64, Sparkle $(otool -L "$APP/Contents/MacOS/HeyKiki" | awk '/Sparkle.framework/{print $1; exit}'))"

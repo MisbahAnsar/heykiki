@@ -216,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.applySourcePreferences() }.store(in: &cancellables)
 
         statusItem = StatusItemController(app: self, media: media, prefs: prefs)
+        // One Sparkle updater for the process (menu bar + Settings › About).
+        _ = UpdateController.shared
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
         if hotKey == nil { Log.app.error("Could not register ⌃⌥N hotkey (in use by another app?)") }
         setUpWakeWord()

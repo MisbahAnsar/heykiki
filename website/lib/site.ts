@@ -1,8 +1,11 @@
 // Site-wide constants. HeyKiki Pro checkout is live on Dodo Payments.
 
-/** The .dmg in public/downloads (not the App Store). Apple silicon, NOT notarized yet, so macOS asks the user to
- * allow it once (see the FAQ). Replace the file with a notarized build before a real launch (RELEASING.md). */
+/** The notarized Apple-silicon .dmg in public/downloads (not the App Store). */
 export const DOWNLOAD_URL = '/downloads/HeyKiki.dmg'
+
+/** Shown next to download buttons. Do not gate Intel via user agent; Safari reports "Intel Mac OS X" on all Macs. */
+export const DOWNLOAD_REQUIREMENTS =
+  'Requires an Apple silicon Mac (M1 or later) and macOS 14+'
 
 /** Live Dodo product for HeyKiki Pro. Override with NEXT_PUBLIC_DODO_PRODUCT_ID if needed. */
 export const LIVE_DODO_PRODUCT_ID = 'pdt_0Ns1MTt5XGrsmK02e81s3'

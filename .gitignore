@@ -19,6 +19,12 @@ xcuserdata/
 *.mobileprovision
 secrets/
 
+# Sparkle EdDSA private-key backups (generate_keys -x). Keep these off this Mac's Desktop/USB, never in the repo.
+sparkle-eddsa-private*
+sparkle_private_key*
+eddsa_priv*
+*.sparkle-private
+
 # website / node
 node_modules/
 .next/

@@ -7,6 +7,7 @@ import { describe, flag, fmtAgo, fmtInt, plural } from '@/lib/analytics/format'
 import type { ActivityRow } from '@/lib/analytics/types'
 import type { AccountView } from '@/lib/account/data'
 import { PRO_MACS } from '@/lib/account/stats'
+import { DownloadNote } from '@/components/DownloadNote'
 import { CONTACT_EMAIL, DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
 
 const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
@@ -307,7 +308,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Panel title="heykiki on your mac" hint="the app is local. this website account does not log you into the mac app." action={<IconLaptop className="size-5 text-ink-2" />}>
             <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
-              <li>download the .dmg, open heykiki, and pin kiki to the notch.</li>
+              <li>download the .dmg (signed and notarized; it opens normally), open heykiki, and pin kiki to the notch.</li>
               <li>voice remaining, music, timers and rules live on that mac - not in this dashboard.</li>
               {pro
                 ? <li>paste your emailed license key in settings → pro. it works on up to {PRO_MACS} macs.</li>
@@ -320,6 +321,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
             >
               <AppleLogo className="size-4" /> download for mac
             </a>
+            <DownloadNote className="mt-3" />
           </Panel>
 
           <Panel title="account" hint="questions, billing and sign-out.">

@@ -1,7 +1,7 @@
 import Image from 'next/image'
 import { AppleLogo, IconCheck, IconMinus } from './Icons'
 import { SmartLink } from './SmartLink'
-import { DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
+import { DOWNLOAD_REQUIREMENTS, DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
 
 type Row = [string, boolean]
 
@@ -87,6 +87,7 @@ export function Pricing() {
           href={DOWNLOAD_URL}
           track="download:pricing"
           cta={<><AppleLogo className="size-4" /> download free</>}
+          note={DOWNLOAD_REQUIREMENTS}
           rows={free}
         />
         <Card

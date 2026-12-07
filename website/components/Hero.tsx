@@ -3,6 +3,7 @@ import { GhostMark } from './GhostMark'
 import { AppleLogo, IconArrow, IconBattery, IconCalendar, IconDownload, IconTimer } from './Icons'
 import { SmartLink } from './SmartLink'
 import { Tile, type Tint } from './Tile'
+import { DownloadNote } from './DownloadNote'
 import { DOWNLOAD_URL } from '@/lib/site'
 
 function Chip({ dot, children }: { dot: string; children: React.ReactNode }) {
@@ -60,7 +61,8 @@ export function Hero() {
             see pricing <IconArrow className="size-4" />
           </SmartLink>
         </div>
-        <p className="mt-4 text-[13.5px] text-ink-3">free forever for the notch · macOS 14 or later · not on the App Store, straight from us</p>
+        <p className="mt-4 text-[13.5px] text-ink-3">free forever for the notch · Apple silicon Macs (M1 or later) · macOS 14 or later · not on the App Store, straight from us</p>
+        <DownloadNote className="mt-1.5" />
       </div>
 
       <HeroStage />

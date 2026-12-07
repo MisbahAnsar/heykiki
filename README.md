@@ -9,8 +9,9 @@ you. Kiki, the ghost, can also act on voice requests, on-device.
 > `com.misbah.nudge` identity once, without deleting them. Swift targets and some type names still
 > say `Nudge` internally (`Sources/Nudge`, `NudgeCore`); that is not user-visible.
 
-Native SwiftUI + AppKit. macOS 14 or later, Apple Silicon or Intel. Distributed straight from the
-website (not the Mac App Store, whose sandbox would block the Automation/Accessibility access it uses).
+Native SwiftUI + AppKit. Apple silicon Macs (M1 or later), macOS 14 or later. Intel Macs are not
+supported. Distributed straight from the website (not the Mac App Store, whose sandbox would block
+the Automation/Accessibility access it uses). The download is signed and notarized by Apple.
 
 ## Free: the notch
 
@@ -63,8 +64,8 @@ swift run NudgeSelfTest                      # self-tests (873 passing)
 ```
 
 `scripts/signing-identity.sh` creates a self-signed "HeyKiki Local Signing" identity once, so permission
-grants survive rebuilds. Builds are **not notarized** yet. Optional settings go in `.env` (copy
-`.env.example`; `.env` is git-ignored).
+grants survive rebuilds on this Mac. Public downloads are Developer ID signed and notarized by Apple
+(`scripts/release.sh`). Optional settings go in `.env` (copy `.env.example`; `.env` is git-ignored).
 
 ## Website (`website/`)
 
@@ -77,8 +78,9 @@ npm run dev      # http://localhost:3000
 npm run build    # production build
 ```
 
-The download buttons serve `website/public/downloads/HeyKiki.dmg` (Apple silicon, not notarized yet; rebuild and
-replace it for each release). "Get pro" still uses the Dodo test checkout link.
+The download buttons serve `website/public/downloads/HeyKiki.dmg` (Apple silicon only, signed and
+notarized). Replace that file from `scripts/release.sh` for each release. Auto-updates use Sparkle
+and `website/public/appcast.xml`.
 
 ## Project layout
 
@@ -129,7 +131,7 @@ Built and self-tested; see `docs/DODO.md` for payments and `docs/ACCOUNTS.md` fo
   Dodo's (card required at checkout); the app has no trial of its own. Free users can still hear Kiki's introduction
   and the "Hear Kiki" preview.
 
-Still to do: Dodo checkout link and webhooks, accounts/sign-in, notarized DMG, Sparkle auto-updates.
+See `RELEASING.md` for shipping a Developer ID / notarized build and the Sparkle appcast.
 
 ## Not yet verified by hand
 

@@ -1,104 +1,140 @@
 # Releasing HeyKiki
 
-What it takes to turn this checkout into a build people can download, and what is still missing. Nothing below is set
-up yet: there is no Apple Developer account, no Developer ID certificate, no notarization credentials and no update
-feed in this repo, and none should be committed. Every secret named here lives in the Keychain or in CI secrets, never in
-the repository.
+What it takes to turn this checkout into a build people can download. Secrets named here live in the
+login Keychain, never in the repository: the Developer ID certificate, the `heykiki-notary` notarytool
+profile, and Sparkle's EdDSA **private** key.
+
+Apple silicon only (arm64). Intel Macs are not supported. Minimum macOS is 14.0.
 
 ## 1. What exists today
 
-- `./scripts/build-app.sh` builds a **Release** binary (`swift build -c release`) and assembles `build/HeyKiki.app`
-  (main app, `Contents/Helpers/heykiki-hook` for Claude Code, menu bar and app icons, `Resources/Info.plist`).
+- `./scripts/build-app.sh` builds a **Release** arm64 binary (`swift build --arch arm64 -c release`) and
+  assembles `build/HeyKiki.app` (main app, `Contents/Helpers/heykiki-hook`, Sparkle.framework, menu bar
+  and app icons, `Resources/Info.plist`). It fails if any Mach-O in the bundle is not arm64-only.
 - It prints `Build warnings: 0 (release)` when the build is clean. The linker's
   `ld: warning: search path '/Library/Developer/CommandLineTools/...' not found` lines are ignored: they come from SwiftPM
   running on the Command Line Tools without Xcode, not from the code. Any other warning is listed; `STRICT=1` makes it fail.
-  For a full check, build once in a fresh folder: `swift build -c release --scratch-path /tmp/hk-release-check`
+  For a full check, build once in a fresh folder: `swift build --arch arm64 -c release --scratch-path /tmp/hk-release-check`
   (incremental builds only show warnings for files they recompile).
-- Signing is **local only**: `scripts/signing-identity.sh` creates a self-signed "HeyKiki Local Signing" identity in a
-  private keychain so macOS privacy grants survive rebuilds on this Mac. That signature means nothing to other Macs:
-  Gatekeeper will block the app there. `HEYKIKI_ADHOC=1` signs ad hoc instead.
+- Local signing: `scripts/signing-identity.sh` creates a self-signed "HeyKiki Local Signing" identity in a
+  private keychain so macOS privacy grants survive rebuilds on this Mac. That signature means nothing to other Macs.
+  `HEYKIKI_ADHOC=1` signs ad hoc instead. Public builds use Developer ID via `scripts/release.sh`.
 - Version: `Resources/Info.plist` has `CFBundleShortVersionString` 0.1.0 and `CFBundleVersion` 1. For a release, stamp the
   bundle without editing the plist: `HEYKIKI_VERSION=1.0.0 HEYKIKI_BUILD=42 ./scripts/build-app.sh`.
   `CFBundleVersion` must go up on every release (Sparkle compares it).
-- Settings › About shows "Version x (build)" and has Copy version for bug reports.
+- Settings › About shows "Version x (build)" and has Copy version for bug reports, plus Check for Updates.
 
 ## 2. Release checklist (in order)
 
-1. `swift run NudgeSelfTest` reports `0 failed`.
+1. `swift run --arch arm64 NudgeSelfTest` reports `0 failed`.
 2. Clean warning check (above) shows 0 compiler warnings.
-3. Bump the version and build number.
-4. Build: `HEYKIKI_VERSION=… HEYKIKI_BUILD=… ./scripts/build-app.sh`.
-5. Re-sign with Developer ID and the hardened runtime (section 3).
-6. Package as a DMG or zip, notarize, staple (section 4).
-7. Test the stapled build on a second Mac (or a fresh user account) with no prior permissions: first launch, Kiki's hello
-   from the notch, the welcome tour, every Allow button, ⌃Space, hands-free.
-8. Publish the download and the update feed entry (section 5).
+3. `Config/sparkle-public-key.txt` holds the real EdDSA public key from `generate_keys` (not `REPLACE_ME`).
+4. Bump the version and build number.
+5. Optional release notes: `Config/release-notes/<version>.md` (copied next to the DMG for `generate_appcast`).
+6. `HEYKIKI_VERSION=… HEYKIKI_BUILD=… HEYKIKI_SIGN_ID=<cert SHA-1> ./scripts/release.sh`
+   (build, Developer ID sign inside-out, notarize app, staple, DMG, notarize DMG, staple, Gatekeeper,
+   Sparkle appcast, copy latest DMG into `website/public/downloads/`).
+7. macOS will ask for the login password so `codesign` can use the Developer ID key. Type it and click
+   **Always Allow**.
+8. Test the stapled build on a second Mac (or a fresh user account) with no prior permissions: first launch, Kiki's hello
+   from the notch, the welcome tour, every Allow button, ⌃Space, hands-free. The app should open normally
+   (signed and notarized); there is no "open anyway" step.
+9. Deploy the website so `https://heykiki.lol/downloads/HeyKiki.dmg` and `https://heykiki.lol/appcast.xml` update.
 
 ## 3. Developer ID signing (needs the Apple Developer Program)
 
 Needed: an Apple Developer Program membership and a **Developer ID Application** certificate in the login keychain.
+`scripts/release.sh` signs with the certificate SHA-1 (`HEYKIKI_SIGN_ID`), `--options runtime --timestamp`,
+and **does not** use `--deep` for signing.
 
-- Sign nested code first, then the app, with the hardened runtime (`--options runtime`) and a secure timestamp
-  (`--timestamp`, not `--timestamp=none` as the local script uses):
-  ```bash
-  codesign --force --options runtime --timestamp --sign "Developer ID Application: <Name> (<TEAMID>)" \
-    --identifier lol.heykiki.app.hook build/HeyKiki.app/Contents/Helpers/heykiki-hook
-  codesign --force --options runtime --timestamp --entitlements Config/HeyKiki.entitlements \
-    --sign "Developer ID Application: <Name> (<TEAMID>)" build/HeyKiki.app
-  codesign --verify --deep --strict --verbose=2 build/HeyKiki.app
-  ```
-- The hardened runtime blocks protected resources unless the app declares them. A `Config/HeyKiki.entitlements` file
-  (not created yet) would need:
-  - `com.apple.security.device.audio-input` (microphone: ⌃Space and hands-free "Hey Kiki")
-  - `com.apple.security.automation.apple-events` (Spotify, Brave, Music, Notes)
-  - `com.apple.security.personal-information.calendars` (Calendar activity; Reminders for Pro capture)
-  - No App Sandbox: HeyKiki reads other apps' state and posts media keys, which the sandbox doesn't allow.
-- `Info.plist` already has every usage string (microphone, speech, calendars, reminders, Apple Events, Bluetooth,
-  Downloads). Check they still match what the app does before each release.
-- Moving from the local identity to Developer ID changes the code signature, so users of local builds are asked for
-  permissions again once. That is expected.
+Inside-out order (Sparkle, non-sandboxed):
+
+1. `Sparkle.framework` `Installer.xpc`
+2. `Downloader.xpc` (`--preserve-metadata=entitlements`)
+3. `Autoupdate`
+4. `Updater.app`
+5. `Sparkle.framework`
+6. `heykiki-hook` (`--identifier lol.heykiki.app.hook`)
+7. `HeyKiki.app` with `Config/HeyKiki.entitlements`
+
+Then `codesign --verify --deep --strict`.
+
+Entitlements in `Config/HeyKiki.entitlements`:
+
+- `com.apple.security.device.audio-input` (microphone: ⌃Space and hands-free "Hey Kiki")
+- `com.apple.security.automation.apple-events` (Spotify, Brave, Music, Notes)
+- `com.apple.security.personal-information.calendars` (Calendar activity; Reminders for Pro capture)
+- No App Sandbox: HeyKiki reads other apps' state and posts media keys, which the sandbox doesn't allow.
+
+`Info.plist` already has every usage string (microphone, speech, calendars, reminders, Apple Events, Bluetooth,
+Downloads). Check they still match what the app does before each release.
+
+Moving from the local identity to Developer ID changes the code signature, so users of local builds are asked for
+permissions again once. That is expected.
 
 ## 4. Notarization
 
 Needed: an app-specific password or an App Store Connect API key for `notarytool`, stored in the Keychain with
-`xcrun notarytool store-credentials heykiki-notary …`. `notarytool` and `stapler` ship with Xcode (not with the Command
-Line Tools alone), so release builds need Xcode installed.
+`xcrun notarytool store-credentials heykiki-notary …`. `notarytool` and `stapler` ship with the Command Line
+Tools (`/Library/Developer/CommandLineTools/usr/bin`), so no Xcode is needed. `scripts/release.sh` runs sections 3, 4 and 5 end to end.
 
 ```bash
-ditto -c -k --keepParent build/HeyKiki.app build/HeyKiki.zip      # or build a DMG with hdiutil
+ditto -c -k --keepParent build/HeyKiki.app build/HeyKiki.zip
 xcrun notarytool submit build/HeyKiki.zip --keychain-profile heykiki-notary --wait
-xcrun stapler staple build/HeyKiki.app                              # staple the app (and the DMG, if you ship one)
-spctl --assess --type execute --verbose build/HeyKiki.app           # should say "Notarized Developer ID"
+xcrun stapler staple build/HeyKiki.app
+spctl --assess --type execute -vv build/HeyKiki.app           # "source=Notarized Developer ID"
 ```
 
 If notarization fails, `xcrun notarytool log <id> --keychain-profile heykiki-notary` lists the reasons (usually a
-missing `--options runtime`, a missing timestamp, or an unsigned nested binary such as `heykiki-hook`).
+missing `--options runtime`, a missing timestamp, or an unsigned nested binary).
 
-A DMG is friendlier than a zip: `hdiutil create -volname HeyKiki -srcfolder build/HeyKiki.app -ov -format UDZO build/HeyKiki.dmg`,
-then sign the DMG with the same Developer ID, notarize it and staple it.
+The DMG is signed with the same Developer ID, notarized and stapled. Gatekeeper on the DMG:
 
-## 5. Auto-updates (Sparkle, not added)
+```bash
+spctl -a -t open --context context:primary-signature -vv build/HeyKiki-<version>.dmg
+xcrun stapler validate build/HeyKiki.app build/HeyKiki-<version>.dmg
+```
 
-[Sparkle 2](https://sparkle-project.org) is the usual choice for apps outside the Mac App Store. It would be HeyKiki's
-first third-party dependency, so per the project rules it has not been added; this is what adding it involves:
+## 5. Auto-updates (Sparkle 2)
 
-1. Add the Sparkle Swift package to `Package.swift` and link `Sparkle.framework` into `Contents/Frameworks`
-   (`build-app.sh` would copy and sign it before signing the app; Sparkle's XPC services and `Autoupdate` helper must be
-   signed too, inside-out).
-2. Generate an **EdDSA** key pair with Sparkle's `generate_keys`. The private key stays in the release Mac's Keychain
-   (or a CI secret); only the public key goes into `Info.plist` as `SUPublicEDKey`. Never commit the private key.
-3. Add `SUFeedURL` to `Info.plist`, pointing at an HTTPS appcast, e.g. `https://heykiki.lol/appcast.xml`.
-4. Start an `SPUStandardUpdaterController` in `AppDelegate`, add "Check for Updates…" to the menu bar menu and a
-   "Check for updates automatically" switch to Settings › About (Sparkle stores that choice itself).
-5. For each release, run `generate_appcast` on the folder of notarized, stapled archives. It signs each one with the
-   EdDSA key and writes the appcast entries (version, build number, minimum macOS 14.0, release notes link).
-6. Host the archives and `appcast.xml` on HTTPS (the website's `public/` folder or a storage bucket).
+Sparkle 2.10.1+ is linked on the **Nudge** target only. The app starts one `SPUStandardUpdaterController` at launch.
+`SUFeedURL` is `https://heykiki.lol/appcast.xml`. The public EdDSA key is injected as `SUPublicEDKey` from
+`Config/sparkle-public-key.txt` (or `HEYKIKI_SPARKLE_PUBLIC_KEY`). Automatic checks are on (`SUEnableAutomaticChecks`)
+every 24 hours (`SUScheduledCheckInterval` 86400). Settings › About has "Check for Updates…" and a toggle bound to
+Sparkle's `automaticallyChecksForUpdates`. `scripts/release.sh` fails if the public key is missing or still `REPLACE_ME`.
 
-Rule of thumb: every update must be Developer ID signed **and** notarized, or Gatekeeper rejects it after Sparkle
-installs it.
+### First-time keys (run once, on this Mac)
 
-Until Sparkle is in, updates mean downloading a new DMG; Settings › About shows the version so users can tell which
-one they have.
+After a local `swift build --arch arm64` so Sparkle's tools exist under `.build/artifacts`:
+
+```bash
+# Prints the public key and stores the private key in the login Keychain. Never commit the private key.
+"$(find .build/artifacts -name generate_keys -type f | head -1)"
+```
+
+Paste the printed public key into `Config/sparkle-public-key.txt` (one line, no quotes), replacing `REPLACE_ME`.
+
+Export a backup of the **private** key to a file that is not in this repo (USB, password manager). The filename
+patterns `sparkle-eddsa-private*`, `sparkle_private_key*`, `eddsa_priv*` and `*.sparkle-private` are gitignored:
+
+```bash
+"$(find .build/artifacts -name generate_keys -type f | head -1)" -x ~/Documents/sparkle-eddsa-private.key
+```
+
+Restore later with `generate_keys -f <file>`. Keep that backup off the repo and off iCloud if you can.
+
+### Each release
+
+`scripts/release.sh`, after the DMG is notarized and stapled:
+
+1. Copies `build/HeyKiki-<version>.dmg` into `build/releases/` (and `website/public/downloads/`).
+2. Copies optional `Config/release-notes/<version>.md` next to that DMG as `HeyKiki-<version>.md`.
+3. Runs Sparkle's `generate_appcast --download-url-prefix https://heykiki.lol/downloads/` on `build/releases/`.
+   That signs each archive with the Keychain private key and writes `appcast.xml`.
+4. Copies `build/releases/appcast.xml` to `website/public/appcast.xml`.
+5. Copies the same DMG to `website/public/downloads/HeyKiki.dmg` (the "latest" link).
+
+Every update must be Developer ID signed **and** notarized, or Gatekeeper rejects it after Sparkle installs it.
 
 ## 6. Things to decide before the first public release
 
@@ -106,4 +142,3 @@ one they have.
   those tabs before shipping.
 - The licence re-check calls the host in `config.json`'s `voiceURL`; make sure that host is live, because a 404 from it
   removes a local licence.
-- The website's download button is a placeholder until a notarized DMG exists.

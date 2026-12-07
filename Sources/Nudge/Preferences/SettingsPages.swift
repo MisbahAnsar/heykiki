@@ -202,6 +202,7 @@ struct PermissionStatusRow: View {
 
 struct AboutTab: View {
     @ObservedObject var prefs: NudgePreferences
+    @ObservedObject private var updates = UpdateController.shared
     var claude: ClaudeCodeController
     var showTour: () -> Void = {}
     @LocalState private var confirmReset = false
@@ -248,6 +249,11 @@ struct AboutTab: View {
                         .foregroundStyle(Kiki.ink2)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
+            }
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $updates.automaticallyChecksForUpdates)
+                Button("Check for Updates\u{2026}") { updates.checkForUpdates() }
+                    .buttonStyle(KikiSecondaryButton(compact: true))
             }
             DiagnosticsSettingsSection()
             Section("Reset") {

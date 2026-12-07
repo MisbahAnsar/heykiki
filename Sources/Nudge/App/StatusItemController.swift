@@ -114,6 +114,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         themeItem.submenu = themeMenu
         menu.addItem(themeItem)
         menu.addItem(make("Welcome Tour…", #selector(openTour)))
+        menu.addItem(make("Check for Updates…", #selector(checkForUpdates)))
         if prefs.developerMode {
             menu.addItem(.separator())
             let dev = NSMenuItem(title: "Developer", action: nil, keyEquivalent: "")
@@ -172,6 +173,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if let t = (sender.representedObject as? String).flatMap(NudgePreferences.ThemeChoice.init(rawValue:)) { prefs.theme = t }
     }
     @objc private func openTour() { app.openOnboarding() }
+    @objc private func checkForUpdates() { UpdateController.shared.checkForUpdates() }
     @objc private func toggleMock() { app.setMockMedia(!app.isMockMediaOn) }
     @objc private func assistantDemo() { app.runAssistantDemo() }
     @objc private func notice() { app.showDemoNotice() }

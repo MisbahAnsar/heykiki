@@ -1,0 +1,4 @@
+# Sparkle EdDSA public key (SUPublicEDKey). Not a secret.
+# After you run generate_keys once, replace REPLACE_ME with the printed base64 string
+# (one line, 32 bytes / typically 44 characters). scripts/release.sh fails until then.
+izvp4RTSSDn6pgKn1teo68IxdyCIuCkOjfT0Zg6GvYE=

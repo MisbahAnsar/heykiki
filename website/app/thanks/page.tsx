@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { GhostMark, GhostTile } from '@/components/GhostMark'
 import { AppleLogo } from '@/components/Icons'
 import { SmartLink } from '@/components/SmartLink'
+import { DownloadNote } from '@/components/DownloadNote'
 import { CONTACT_EMAIL, DOWNLOAD_URL } from '@/lib/site'
 import { thanksOutcome } from '@/lib/thanks'
 
@@ -70,6 +71,7 @@ export default async function Thanks({ searchParams }: { searchParams: Promise<P
             <AppleLogo className="size-4" /> download for mac
           </a>
         )}
+        {!failed ? <DownloadNote className="mt-3" /> : null}
         <p className="mt-10 text-[13.5px] text-ink-3">
           questions?{' '}
           <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>

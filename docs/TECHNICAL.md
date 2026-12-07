@@ -14,7 +14,7 @@ text, summarize a folder you pick, and diagnose an error (see below).
 - Uses no CPU when idle: no polling, and nothing redraws until something changes.
 
 ## Requirements
-- macOS 14 or later. Apple Silicon or Intel.
+- macOS 14 or later. Apple silicon only (M1 or later). Intel Macs are not supported.
 - Swift 5.10+ toolchain. The Xcode Command Line Tools are enough; full Xcode is not required.
 
 ## Build and run
@@ -314,19 +314,20 @@ defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back 
   - Reduce Motion.
   - VoiceOver labels.
   - Launch at login.
-- The app is signed with a local self-signed identity, not notarized. That is fine for local use; Gatekeeper will complain if you
-  copy it to another Mac.
+- Local `scripts/build-app.sh` uses a self-signed identity so permissions survive rebuilds on this Mac.
+  That signature is not for distribution. Public builds from `scripts/release.sh` are Developer ID
+  signed, notarized and stapled, and they open normally on other Macs.
 - With the Command Line Tools only, SwiftUI's `@State` macro plugin is unavailable, so the project
   uses a small `LocalState` wrapper instead. Its behavior is identical.
 
 ## Layout
 ```
-Package.swift            NudgeCore (library), Nudge (app target, ships as HeyKiki.app), NudgeSelfTest (test runner)
+Package.swift            NudgeCore (library), Nudge (app + Sparkle 2, ships as HeyKiki.app), NudgeSelfTest (test runner)
 Sources/NudgeCore/       models, arbiter, geometry, parsing, assistant protocol, config
 Sources/Nudge/           App/ Window/ Island/ Media/ AI/ Pro/ ClaudeCode/ Activities/ Onboarding/ Preferences/ Design/ Support/
 Sources/NudgeHook/       Claude Code hook command
 Sources/NudgeSelfTest/   dependency-free tests
-Resources/Info.plist     bundle id lol.heykiki.app, LSUIElement, NSAppleEventsUsageDescription, heykiki:// scheme
-scripts/                 build-app.sh, signing-identity.sh, run.sh, smoke-test.sh, activities-test.sh, make-icon.swift
+Resources/Info.plist     bundle id lol.heykiki.app, LSUIElement, NSAppleEventsUsageDescription, heykiki:// scheme, Sparkle feed URL
+scripts/                 build-app.sh, release.sh, sparkle.sh, signing-identity.sh, run.sh, smoke-test.sh, make-icon.swift
 docs/PLAN.md             stages and architecture
 ```

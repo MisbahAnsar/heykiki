@@ -1087,6 +1087,7 @@ check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == 
 claudeCodeTests()
 closedNotchTests()
 voiceTests()
+sparklePublicKeyTests()
 placementTests()
 settingsTests()
 responseTests()
