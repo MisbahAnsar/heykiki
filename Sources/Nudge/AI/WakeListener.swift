@@ -29,6 +29,8 @@ final class WakeListener {
 
     /// How long to wait for a command after just "Hey Kiki".
     private static let waitForCommand: TimeInterval = 7
+    /// While capturing: give up if nothing is said for this long (7s after the wake phrase, 3s after a reply).
+    private var captureTimeout: TimeInterval = waitForCommand
 
     /// The last few seconds of sound, so a request opened mid-word (or reopened after the recogniser gave up) can be
     /// given the whole utterance from where it started.
@@ -127,6 +129,22 @@ final class WakeListener {
     /// The "Done" button while listening.
     func finishNow() {
         if isCapturing { finish() }
+    }
+
+    /// After Kiki finishes a reply: listen for a follow-up without requiring “Hey Kiki”.
+    func beginFollowUp(timeout: TimeInterval = HandsFreePolicy.followUpWindow) {
+        guard isRunning, !isCapturing else { return }
+        closeRequest()
+        captureTimeout = timeout
+        isCapturing = true
+        requestHasWake = false
+        committed = ""; latest = ""
+        wokeAt = Date(); lastChange = Date()
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        onWake()
     }
 
     private func installTap(_ format: AVAudioFormat) {
@@ -244,7 +262,7 @@ final class WakeListener {
         let quiet = Date().timeIntervalSince(lastChange)
         let said = command
         if said.isEmpty {
-            if Date().timeIntervalSince(wokeAt) > Self.waitForCommand { finish() }
+            if Date().timeIntervalSince(wokeAt) > captureTimeout { finish() }
         } else if quiet > (said.last.map { ".?!".contains($0) } ?? false ? 1.0 : 1.5) || Date().timeIntervalSince(wokeAt) > 30 {
             finish()
         }
@@ -262,6 +280,7 @@ final class WakeListener {
     private func endCapture() {
         ticker?.invalidate(); ticker = nil
         isCapturing = false
+        captureTimeout = Self.waitForCommand
         committed = ""; latest = ""
     }
 }

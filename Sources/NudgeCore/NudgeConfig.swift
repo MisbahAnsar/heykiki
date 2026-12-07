@@ -16,6 +16,8 @@ public struct NudgeConfig: Sendable, Equatable {
     public var developerMode: Bool
     /// HeyKiki's voice server (holds the Cartesia key). Override for local development: HEYKIKI_VOICE_URL.
     public var voiceEndpoint: URL = VoiceRequest.defaultEndpoint
+    /// Conversational replies (`/api/chat`). Production always uses heykiki.lol; developer mode may follow the voice host or `HEYKIKI_CHAT_URL`.
+    public var chatEndpoint: URL = ChatRequest.defaultEndpoint
 
     public init(spotifyClientID: String? = nil,
                 assistant: AssistantConfiguration = AssistantConfiguration(), developerMode: Bool = false) {
@@ -24,8 +26,10 @@ public struct NudgeConfig: Sendable, Equatable {
     }
 
     public static func load(environment: [String: String] = ProcessInfo.processInfo.environment,
-                            fileURL: URL? = NudgeConfig.defaultFileURL) -> NudgeConfig {
+                            fileURL: URL? = NudgeConfig.defaultFileURL,
+                            userDeveloperMode: Bool = false) -> NudgeConfig {
         var c = NudgeConfig()
+        var fileChatURL: String?
         if let fileURL, let data = try? Data(contentsOf: fileURL),
            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             c.spotifyClientID = nonPlaceholder(o["spotifyClientID"] as? String)
@@ -37,6 +41,7 @@ public struct NudgeConfig: Sendable, Equatable {
             if let v = nonPlaceholder(o["voiceURL"] as? String), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
             if let mode = nonPlaceholder(o["env"] as? String), let u = VoiceRequest.endpoint(forEnv: mode) { c.voiceEndpoint = u }
             if let d = o["developerMode"] as? Bool { c.developerMode = d }
+            fileChatURL = o["chatURL"] as? String
         }
         func env(_ name: String) -> String? { environment["HEYKIKI_" + name] ?? environment["NUDGE_" + name] }
         if let s = nonPlaceholder(env("SPOTIFY_CLIENT_ID")) { c.spotifyClientID = s }
@@ -45,6 +50,13 @@ public struct NudgeConfig: Sendable, Equatable {
         if let mode = nonPlaceholder(env("ENV")), let u = VoiceRequest.endpoint(forEnv: mode) { c.voiceEndpoint = u }
         if let v = nonPlaceholder(env("VOICE_URL")), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.voiceEndpoint = u }
         if let d = env("DEVELOPER_MODE") { c.developerMode = (d == "1" || d.lowercased() == "true") }
+        if userDeveloperMode { c.developerMode = true }
+        c.chatEndpoint = ChatRequest.defaultEndpoint
+        if c.developerMode {
+            c.chatEndpoint = ChatRequest.endpoint(besideVoice: c.voiceEndpoint)
+            if let v = nonPlaceholder(fileChatURL), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.chatEndpoint = u }
+            if let v = nonPlaceholder(env("CHAT_URL")), let u = URL(string: v), VoiceRequest.isAllowedEndpoint(u) { c.chatEndpoint = u }
+        }
         return c
     }
 

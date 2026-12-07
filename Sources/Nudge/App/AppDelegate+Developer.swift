@@ -128,7 +128,8 @@ extension AppDelegate {
                 "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count, "payload": String($0.payload.prefix(240))] as [String: Any] } ?? NSNull(),
                 "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? ""] as [String: Any] } ?? NSNull(),
                 "error": sn.errorMessage ?? "", "retryable": sn.retryable,
-                "appleModel": AppleOnDeviceProvider.statusText, "escHotKey": escHotKey != nil, "voiceHotKey": voiceHotKey != nil, "voiceShortcut": prefs.voiceShortcutLabel,
+                "appleModel": AppleOnDeviceProvider.statusText, "chatURL": config.chatEndpoint.absoluteString,
+                "escHotKey": escHotKey != nil, "voiceHotKey": voiceHotKey != nil, "voiceShortcut": prefs.voiceShortcutLabel,
                 "micStatus": VoiceCapture.micStatus.rawValue, "speechStatus": VoiceCapture.speechStatus.rawValue,
                 "accessibilityTrusted": ContextReader.accessibilityTrusted]
     }

@@ -32,6 +32,8 @@ final class KikiVoice: NSObject, ObservableObject {
     private var gate = VoiceSpeakGate()
     private var cache: [String: Data] = [:]
     private var cacheOrder: [String] = []
+    /// Remaining sentences of the current reply. A new `speak` clears this; `enqueue` appends.
+    private var lineQueue: [String] = []
     var onFinished: (() -> Void)?
     /// Extra request headers (licence key + activation id when Pro is licensed).
     var extraHeaders: () -> [String: String] = { [:] }
@@ -45,11 +47,30 @@ final class KikiVoice: NSObject, ObservableObject {
     init(endpoint: URL) { self.endpoint = endpoint }
 
     func speak(_ raw: String) {
+        lineQueue.removeAll()
+        beginLine(raw, replacing: true)
+    }
+
+    /// Play this sentence after the one that is already going. Prefetches audio so the join has no gap.
+    func enqueue(_ raw: String) {
+        let text = VoiceRequest.speakable(raw)
+        guard !text.isEmpty else { return }
+        if isSpeaking || job != nil {
+            lineQueue.append(text)
+            Task { await self.prefetch(text) }
+        } else {
+            beginLine(text, replacing: false)
+        }
+    }
+
+    private func beginLine(_ raw: String, replacing: Bool) {
         let text = VoiceRequest.speakable(raw)
         guard !text.isEmpty else { return }
         onSpeakStarted()
-        gate.beginReplace()
-        stop()
+        if replacing {
+            gate.beginReplace()
+            halt(resumeMusic: false)
+        }
         gate.beginSpeaking()
         isSpeaking = true
         spokenCount += 1
@@ -86,19 +107,24 @@ final class KikiVoice: NSObject, ObservableObject {
         }
     }
 
+    private func halt(resumeMusic: Bool) {
+        let cutOff = gate.stop()
+        job?.cancel(); job = nil
+        player?.stop(); player = nil
+        if isSpeaking { isSpeaking = false }
+        if resumeMusic && cutOff { onFinished?() }
+    }
+
     /// How loud her voice is right now, 0…1; nil before the audio starts playing (it is still being fetched).
     func outputLevel() -> Double? {
         player?.outputLevel()
     }
 
     func stop() {
-        let cutOff = gate.stop()
-        job?.cancel(); job = nil
-        player?.stop(); player = nil
-        if isSpeaking { isSpeaking = false }
+        lineQueue.removeAll()
         // The user stopped her (or a new listen cancelled the line). Bring the music back.
         // Replacing one line with the next must not resume in between.
-        if cutOff { onFinished?() }
+        halt(resumeMusic: true)
     }
 
     private func stream(_ text: String) async throws {
@@ -188,9 +214,7 @@ final class KikiVoice: NSObject, ObservableObject {
         let lastN = pcm.count
         Log.app.notice("voice ms=\(lastMs, privacy: .public) event=last-byte n=\(lastN, privacy: .public)")
         guard pcm.count >= VoicePCM.minCompleteBytes else { throw VoiceError.server(loader.status == 0 ? 0 : loader.status) }
-        cache[text] = pcm
-        cacheOrder.append(text)
-        if cacheOrder.count > 12 { cache[cacheOrder.removeFirst()] = nil }
+        remember(text, pcm)
         if !counted { counted = true; onCloudCharacters?(text.count) }
         lastBytes = pcm.count
         lastDuration = VoicePCM.duration(pcm)
@@ -232,9 +256,38 @@ final class KikiVoice: NSObject, ObservableObject {
         let doneMs = lastFinishedMs
         Log.app.notice("voice ms=\(doneMs, privacy: .public) event=finished")
         player = nil
+        job = nil
+        if !lineQueue.isEmpty {
+            let next = lineQueue.removeFirst()
+            beginLine(next, replacing: false)
+            return
+        }
         gate.finished()
         isSpeaking = false
         onFinished?()
+    }
+
+    private func remember(_ text: String, _ pcm: Data) {
+        if cache[text] == nil { cacheOrder.append(text) }
+        cache[text] = pcm
+        if cacheOrder.count > 12 { cache[cacheOrder.removeFirst()] = nil }
+    }
+
+    private func prefetch(_ text: String) async {
+        guard cache[text] == nil else { return }
+        guard VoiceRequest.isAllowedEndpoint(endpoint) else { return }
+        var req = URLRequest(url: endpoint, timeoutInterval: 20)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("pcm", forHTTPHeaderField: "x-heykiki-audio")
+        req.httpBody = VoiceRequest.body(text: text)
+        for (k, v) in extraHeaders() { req.setValue(v, forHTTPHeaderField: k) }
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+        var pcm = VoicePCM.stripLeadingWavHeader(data)
+        if pcm.count % 2 == 1 { pcm.removeLast() }
+        guard pcm.count >= VoicePCM.minCompleteBytes else { return }
+        remember(text, pcm)
     }
 
 }

@@ -42,6 +42,7 @@ final class HandsFreeStatus: ObservableObject {
 ///
 /// Listens while: the toggle is on, access is granted, the screen is unlocked and awake, Kiki is free (no session in
 /// progress, not speaking, a short cooldown after she stops) and no video meeting from the calendar is in progress.
+/// After a spoken reply, listens for 3 seconds without “Hey Kiki” so a follow-up can be said in the same turn.
 /// Restarts after errors (backing off), sleep/wake, microphone changes and unlock.
 @MainActor
 final class HandsFreeCoordinator {
@@ -67,6 +68,8 @@ final class HandsFreeCoordinator {
     private var screenLocked = false
     private var asleep = false
     private var cooldownUntil = Date.distantPast
+    /// After a spoken reply, listen once more without the wake phrase.
+    private var followUpPending = false
     private var failures = 0
     private var errorUntil = Date.distantPast
     /// One-shot timers: end of the speaking cooldown, a retry, the end of the error flash, the next meeting change.
@@ -172,7 +175,41 @@ final class HandsFreeCoordinator {
     private func beginCooldown() {
         cooldownUntil = Date().addingTimeInterval(HandsFreePolicy.speakingCooldown)
         cooldownTimer?.invalidate()
-        cooldownTimer = oneShot(after: HandsFreePolicy.speakingCooldown + 0.02) { $0.cooldownTimer = nil; $0.evaluate() }
+        cooldownTimer = oneShot(after: HandsFreePolicy.speakingCooldown + 0.02) {
+            $0.cooldownTimer = nil
+            $0.evaluate()
+            $0.startFollowUpIfNeeded()
+        }
+    }
+
+    /// Call after Kiki finishes a reply. After the echo cooldown, the mic listens for 3 seconds without “Hey Kiki”.
+    func listenForFollowUp() {
+        followUpPending = true
+        if Date() >= cooldownUntil, app?.pro.voice.isSpeaking != true {
+            evaluate()
+            startFollowUpIfNeeded()
+        }
+    }
+
+    /// Keep the wake mic closed while the answer card opens and her voice is about to start.
+    func holdMicForReply() {
+        beginCooldown()
+        evaluate()
+    }
+
+    private func startFollowUpIfNeeded() {
+        guard followUpPending, let app, app.prefs.handsFree else { followUpPending = false; return }
+        guard Date() >= cooldownUntil, app.pro.voice.isSpeaking != true else { return }
+        guard !screenLocked, !asleep else { followUpPending = false; return }
+        followUpPending = false
+        if !listener.isRunning {
+            guard listener.start() else { return }
+            failures = 0
+            status.problem = nil
+        }
+        guard !listener.isCapturing else { return }
+        listener.beginFollowUp()
+        publish(snapshot: app.ai.snapshot)
     }
 
     private func oneShot(after seconds: TimeInterval, _ fire: @escaping @MainActor (HandsFreeCoordinator) -> Void) -> Timer {
@@ -279,6 +316,7 @@ final class HandsFreeCoordinator {
     var debug: [String: Any] {
         ["running": listener.isRunning, "capturing": listener.isCapturing, "starts": listener.starts,
          "pause": status.pause?.rawValue ?? "none", "voice": status.voice.rawValue, "failures": failures,
-         "problem": status.problem ?? "", "locked": screenLocked, "asleep": asleep]
+         "problem": status.problem ?? "", "locked": screenLocked, "asleep": asleep,
+         "followUpPending": followUpPending]
     }
 }

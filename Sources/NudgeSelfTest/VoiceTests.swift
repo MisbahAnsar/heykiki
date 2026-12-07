@@ -15,6 +15,7 @@ func voiceTests() {
     quickAnswerTests()
     voicePCMTests()
     voiceSpeakGateTests()
+    sentenceSplitterTests()
 }
 
 private func voicePCMTests() {
@@ -55,6 +56,19 @@ private func voicePCMTests() {
     check(abs(VoicePCM.duration(VoicePCM.tailSilence) - Double(VoicePCM.tailSilenceMilliseconds) / 1000) < 0.001,
           "pcm: tail silence is 120 ms")
     check(VoicePCM.level(VoicePCM.tailSilence) == 0, "pcm: tail silence meters as silence")
+}
+
+private func sentenceSplitterTests() {
+    var buf = "Hello. How are you? Fine"
+    check(SentenceSplitter.pull(from: &buf, flush: false) == ["Hello.", "How are you?"], "sentences: two complete, remainder held")
+    check(buf == "Fine", "sentences: incomplete stays in the buffer")
+    check(SentenceSplitter.pull(from: &buf, flush: true) == ["Fine"], "sentences: flush takes the rest")
+    buf = "Wait."
+    check(SentenceSplitter.pull(from: &buf, flush: false).isEmpty && buf == "Wait.", "sentences: trailing period waits for more unless flushed")
+    buf = "Wait."
+    check(SentenceSplitter.pull(from: &buf, flush: true) == ["Wait."], "sentences: flush keeps the last period")
+    buf = ""
+    check(SentenceSplitter.pull(from: &buf, flush: true).isEmpty, "sentences: empty flush")
 }
 
 private func voiceSpeakGateTests() {
@@ -146,6 +160,8 @@ private func handsFreePolicyTests() {
           && P.retryDelay(afterFailures: 5) == nil, "hands-free: retries back off, then stop")
     check(zip(P.retryDelays, P.retryDelays.dropFirst()).allSatisfy { $0 < $1 }, "hands-free: each retry waits longer")
     check(P.speakingCooldown > 0.3 && P.speakingCooldown < 2, "hands-free: cooldown is short")
+    check(P.followUpWindow == 3, "hands-free: follow-up listen is 3 seconds")
+    check(P.followUpWindow > P.speakingCooldown, "hands-free: follow-up is longer than the echo cooldown")
 }
 
 private func meetingPauseTests() {

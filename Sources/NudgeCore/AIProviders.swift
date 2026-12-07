@@ -181,6 +181,20 @@ public enum OpenAIWire {
         throw ProviderError.badResponse("no message content")
     }
 
+    /// One OpenAI `data: {...}` SSE line → the delta text (empty for keep-alives and `[DONE]`).
+    public static func sseDelta(_ line: String) -> String {
+        let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("data:") else { return "" }
+        let payload = t.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        if payload.isEmpty || payload == "[DONE]" { return "" }
+        guard let data = payload.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = o["choices"] as? [[String: Any]],
+              let delta = choices.first?["delta"] as? [String: Any],
+              let c = delta["content"] as? String else { return "" }
+        return c
+    }
+
     /// Only https, or http to this Mac, are accepted as endpoints.
     public static func isAllowedEndpoint(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return false }

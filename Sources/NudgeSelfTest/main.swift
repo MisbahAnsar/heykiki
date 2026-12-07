@@ -300,6 +300,17 @@ do {
     check(OpenAIWire.isAllowedEndpoint(URL(string: "https://x.ai")!) && OpenAIWire.isAllowedEndpoint(URL(string: "http://localhost:11434")!) && !OpenAIWire.isAllowedEndpoint(URL(string: "http://evil.com")!), "wire: https or localhost only")
     check((try? OpenAIWire.content(from: Data(#"{"choices":[{"message":{"content":"hi"}}]}"#.utf8))) == "hi", "wire: parse openai")
     check((try? OpenAIWire.content(from: Data(#"{"message":{"content":"yo"}}"#.utf8))) == "yo", "wire: parse ollama")
+    check(OpenAIWire.sseDelta(#"data: {"choices":[{"delta":{"content":"Hi"}}]}"#) == "Hi", "wire: sse delta")
+    check(OpenAIWire.sseDelta("data: [DONE]").isEmpty && OpenAIWire.sseDelta(": ping").isEmpty, "wire: sse done and keep-alive")
+    check(ChatRequest.endpoint(besideVoice: URL(string: "http://localhost:3000/api/speak")!).absoluteString == "http://localhost:3000/api/chat", "chat: beside local voice")
+    check(ChatRequest.endpoint(besideVoice: VoiceRequest.defaultEndpoint) == ChatRequest.defaultEndpoint, "chat: beside production voice")
+    check(NudgeConfig.load(environment: [:], fileURL: nil).chatEndpoint == ChatRequest.defaultEndpoint, "config: chat is production without developer mode")
+    check(NudgeConfig.load(environment: ["HEYKIKI_CHAT_URL": "http://localhost:3000/api/chat"], fileURL: nil).chatEndpoint == ChatRequest.defaultEndpoint, "config: CHAT_URL ignored without developer mode")
+    let devChat = NudgeConfig.load(environment: ["HEYKIKI_DEVELOPER_MODE": "1", "HEYKIKI_ENV": "development"], fileURL: nil)
+    check(devChat.chatEndpoint == ChatRequest.developmentEndpoint, "config: developer + development env uses local chat")
+    check(NudgeConfig.load(environment: ["HEYKIKI_DEVELOPER_MODE": "1", "HEYKIKI_CHAT_URL": "http://127.0.0.1:3000/api/chat"], fileURL: nil).chatEndpoint.absoluteString == "http://127.0.0.1:3000/api/chat", "config: developer CHAT_URL wins")
+    check(NudgeConfig.load(environment: ["HEYKIKI_CHAT_URL": "http://127.0.0.1:3000/api/chat"], fileURL: nil, userDeveloperMode: true).chatEndpoint.absoluteString == "http://127.0.0.1:3000/api/chat", "config: NudgeDeveloperMode allows CHAT_URL")
+    check(NudgeConfig.load(environment: ["HEYKIKI_ENV": "development"], fileURL: nil, userDeveloperMode: true).chatEndpoint == ChatRequest.developmentEndpoint, "config: NudgeDeveloperMode + development env uses local chat")
     check(ProviderKind.appleOnDevice.isLocal && ProviderKind.ollama.isLocal && !ProviderKind.openAICompatible.isLocal, "providers: locality")
 }
 

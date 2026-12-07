@@ -8,7 +8,7 @@ import NudgeCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private(set) var config = NudgeConfig.load()
+    private(set) var config = NudgeConfig.load(userDeveloperMode: UserDefaults.standard.bool(forKey: SettingsKeys.developerMode))
     var prefs: NudgePreferences!
     let media = MediaCenter()
     var activities: ActivityCenter!
@@ -53,6 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai = AISessionController(prefs: prefs)
         pro = ProController(prefs: prefs, voiceEndpoint: config.voiceEndpoint)
         ai.pro = pro
+        ai.chatEndpoint = config.chatEndpoint
+        ai.chatHeaders = { [weak self] in
+            guard let self else { return [:] }
+            if let host = self.config.chatEndpoint.host, host == "localhost" || host == "127.0.0.1" { return [:] }
+            guard let r = self.license.record, self.license.isActive == true else { return [:] }
+            return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
+        }
         license = LicenseManager(base: VoiceRequest.serverBase(from: config.voiceEndpoint))
         pro.licenseActive = license.isActive
         pro.licenseRecord = { [weak self] in self?.license.record }
@@ -97,7 +104,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             voiceFailed?(why)
             self?.ai.ducker.resumeAfterReply()
         }
-        pro.voice.onFinished = { [weak self] in self?.ai.ducker.resumeAfterReply() }
+        pro.voice.onFinished = { [weak self] in
+            self?.ai.ducker.resumeAfterReply()
+            self?.ai.maybeOfferFollowUp()
+        }
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let icon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = icon
@@ -238,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.app.error("Launch at login failed: \(error.localizedDescription, privacy: .public)")
             }
         }
-        Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode)); server \(self.config.voiceEndpoint.absoluteString, privacy: .public)")
+        Log.app.info("HeyKiki started (developer mode: \(self.prefs.developerMode)); server \(self.config.voiceEndpoint.absoluteString, privacy: .public) chat \(self.config.chatEndpoint.absoluteString, privacy: .public)")
     }
 
     var wake: WakeListener?

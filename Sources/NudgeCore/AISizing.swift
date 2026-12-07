@@ -103,4 +103,7 @@ public enum AIIslandFollow {
         guard let now, was?.isBusy == true else { return false }
         return now == .completed || now == .failed || now == .needsApproval
     }
+
+    /// After the answer card starts opening, wait this long before Kiki's voice so the reply is on screen first.
+    public static let speakAfterOpen: TimeInterval = 0.45
 }

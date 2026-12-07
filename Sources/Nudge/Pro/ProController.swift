@@ -102,6 +102,17 @@ final class ProController: ObservableObject {
         voice.speak(text)
     }
 
+    /// Queue another sentence of the same reply. Does not cut off the line that is already playing.
+    func sayNext(_ text: String) {
+        guard prefs.proVoice else { return }
+        let t = trialInfo()
+        let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
+                                              freeUsedThisMonth: freeVoice.usedThisMonth())
+        guard allowed else { return }
+        lastSpoken = lastSpoken.isEmpty ? text : lastSpoken + " " + text
+        voice.enqueue(text)
+    }
+
     private func announceVoiceLimit(licensed: Bool) {
         guard !warnedVoiceLimit else { return }
         warnedVoiceLimit = true

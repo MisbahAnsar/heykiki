@@ -127,6 +127,9 @@ public enum HandsFreePolicy {
     /// Quiet time after Kiki stops speaking before the microphone reopens, so the tail of her voice can't wake her.
     public static let speakingCooldown: TimeInterval = 0.8
 
+    /// After a spoken reply, listen for a follow-up without needing “Hey Kiki” again.
+    public static let followUpWindow: TimeInterval = 3
+
     /// Retry delays after the microphone failed to start (busy, device switching). Gives up after the last one until
     /// something changes (device, wake, toggle).
     public static let retryDelays: [TimeInterval] = [1, 3, 10, 30]

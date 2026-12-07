@@ -100,6 +100,60 @@ struct OpenAICompatibleProvider: LLMProvider {
     }
 }
 
+// MARK: - HeyKiki cloud chat (free.ai behind /api/chat; no key in the app)
+
+/// Conversational replies go here. The Mac never sees the free.ai key; the website holds it.
+struct HeyKikiChatProvider: LLMProvider {
+    let endpoint: URL
+    var extraHeaders: @Sendable () -> [String: String] = { [:] }
+    var kind: ProviderKind { .openAICompatible }
+    var displayName: String { "Kiki" }
+    var destination: String { endpoint.host ?? "HeyKiki" }
+
+    func availability() async -> ProviderAvailability {
+        OpenAIWire.isAllowedEndpoint(endpoint) ? .available : .unavailable("chat endpoint must be https or localhost")
+    }
+
+    func complete(instructions: String, prompt: String) async throws -> String {
+        var out = ""
+        for try await part in stream(prompt: prompt) { out += part }
+        return out
+    }
+
+    func stream(prompt: String) -> AsyncThrowingStream<String, Error> {
+        let url = endpoint
+        let headers = extraHeaders
+        return AsyncThrowingStream { cont in
+            let task = Task.detached {
+                do {
+                    guard OpenAIWire.isAllowedEndpoint(url) else { throw ProviderError.notConfigured("chat endpoint must be https or localhost") }
+                    var req = URLRequest(url: url, timeoutInterval: 20)
+                    req.httpMethod = "POST"
+                    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                    req.httpBody = ChatRequest.body(prompt: prompt)
+                    for (k, v) in headers() { req.setValue(v, forHTTPHeaderField: k) }
+                    let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(code) else {
+                        throw ProviderError.http(code, "chat")
+                    }
+                    for try await line in bytes.lines {
+                        try Task.checkCancellation()
+                        let delta = OpenAIWire.sseDelta(line)
+                        if !delta.isEmpty { cont.yield(delta) }
+                    }
+                    cont.finish()
+                } catch {
+                    cont.finish(throwing: error)
+                }
+            }
+            cont.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
 // MARK: - Ollama (local, optional)
 
 struct OllamaProvider: LLMProvider {

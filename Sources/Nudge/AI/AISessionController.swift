@@ -45,6 +45,9 @@ final class AISessionController: ObservableObject {
     var lastPlanSource = ""
     /// Developer diagnostics: what the intent classifier answered last.
     var lastClassifierReply = ""
+    /// Conversational replies. Production is heykiki.lol; developer mode may point at localhost.
+    var chatEndpoint: URL = ChatRequest.defaultEndpoint
+    var chatHeaders: () -> [String: String] = { [:] }
 
     struct PlannedStep {
         let step: TaskStep
@@ -111,9 +114,19 @@ final class AISessionController: ObservableObject {
         snapshot = machine.snapshot
         if snapshot.stage == .needsApproval || snapshot.stage.isTerminal || snapshot.stage == .idle { ducker.scheduleResume() }
         onChange?(snapshot)
-        // Say failures out loud when you spoke the request, so a silent card isn't mistaken for "she didn't reply".
+        // Say failures out loud when you spoke the request, after the error card opens.
         switch e {
-        case .fail(let m, _), .stepFailed(_, let m, _): if requestWasSpoken { pro?.say(Self.spokenFailure(m)) }
+        case .fail(let m, _), .stepFailed(_, let m, _):
+            if requestWasSpoken {
+                let line = Self.spokenFailure(m)
+                followUpListenArmed = true
+                HandsFreeCoordinator.shared?.holdMicForReply()
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+                    guard let self, self.snapshot.stage == .failed else { return }
+                    self.pro?.say(line)
+                }
+            }
         default: break
         }
         let cancellable = snapshot.stage.isActive && !snapshot.stage.isTerminal
@@ -143,6 +156,8 @@ final class AISessionController: ObservableObject {
 
     // MARK: Hands-free ("Hey Kiki"): the wake listener owns the microphone; its progress shows as a listening session.
 
+    /// After this spoken reply finishes, listen for a follow-up without “Hey Kiki”.
+    var followUpListenArmed = false
     /// True while a "Hey Kiki" command is being spoken.
     private(set) var handsFreeActive = false
     /// Stop the hands-free microphone (another way of talking to Kiki took over, or the session was cancelled).
@@ -260,6 +275,7 @@ final class AISessionController: ObservableObject {
     }
 
     func cancel() {
+        followUpListenArmed = false
         leaveHandsFree()
         voice.cancel()
         work?.cancel(); work = nil
@@ -468,13 +484,32 @@ final class AISessionController: ObservableObject {
         let result = data.result ?? AIResult(title: "Done", body: "")
         if !data.keepLast, let o = data.output ?? data.reply ?? data.result?.body, !o.isEmpty { lastOutput = (o, Date()) }
         send(.complete(result))
-        if let line = data.spoken { if !line.isEmpty { speak(line) } }
-        else if prefs.aiSpeakResponses { speak(result.body) }
+        let toSay: String
+        if let line = data.spoken, !line.isEmpty { toSay = line }
+        else if prefs.aiSpeakResponses { toSay = result.body }
+        else { toSay = "" }
+        if !toSay.isEmpty {
+            // Island opens on complete; wait for that morph so she isn't talking at a closed thinking notch.
+            HandsFreeCoordinator.shared?.holdMicForReply()
+            try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+            guard !Task.isCancelled, snapshot.stage == .completed else { return }
+            speak(toSay)
+        }
     }
 
     private func speak(_ text: String) {
         // Kiki's replies use her own voice and no other (limits are applied in ProController.say).
+        followUpListenArmed = true
         pro?.say(text)
+    }
+
+    /// After she finishes talking, keep the mic open for a follow-up so you don't have to say “Hey Kiki” again.
+    func maybeOfferFollowUp() {
+        guard followUpListenArmed else { return }
+        if pro?.voice.isSpeaking == true { return }
+        followUpListenArmed = false
+        guard prefs.handsFree else { return }
+        HandsFreeCoordinator.shared?.listenForFollowUp()
     }
 
     // MARK: Approval
