@@ -8,6 +8,11 @@ public enum VoicePCM {
     public static let minBytesToStart = 960
     /// A successful reply is at least this long. Tiny bodies are errors, not speech.
     public static let minCompleteBytes = 200
+    /// Extra silence after the last speech buffer so the engine isn't stopped while the tail is still in the output.
+    public static let tailSilenceMilliseconds = 120
+    public static var tailSilence: Data {
+        Data(count: (sampleRate * tailSilenceMilliseconds / 1000) * bytesPerSample)
+    }
 
     /// Cartesia's WAV container is a 44-byte header then the same PCM. Strip it so a mixed deploy still plays.
     public static func stripLeadingWavHeader(_ data: Data) -> Data {

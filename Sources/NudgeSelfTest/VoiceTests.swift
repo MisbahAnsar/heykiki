@@ -51,6 +51,10 @@ private func voicePCMTests() {
     decided = false
     check(VoicePCM.consumeWavHeader(buffer: &buf, decided: &decided) && decided && buf == Data([0x01, 0x00, 0x02, 0x00]),
           "pcm: raw PCM is not treated as WAV")
+    check(VoicePCM.tailSilence.count % 2 == 0 && VoicePCM.tailSilence.count > 0, "pcm: tail silence is whole frames")
+    check(abs(VoicePCM.duration(VoicePCM.tailSilence) - Double(VoicePCM.tailSilenceMilliseconds) / 1000) < 0.001,
+          "pcm: tail silence is 120 ms")
+    check(VoicePCM.level(VoicePCM.tailSilence) == 0, "pcm: tail silence meters as silence")
 }
 
 private func voiceSpeakGateTests() {

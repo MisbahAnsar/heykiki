@@ -23,6 +23,8 @@ final class KikiVoice: NSObject, ObservableObject {
     private(set) var lastFirstByteMs = 0
     private(set) var lastPlayMs = 0
     private(set) var lastByteMs = 0
+    private(set) var lastFinishedMs = 0
+    private var timingOrigin = Date()
 
     private let endpoint: URL
     private var player: PCMStreamPlayer?
@@ -116,10 +118,12 @@ final class KikiVoice: NSObject, ObservableObject {
 
         let t0 = Date()
         func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+        timingOrigin = t0
         lastSentMs = ms()
         lastFirstByteMs = 0
         lastPlayMs = 0
         lastByteMs = 0
+        lastFinishedMs = 0
         let sentMs = lastSentMs
         Log.app.notice("voice ms=\(sentMs, privacy: .public) event=sent")
 
@@ -202,6 +206,12 @@ final class KikiVoice: NSObject, ObservableObject {
     }
 
     private func playCached(_ pcm: Data) throws {
+        timingOrigin = Date()
+        lastSentMs = 0
+        lastFirstByteMs = 0
+        lastPlayMs = 0
+        lastByteMs = 0
+        lastFinishedMs = 0
         let p = PCMStreamPlayer()
         p.onFinished = { [weak self] in self?.playbackFinished() }
         try p.start()
@@ -213,15 +223,14 @@ final class KikiVoice: NSObject, ObservableObject {
         lastDuration = VoicePCM.duration(pcm)
         let n = pcm.count
         let secs = lastDuration
-        lastSentMs = 0
-        lastFirstByteMs = 0
-        lastPlayMs = 0
-        lastByteMs = 0
         Log.app.notice("voice ms=0 event=play cached n=\(n, privacy: .public)")
         Log.app.notice("Kiki speaking (\(String(format: "%.1f", secs), privacy: .public)s)")
     }
 
     private func playbackFinished() {
+        lastFinishedMs = Int(Date().timeIntervalSince(timingOrigin) * 1000)
+        let doneMs = lastFinishedMs
+        Log.app.notice("voice ms=\(doneMs, privacy: .public) event=finished")
         player = nil
         gate.finished()
         isSpeaking = false
@@ -254,6 +263,8 @@ private final class PCMStreamPlayer {
     private var ended = false
     private var lastLevel: Double?
     private var stopped = false
+    /// Retained until each buffer has actually played; `scheduleBuffer` does not keep them alive on its own.
+    private var queued: [AVAudioPCMBuffer] = []
 
     init() {
         format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(VoicePCM.sampleRate), channels: 1, interleaved: false)!
@@ -266,11 +277,14 @@ private final class PCMStreamPlayer {
         if !node.isPlaying { node.play() }
     }
 
-    func schedule(_ s16: Data) {
+    func schedule(_ s16: Data, meters: Bool = true) {
         guard !stopped, !s16.isEmpty, let buf = Self.floatBuffer(s16, format: format) else { return }
-        lastLevel = VoicePCM.level(s16)
+        if meters { lastLevel = VoicePCM.level(s16) }
+        queued.append(buf)
         scheduled += 1
-        node.scheduleBuffer(buf) { [weak self] in
+        // `.dataConsumed` (the default) fires when the player takes the buffer, not when you hear it.
+        // Stopping the engine then cuts the last word. Wait until it has actually played back.
+        node.scheduleBuffer(buf, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in self?.bufferDone() }
         }
         if !node.isPlaying { node.play() }
@@ -278,6 +292,7 @@ private final class PCMStreamPlayer {
 
     func markEnded() {
         ended = true
+        schedule(VoicePCM.tailSilence, meters: false)
         if scheduled == 0 { finish() }
     }
 
@@ -291,6 +306,7 @@ private final class PCMStreamPlayer {
         ended = true
         onFinished = nil
         scheduled = 0
+        queued.removeAll()
         lastLevel = nil
         node.stop()
         if engine.isRunning { engine.stop() }
@@ -298,6 +314,7 @@ private final class PCMStreamPlayer {
 
     private func bufferDone() {
         guard !stopped else { return }
+        if !queued.isEmpty { queued.removeFirst() }
         scheduled = max(0, scheduled - 1)
         if ended && scheduled == 0 { finish() }
     }
