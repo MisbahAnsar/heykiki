@@ -64,7 +64,16 @@ xcrun stapler validate "$APP"
 step "DMG"
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/HeyKiki.app"; ln -s /Applications "$STAGE/Applications"
-rm -f "$DMG"; hdiutil create -volname HeyKiki -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+# Build read-write first so the volume can carry the app icon (.VolumeIcon.icns + custom-icon Finder flag), then compress.
+RW="$STAGE.rw.dmg"; MNT="$(mktemp -d)"
+rm -f "$DMG" "$RW"; hdiutil create -volname HeyKiki -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$RW"
+hdiutil attach "$RW" -mountpoint "$MNT" -nobrowse -noverify -noautoopen -quiet
+cp "$APP/Contents/Resources/AppIcon.icns" "$MNT/.VolumeIcon.icns"
+SetFile -a C "$MNT"; SetFile -a V "$MNT/.VolumeIcon.icns"
+VOLINFO="$(GetFileInfo "$MNT")"   # captured first: grep -q on a pipe can trip pipefail
+case "$VOLINFO" in *"attributes: "*C*) ;; *) echo "volume custom-icon flag not set" >&2; hdiutil detach "$MNT" -quiet; exit 1 ;; esac
+sync; hdiutil detach "$MNT" -quiet; rmdir "$MNT"
+hdiutil convert "$RW" -format UDZO -o "$DMG"; rm -f "$RW"
 "${SIGN[@]}" "$DMG"
 notarize "$DMG"
 xcrun stapler staple "$DMG"
