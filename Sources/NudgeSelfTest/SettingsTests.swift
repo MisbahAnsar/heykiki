@@ -13,6 +13,18 @@ func settingsTests() {
     onboardingStepTests()
     notchIntroTests()
     placementRangeTests()
+    appEditMenuTests()
+}
+
+private func appEditMenuTests() {
+    let paste = AppEditMenu.item(titled: "Paste")
+    check(paste?.selector == "paste:" && paste?.keyEquivalent == "v" && paste?.isSeparator == false,
+          "edit menu: Paste is ⌘V")
+    let selectAll = AppEditMenu.item(titled: "Select All")
+    check(selectAll?.selector == "selectAll:" && selectAll?.keyEquivalent == "a",
+          "edit menu: Select All is ⌘A")
+    check(AppEditMenu.items.filter { !$0.isSeparator }.map(\.title) == ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"],
+          "edit menu: Undo, Redo, Cut, Copy, Paste, Select All")
 }
 
 private func settingsPageTests() {

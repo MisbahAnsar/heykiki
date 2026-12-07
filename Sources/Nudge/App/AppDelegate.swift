@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var fullScreenTestWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Accessory apps have no system Edit menu; without one, ⌘V/⌘C/⌘X/⌘A/⌘Z never reach text fields.
+        AppMainMenu.install()
         // Before any microphone opens: a headset input puts the headphones in call mode.
         ListenMic.holdMacMicrophone()
         prefs = NudgePreferences(config: config)
@@ -455,8 +457,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferencesWindow = w
         }
         if SettingsRouter.shared.tab == .permissions { onboarding.permissions.startPolling(owner: "settings") }
+        presentPreferences()
+    }
+
+    /// Accessory apps can lose key status when Settings is opened from the status menu or a URL.
+    /// Activate and make the window key so typing and ⌘V work immediately.
+    private func presentPreferences() {
+        guard let w = preferencesWindow else { return }
         NSApp.activate(ignoringOtherApps: true)
-        preferencesWindow?.makeKeyAndOrderFront(nil)
+        w.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+        }
     }
 
     // MARK: URL scheme  heykiki://toggle | expand | collapse | control/<toggle|next|previous> | preferences | dev/...

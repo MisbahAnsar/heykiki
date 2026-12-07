@@ -105,8 +105,12 @@ struct ProTab: View {
                         .padding(.horizontal, 10).frame(height: 30)
                         .kikiField()
                         .onSubmit { activate() }
+                        .onChange(of: keyField) { _, new in
+                            let t = LicensePolicy.normalize(new)
+                            if t != new { keyField = t }
+                        }
                     Button(license.busy ? "Checking…" : "Activate") { activate() }
-                        .buttonStyle(KikiPrimaryButton(compact: true)).disabled(license.busy || keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .buttonStyle(KikiPrimaryButton(compact: true)).disabled(license.busy || LicensePolicy.normalize(keyField).isEmpty)
                 }
                 Text("You get the key by email after buying Pro on heykiki.lol.").font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
             }
@@ -118,7 +122,8 @@ struct ProTab: View {
     }
 
     private func activate() {
-        let k = keyField
+        let k = LicensePolicy.normalize(keyField)
+        if k != keyField { keyField = k }
         Task { await license.activate(k); if license.isActive { keyField = "" } }
     }
 
