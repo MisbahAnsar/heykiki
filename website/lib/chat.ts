@@ -1,4 +1,5 @@
 // HeyKiki conversational chat via free.ai (OpenAI-compatible). The key stays on the server.
+import type { Entitlement } from './entitlement.ts'
 
 export const FREEAI_CHAT_URL = 'https://api.free.ai/v1/chat/completions'
 /** Self-hosted Qwen 3.6 35B (non-thinking). GET /v1/models id `qwen7b`. Startup tokens cover self-hosted models. */
@@ -30,9 +31,12 @@ export function chatUpstreamBody(prompt: string, model: string) {
   }
 }
 
-export function chatClientKey(req: Request, ip: string): string {
-  const instance = (req.headers.get('x-heykiki-instance') ?? '').trim()
-  return instance || ip
+/**
+ * Rate-limit bucket. A licence instance only counts once the server verified it; anyone else (free users,
+ * a made-up x-heykiki-instance header, the Dodo-outage pass) is counted by IP, like /api/speak.
+ */
+export function chatClientKey(ent: Entitlement, ip: string): string {
+  return ent.ok && ent.instance ? `licence:${ent.instance}` : `ip:${ip}`
 }
 
 /** OpenAI SSE `data: {...}` line → token text (empty if keep-alive / done / junk). */

@@ -8,6 +8,7 @@ import {
   FREEAI_DEFAULT_MODEL,
   chatModel,
   chatUpstreamBody,
+  chatClientKey,
   sseDelta,
 } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
@@ -96,9 +97,9 @@ test('licence refusal is 402 and does not call free.ai', async () => {
   assert.equal(called, 0)
 })
 
-test('rate limit per install is 429', async () => {
+test('rate limit per verified install is 429', async () => {
   const limited = new Set<string>()
-  const d = deps({ limited })
+  const d = deps({ limited, entitlementFor: async () => ({ ok: true, instance: 'inst-1' }) })
   const headers = { 'x-heykiki-instance': 'inst-1' }
   for (let i = 0; i < CHAT_PER_MINUTE; i++) {
     const r = await handleChat(req({ prompt: 'Hi' }, headers), d)
@@ -167,4 +168,56 @@ test('upstream 429 becomes 429; 500 becomes 502', async () => {
     fetch: async () => { throw new Error('offline') },
   }))
   assert.equal(down.status, 502)
+})
+
+test('unverified x-heykiki-instance is ignored: free requests are counted by IP', async () => {
+  const limited = new Set<string>()
+  const d = deps({ limited })
+  for (let i = 0; i < CHAT_PER_MINUTE; i++) {
+    const r = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': `made-up-${i}` }), d)
+    assert.equal(r.status, 200, `call ${i}`)
+    await r.body?.cancel()
+  }
+  const blocked = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': 'yet-another' }), d)
+  assert.equal(blocked.status, 429)
+})
+
+test('daily cap cannot be dodged by rotating x-heykiki-instance', async () => {
+  const keys: string[] = []
+  const d = deps({
+    rateLimited: (bucket, key, max) => {
+      if (bucket !== 'chat-day') return false
+      if (keys.filter((k) => k === key).length >= max) return true
+      keys.push(key)
+      return false
+    },
+  })
+  for (let i = 0; i < CHAT_PER_DAY; i++) {
+    const r = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': `spoof-${i}` }), d)
+    assert.equal(r.status, 200)
+    await r.body?.cancel()
+  }
+  const blocked = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': 'spoof-new' }), d)
+  assert.equal(blocked.status, 429)
+  assert.equal(new Set(keys).size, 1)
+})
+
+test('rate-limit bucket: verified instance, else IP', () => {
+  assert.equal(chatClientKey({ ok: true, instance: 'lki_9' }, '1.2.3.4'), 'licence:lki_9')
+  assert.equal(chatClientKey({ ok: true }, '1.2.3.4'), 'ip:1.2.3.4')
+  assert.equal(chatClientKey({ ok: true, instance: '' }, '1.2.3.4'), 'ip:1.2.3.4')
+})
+
+test('two verified installs behind one IP have separate minute buckets', async () => {
+  const limited = new Set<string>()
+  const a = deps({ limited, entitlementFor: async () => ({ ok: true, instance: 'inst-a' }) })
+  const b = deps({ limited, entitlementFor: async () => ({ ok: true, instance: 'inst-b' }) })
+  for (let i = 0; i < CHAT_PER_MINUTE; i++) {
+    const r = await handleChat(req({ prompt: 'Hi' }), a)
+    await r.body?.cancel()
+  }
+  assert.equal((await handleChat(req({ prompt: 'Hi' }), a)).status, 429)
+  const ok = await handleChat(req({ prompt: 'Hi' }), b)
+  assert.equal(ok.status, 200)
+  await ok.body?.cancel()
 })

@@ -8,7 +8,9 @@ const cache = new Map<string, { ok: boolean; at: number }>()
 const OK_TTL = 5 * 60_000
 const BAD_TTL = 60_000
 
-export type Entitlement = { ok: true } | { ok: false; status: number; reason: string }
+// `instance` is set only when Dodo actually confirmed the licence (fresh or cached). Free users and the
+// Dodo-outage pass have no instance, so callers must not trust a client-sent instance id for them.
+export type Entitlement = { ok: true; instance?: string } | { ok: false; status: number; reason: string }
 
 export async function entitlementFor(req: Request): Promise<Entitlement> {
   const rawKey = req.headers.get('x-heykiki-license')
@@ -21,7 +23,7 @@ export async function entitlementFor(req: Request): Promise<Entitlement> {
 
   const id = `${key}|${instance}`
   const hit = cache.get(id)
-  if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit.ok ? { ok: true } : { ok: false, status: 402, reason: 'invalid license' }
+  if (hit && Date.now() - hit.at < (hit.ok ? OK_TTL : BAD_TTL)) return hit.ok ? { ok: true, instance } : { ok: false, status: 402, reason: 'invalid license' }
 
   const r = await dodoPost('/licenses/validate', { license_key: key, license_key_instance_id: instance })
   if (!r || r.status >= 500 || (r.status !== 200 && r.status !== 403 && r.status !== 404)) {
@@ -31,5 +33,5 @@ export async function entitlementFor(req: Request): Promise<Entitlement> {
   const ok = r.status === 200 && r.body?.valid === true
   if (cache.size > 2000) cache.clear()
   cache.set(id, { ok, at: Date.now() })
-  return ok ? { ok: true } : { ok: false, status: 402, reason: 'invalid license' }
+  return ok ? { ok: true, instance } : { ok: false, status: 402, reason: 'invalid license' }
 }

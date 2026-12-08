@@ -28,7 +28,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   if (!ent.ok) return json(ent.status, { error: ent.reason })
 
   const ip = deps.clientIp(req)
-  const who = chatClientKey(req, ip)
+  const who = chatClientKey(ent, ip)
   if (deps.rateLimited('chat', who, CHAT_PER_MINUTE, CHAT_MINUTE_MS)) return json(429, { error: 'slow down' })
   if (deps.rateLimited('chat-day', who, CHAT_PER_DAY, CHAT_DAY_MS)) return json(429, { error: 'daily limit' })
 
