@@ -29,14 +29,28 @@ export function chatModel(env: Record<string, string | undefined> = process.env)
   return m || FREEAI_DEFAULT_MODEL
 }
 
+/** Upper bound on the tool definitions a client may forward (the app's catalog is about 2 KB). */
+export const CHAT_MAX_TOOLS_JSON = 8_000
+
+/**
+ * Keeps only allowlisted tools, one per name, and drops the lot if it is oversized, so a client can't
+ * pad free.ai requests with huge tool schemas. Chat still works without tools.
+ */
 export function filterChatTools(tools: unknown): unknown[] | undefined {
   if (!Array.isArray(tools) || tools.length === 0) return undefined
   const out: unknown[] = []
+  const seen = new Set<string>()
   for (const t of tools) {
     const name = (t as { function?: { name?: unknown } } | null)?.function?.name
-    if (typeof name === 'string' && (CHAT_TOOL_NAMES as readonly string[]).includes(name)) out.push(t)
+    if (typeof name === 'string' && (CHAT_TOOL_NAMES as readonly string[]).includes(name) && !seen.has(name)) {
+      seen.add(name)
+      out.push(t)
+    }
   }
-  return out.length ? out : undefined
+  if (!out.length) return undefined
+  let size = 0
+  try { size = JSON.stringify(out).length } catch { return undefined }
+  return size <= CHAT_MAX_TOOLS_JSON ? out : undefined
 }
 
 export function chatUpstreamBody(prompt: string, model: string, tools?: unknown[]) {

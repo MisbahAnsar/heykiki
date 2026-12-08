@@ -11,6 +11,7 @@ import {
   chatUpstreamBody,
   chatClientKey,
   filterChatTools,
+  CHAT_MAX_TOOLS_JSON,
   sseDelta,
 } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
@@ -267,4 +268,11 @@ test('two verified installs behind one IP have separate minute buckets', async (
   const ok = await handleChat(req({ prompt: 'Hi' }), b)
   assert.equal(ok.status, 200)
   await ok.body?.cancel()
+})
+
+test('tool definitions: one per name, and oversized lists are dropped', () => {
+  const browser = { type: 'function', function: { name: 'browser_search', parameters: { type: 'object' } } }
+  assert.deepEqual(filterChatTools([browser, browser, browser]), [browser])
+  const padded = { type: 'function', function: { name: 'open_url', description: 'x'.repeat(CHAT_MAX_TOOLS_JSON), parameters: { type: 'object' } } }
+  assert.equal(filterChatTools([browser, padded]), undefined)
 })
