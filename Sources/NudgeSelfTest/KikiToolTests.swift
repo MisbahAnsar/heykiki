@@ -6,6 +6,7 @@ func kikiToolTests() {
     validationTests()
     exampleMappingTests()
     sseToolTests()
+    proLockTests()
 }
 
 private func catalogTests() {
@@ -127,4 +128,19 @@ private func sseToolTests() {
     } else { check(false, "tools: assembled call validates") }
     check(OpenAIWire.sseDelta(start).isEmpty, "tools: tool chunks are not spoken text")
     check(OpenAIWire.sseDelta("data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}") == "Hi", "tools: text deltas still work")
+}
+
+private func proLockTests() {
+    // Pro lock: tool actions map to the same intent as the keyword command, so locked features stay locked.
+    func intent(_ name: String, _ json: String) -> ProIntent? {
+        if case .run(let v) = KikiTool.parse(name: name, argumentsJSON: json) { return v.proIntent }
+        return nil
+    }
+    check(intent("browser_search", #"{"query":"x"}"#)?.requiresPro == true, "tools: web search is Pro like the command")
+    check(intent("open_app", #"{"name":"Spotify"}"#)?.requiresPro == true, "tools: open app is Pro like the command")
+    check(intent("spotify_play", #"{"mood":"sad"}"#)?.requiresPro == ProIntent.control([.playMusic("x", app: "Spotify")]).requiresPro,
+          "tools: spotify has the same Pro rule as \"play … on Spotify\"")
+    check(intent("save_note", #"{"text":"milk","destination":"kiki"}"#)?.requiresPro == true, "tools: saving is Pro like capture")
+    check(intent("set_timer", #"{"minutes":5}"#)?.requiresPro == false, "tools: timer stays free like the command")
+    check(intent("save_note", #"{"text":"milk"}"#) == nil, "tools: a question back needs no Pro check")
 }

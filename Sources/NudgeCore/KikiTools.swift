@@ -143,6 +143,18 @@ public enum KikiValidated: Equatable, Sendable {
     case ask(String)
 }
 
+extension KikiValidated {
+    /// The keyword-command intent this matches, so a cloud tool call gets the same Pro check as the command would.
+    public var proIntent: ProIntent? {
+        switch self {
+        case .ask: return nil
+        case .timer(let m): return .timer(minutes: m)
+        case .save(let c): return .capture(c)
+        case .actions(let a): return .control(a)
+        }
+    }
+}
+
 /// Maps a feeling to a Spotify search query. Playback uses `spotify:search:`; no invented playlist URIs.
 public enum SpotifyMood {
     public static func searchQuery(_ mood: String) -> String {

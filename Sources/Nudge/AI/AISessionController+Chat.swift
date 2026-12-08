@@ -104,10 +104,8 @@ extension AISessionController {
             case .reject(let why):
                 Log.app.info("tool rejected \(call.name, privacy: .public): \(why, privacy: .public)")
             case .confirm(let name):
-                let req = ApprovalRequest(kind: .controlApp, stepID: "answer", title: "Allow this?",
-                                          subject: name, explanation: "This could change or send something. Kiki checks first.",
-                                          diff: [DiffLine(.context, name)], payload: name)
-                guard (try? await awaitApproval(req)) == true else { continue }
+                // Never offered to the model and never run. Don't show an "Allow this?" card that would do nothing.
+                Log.app.info("tool refused \(name, privacy: .public)")
                 lines.append("I won't delete, quit or send things on my own.")
             case .run(let validated):
                 Log.app.notice("tool ran \(call.name, privacy: .public)")
@@ -119,6 +117,8 @@ extension AISessionController {
 
     @MainActor
     fileprivate func performValidated(_ v: KikiValidated) async -> String? {
+        // Same Pro lock as the keyword commands (runPro): a cloud tool call is not a way around it.
+        if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature) { return msg }
         switch v {
         case .ask(let q): return q
         case .timer(let minutes):
