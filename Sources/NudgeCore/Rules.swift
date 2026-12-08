@@ -76,18 +76,22 @@ public enum RuleAction: Codable, Equatable, Sendable {
     case openSite(String, browser: String?)
     /// Presses a key in the app in front: "return" (send), "cmd+l" (address bar). One-off commands only.
     case pressKey(String)
+    /// Searches the web in a new browser tab. site nil = Google, "youtube" = YouTube. browser nil = the one in front, else the default.
+    case webSearch(String, site: String?, browser: String?)
+    /// Opens a new browser tab, empty or on a website. Unlike openSite it never reuses a tab that is already open.
+    case newTab(site: String?, browser: String?)
 
     /// Needs Pro (the rest is part of the free app: notices, music, volume, timers).
     public var requiresPro: Bool {
         switch self {
-        case .openApp, .openURL, .runShortcut, .mode, .brief, .speak, .typeText, .pressKey, .openSite: return true
+        case .openApp, .openURL, .runShortcut, .mode, .brief, .speak, .typeText, .pressKey, .openSite, .webSearch, .newTab: return true
         case .notify, .media, .volume, .startTimer, .playMusic: return false
         }
     }
 
     /// Anything that can launch something outside HeyKiki: shown prominently when a rule is saved.
     public var leavesHeyKiki: Bool {
-        switch self { case .openApp, .openURL, .runShortcut, .typeText, .pressKey, .playMusic, .openSite: return true; default: return false }
+        switch self { case .openApp, .openURL, .runShortcut, .typeText, .pressKey, .playMusic, .openSite, .webSearch, .newTab: return true; default: return false }
     }
 }
 
@@ -223,6 +227,8 @@ public enum RuleDescriber {
         case .typeText(let t): return "type “\(t)”"
         case .openSite(let s, let b): return "open \(s)" + (b.map { " in \($0)" } ?? "")
         case .pressKey(let k): return k == "return" ? "press Return (send)" : "press \(k)"
+        case .webSearch(let q, let s, let b): return "search \(s == "youtube" ? "YouTube" : "the web") for “\(q)”" + (b.map { " in \($0)" } ?? "")
+        case .newTab(let s, let b): return "open " + (s.map { "\($0) in a new tab" } ?? "a new tab") + (b.map { " in \($0)" } ?? "")
         }
     }
 
@@ -262,6 +268,8 @@ public enum RuleValidator {
             case .startTimer(let m): if !(1...180).contains(m) { return "Timers can be 1 to 180 minutes." }
             case .openURL(let u): if !isSafeURL(u) { return "Rules can only open https links." }
             case .openSite(let s, _): if SiteDirectory.resolve(s, guess: true) == nil { return "I don't know that website." }
+            case .webSearch(let q, _, _): if q.trimmingCharacters(in: .whitespaces).isEmpty || q.count > 300 { return "What should I search for?" }
+            case .newTab(let s, _): if let s, SiteDirectory.resolve(s, guess: true) == nil { return "I don't know that website." }
             case .typeText, .pressKey: return "Rules can't type or press keys for you. Ask me directly instead."
             case .playMusic(let q, _): if q.trimmingCharacters(in: .whitespaces).isEmpty || q.count > 120 { return "Which song?" }
             case .openApp(let n), .runShortcut(let n): if n.trimmingCharacters(in: .whitespaces).isEmpty || n.count > 80 { return "That name isn't valid." }

@@ -1,7 +1,8 @@
 import Foundation
 
 /// One-off spoken commands that drive other apps: "open Spotify and play Blinding Lights",
-/// "open Grok and type hello and send it", "ask ChatGPT what's the weather", "send", "search cats in Brave".
+/// "open Grok and type hello and send it", "ask ChatGPT what's the weather", "send".
+/// Searching and new tabs are in BrowserCommandParser.
 /// Parsed into the same safe action vocabulary as rules; typing and sending always ask first (unless "Always allow").
 public enum AppCommandParser {
     private static func rx(_ pattern: String, in text: String) -> NSTextCheckingResult? {
@@ -91,13 +92,12 @@ public enum AppCommandParser {
         }
         // open <app> and type/write/ask … [and send]
         if let m = rx("^(?:open|launch|start)(?: up)?(?: the)? (.+?)(?: app)?\\s*(?:,| and then| and| then)\\s+(type|write|enter|put|ask|say|message|search for|search|tell it|chat)\\s+(.+)$", in: t),
-           let app = group(m, 1, in: t), let verb = group(m, 2, in: t)?.lowercased(), let rest = group(m, 3, in: t) {
+           let app = group(m, 1, in: t), let verb = group(m, 2, in: t)?.lowercased(), let rest = group(m, 3, in: t),
+           !app.lowercased().hasSuffix("new tab") {   // a tab is not an app
             let name = ActionClauseParser.appName(clean(app))
             let (body, send) = splitSend(rest)
             guard !body.isEmpty, body.count <= 600 else { return nil }
-            if verb.hasPrefix("search") {
-                return browsers.contains(clean(app).lowercased()) ? [.openApp(name), .pressKey("cmd+l"), .typeText(body), .pressKey("return")] : [.openApp(name), .typeText(body)] + (send ? [.pressKey("return")] : [])
-            }
+            if verb.hasPrefix("search") { return [.openApp(name), .typeText(body)] + (send ? [.pressKey("return")] : []) }
             let autoSend = send || verb == "ask"
             return [.openApp(name), .typeText(body)] + (autoSend ? [.pressKey("return")] : [])
         }
@@ -106,10 +106,6 @@ public enum AppCommandParser {
             let body = clean(q)
             guard !body.isEmpty else { return nil }
             return [.openApp(ActionClauseParser.appName(app)), .typeText(body), .pressKey("return")]
-        }
-        // search <x> in <browser>
-        if let m = rx("^(?:search|google|look up)(?: for)? (.+?) (?:in|on|using) (brave|chrome|google chrome|safari|firefox|arc|edge)(?: browser)?$", in: t), let q = group(m, 1, in: t), let b = group(m, 2, in: t) {
-            return [.openApp(ActionClauseParser.appName(b)), .pressKey("cmd+l"), .typeText(clean(q)), .pressKey("return")]
         }
         // type <x> in <known app> [and send]
         if let m = rx("^(?:type|write|enter)\\s+(.+?)\\s+(?:in|into|on)\\s+(?:the )?(.+?)(?: app)?$", in: t), let body = group(m, 1, in: t), let app = group(m, 2, in: t),

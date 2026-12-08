@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import NudgeCore
 
 enum MacControlError: Error, CustomStringConvertible {
@@ -97,6 +98,15 @@ final class ActionRunner {
         case .openSite(let spoken, let browser):
             guard let site = SiteDirectory.resolve(spoken, guess: true) else { throw MacControlError.appNotFound(spoken) }
             return try await openSite(site, browser: browser)
+        case .webSearch(let q, let site, let browser):
+            guard let url = WebSearch.url(q, site: site) else { throw MacControlError.badLink(q) }
+            let label = try await openInNewTab(url, browser: browser)
+            return "Searching \(site == "youtube" ? "YouTube" : "the web") for “\(q)” in \(label)."
+        case .newTab(let spoken, let browser):
+            guard let spoken else { return try await openBlankTab(browser: browser) }
+            guard let site = SiteDirectory.resolve(spoken, guess: true), let url = URL(string: site.url) else { throw MacControlError.appNotFound(spoken) }
+            let label = try await openInNewTab(url, browser: browser)
+            return "Opened \(site.name) in a new \(label) tab."
         case .playMusic(let q, let app):
             ducker?.cancelResume()
             return try await play(q, in: app)
@@ -263,6 +273,78 @@ final class ActionRunner {
         let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: cfg) { _, _ in }
         return "Opened \(site.name) in \(label)."
+    }
+
+    // MARK: New tabs and web searches
+
+    /// Any web browser, not a fixed list: it opens both web links and web pages.
+    /// (Chat apps also register for links, and editors for HTML files; only browsers do both.)
+    private static func isBrowser(_ bundle: String) -> Bool {
+        guard let link = URL(string: "https://example.com") else { return false }
+        func has(_ apps: [URL]) -> Bool { apps.contains { Bundle(url: $0)?.bundleIdentifier == bundle } }
+        return has(NSWorkspace.shared.urlsForApplications(toOpen: link)) && has(NSWorkspace.shared.urlsForApplications(toOpen: .html))
+    }
+
+    /// The browser named, else the one you're looking at, else the Mac's default.
+    private func browserApp(_ named: String?) throws -> (url: URL, bundle: String, label: String) {
+        var appURL: URL?
+        if let named {
+            appURL = AppLocator.find(named)?.url
+            if appURL == nil { throw MacControlError.appNotFound(named) }
+        } else if let front = ContextReader.frontApp()?.bundleID, Self.isBrowser(front) {
+            appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: front)
+        }
+        if appURL == nil { appURL = URL(string: "https://www.google.com").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } }
+        guard let appURL, let bundle = Bundle(url: appURL)?.bundleIdentifier else { throw MacControlError.appNotFound("a web browser") }
+        return (appURL, bundle, FileManager.default.displayName(atPath: appURL.path).replacingOccurrences(of: ".app", with: ""))
+    }
+
+    /// Hands a link to the browser, which opens it in a new tab. Needs no permission at all.
+    private func openInNewTab(_ url: URL, browser: String?) async throws -> String {
+        let app = try browserApp(browser)
+        let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
+        let ok: Bool = await withCheckedContinuation { c in
+            NSWorkspace.shared.open([url], withApplicationAt: app.url, configuration: cfg) { _, error in c.resume(returning: error == nil) }
+        }
+        guard ok else { throw MacControlError.appNotFound(app.label) }
+        return app.label
+    }
+
+    private func openBlankTab(browser: String?) async throws -> String {
+        let app = try browserApp(browser)
+        var src: String?
+        if let name = Self.chromium[app.bundle] {
+            src = """
+            tell application "\(name)"
+                activate
+                if (count of windows) = 0 then
+                    make new window
+                else
+                    tell window 1 to make new tab
+                    set index of window 1 to 1
+                end if
+                return "new"
+            end tell
+            """
+        } else if app.bundle == "com.apple.Safari" {
+            src = """
+            tell application "Safari"
+                activate
+                if (count of windows) = 0 then
+                    make new document
+                else
+                    tell window 1 to set current tab to (make new tab)
+                end if
+                return "new"
+            end tell
+            """
+        }
+        if let src, await Self.scriptResult(src, bundle: app.bundle) == "new" { return "Opened a new \(app.label) tab." }
+        // No script for this browser, or Automation isn't allowed: press ⌘T in it instead.
+        guard TextInjector.hasPermission else { throw MacControlError.noPermission }
+        try await openAndWait(app.url)
+        TextInjector.press("cmd+t", intoApp: targetPID)
+        return "Opened a new \(app.label) tab."
     }
 
     // MARK: Opening apps and playing music

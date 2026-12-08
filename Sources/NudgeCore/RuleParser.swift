@@ -88,7 +88,7 @@ public enum ActionClauseParser {
 
     static func appName(_ spoken: String) -> String {
         let aliases = ["vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "chrome": "Google Chrome", "x code": "Xcode", "whats app": "WhatsApp",
-                       "system settings": "System Settings", "settings": "System Settings", "preferences": "System Settings", "terminal": "Terminal", "system preferences": "System Settings", "brave": "Brave Browser", "chat gpt": "ChatGPT", "chatgpt": "ChatGPT", "apple music": "Music", "music app": "Music", "app store": "App Store", "facetime": "FaceTime", "textedit": "TextEdit", "photos": "Photos", "finder": "Finder", "grok": "Grok"]
+                       "system settings": "System Settings", "settings": "System Settings", "preferences": "System Settings", "terminal": "Terminal", "system preferences": "System Settings", "brave": "Brave Browser", "edge": "Microsoft Edge", "chat gpt": "ChatGPT", "chatgpt": "ChatGPT", "apple music": "Music", "music app": "Music", "app store": "App Store", "facetime": "FaceTime", "textedit": "TextEdit", "photos": "Photos", "finder": "Finder", "grok": "Grok"]
         let key = spoken.lowercased()
         return aliases[key] ?? spoken.split(separator: " ").map { $0.capitalizedFirst }.joined(separator: " ")
     }
@@ -276,6 +276,8 @@ public enum RuleCommands {
     /// A one-off command ("pause the music", "open Xcode", "set the volume to 30") that is not a standing rule.
     public static func control(_ utterance: String) -> [RuleAction]? {
         let t = utterance.trimmingCharacters(in: CharacterSet(charactersIn: " .?!"))
+        // Before the rule check: a search query may well contain "when my …".
+        if let browsing = BrowserCommandParser.parse(t) { return browsing }
         if RuleParser.looksLikeRule(t) { return nil }
         for lead in ["hey kiki ", "kiki ", "please ", "can you ", "could you ", "would you "] where t.lowercased().hasPrefix(lead) { return control(String(t.dropFirst(lead.count))) }
         if let app = AppCommandParser.parse(t) { return app }

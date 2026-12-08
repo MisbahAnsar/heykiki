@@ -425,6 +425,8 @@ public enum ProIntentRouter {
         let u = utterance.lowercased()
         func has(_ w: [String]) -> Bool { w.contains { u.contains($0) } }
         if let r = RuleCommands.manage(utterance) { return r }
+        // First, so the words being searched for can't be read as a rule, a timer or a mode.
+        if let b = BrowserCommandParser.parse(utterance) { return .control(b) }
         if !RuleCommands.isQuestion(utterance), RuleParser.looksLikeRule(utterance) {
             if let p = RuleParser.parse(utterance, now: now, calendar: calendar) { return .createRule(p, source: utterance) }
             return .ruleRequest(utterance)

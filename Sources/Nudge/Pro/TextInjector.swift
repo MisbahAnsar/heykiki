@@ -83,7 +83,7 @@ enum TextInjector {
     static func press(_ name: String, intoApp pid: pid_t? = nil) -> Bool {
         let keys: [String: (CGKeyCode, Bool, Bool)] = [   // code, command, shift
             "return": (36, false, false), "tab": (48, false, false), "shift+tab": (48, false, true), "down": (125, false, false), "up": (126, false, false),
-            "space": (49, false, false), "escape": (53, false, false), "cmd+l": (37, true, false), "cmd+k": (40, true, false)]
+            "space": (49, false, false), "escape": (53, false, false), "cmd+l": (37, true, false), "cmd+k": (40, true, false), "cmd+t": (17, true, false)]
         guard hasPermission, let k = keys[name.lowercased()] else { return false }
         if let pid, let app = NSRunningApplication(processIdentifier: pid), !app.isActive { app.activate() }
         let src = CGEventSource(stateID: .combinedSessionState)
