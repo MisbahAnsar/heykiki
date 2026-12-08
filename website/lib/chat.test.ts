@@ -5,10 +5,12 @@ import {
   CHAT_PER_DAY,
   CHAT_PER_MINUTE,
   CHAT_SYSTEM_PROMPT,
+  CHAT_TOOL_NAMES,
   FREEAI_DEFAULT_MODEL,
   chatModel,
   chatUpstreamBody,
   chatClientKey,
+  filterChatTools,
   sseDelta,
 } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
@@ -62,10 +64,12 @@ test('chat model defaults to self-hosted Qwen 3.6 35B id qwen7b', () => {
   assert.equal(body.stream, true)
   assert.equal(body.messages[0].role, 'system')
   assert.equal(body.messages[0].content, CHAT_SYSTEM_PROMPT)
-  assert.ok(CHAT_SYSTEM_PROMPT.includes('1 to 3 short sentences'))
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('1 to 2 short sentences'))
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('no emojis'))
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('no markdown'))
   assert.ok(CHAT_SYSTEM_PROMPT.includes('Misbah Ansari'))
+  assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('call a tool'))
+  assert.ok(CHAT_TOOL_NAMES.includes('browser_search'))
 })
 
 test('sseDelta reads OpenAI streaming tokens and ignores done', () => {
@@ -153,6 +157,49 @@ test('streams tokens from mocked free.ai', async () => {
   assert.ok(text.includes('A monad is '))
   assert.ok(text.includes('a pattern for chaining.'))
   assert.equal(sseDelta(text.split('\n').find((l) => l.startsWith('data: {')) ?? ''), 'A monad is ')
+})
+
+test('tools array is forwarded; unknown names are dropped', async () => {
+  const browser = { type: 'function', function: { name: 'browser_search', parameters: { type: 'object' } } }
+  const evil = { type: 'function', function: { name: 'run_shell', parameters: { type: 'object' } } }
+  assert.deepEqual(filterChatTools([browser, evil]), [browser])
+  assert.equal(filterChatTools([]), undefined)
+  assert.equal(filterChatTools(null), undefined)
+  let sawTools: unknown
+  const res = await handleChat(req({ prompt: 'find courses on YouTube in Brave', tools: [browser, evil] }), deps({
+    fetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { tools?: unknown[]; tool_choice?: string }
+      sawTools = body.tools
+      assert.equal(body.tool_choice, 'auto')
+      const line = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'browser_search', arguments: '{"query":"x"}' } }] } }] })}\n\n`
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(line))
+          c.enqueue(new TextEncoder().encode('data: [DONE]\n\n'))
+          c.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    },
+  }))
+  assert.equal(res.status, 200)
+  assert.deepEqual(sawTools, [browser])
+  const text = await res.text()
+  assert.ok(text.includes('browser_search'))
+  assert.ok(text.includes('tool_calls'))
+})
+
+test('no tools in the request means no tools sent upstream', async () => {
+  const res = await handleChat(req({ prompt: 'What is a black hole?' }), deps({
+    fetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { tools?: unknown; tool_choice?: unknown }
+      assert.equal(body.tools, undefined)
+      assert.equal(body.tool_choice, undefined)
+      return mockUpstream(['A black hole is dense gravity.'])
+    },
+  }))
+  assert.equal(res.status, 200)
+  await res.body?.cancel()
 })
 
 test('upstream 429 becomes 429; 500 becomes 502', async () => {

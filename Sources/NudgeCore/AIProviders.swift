@@ -181,20 +181,47 @@ public enum OpenAIWire {
         throw ProviderError.badResponse("no message content")
     }
 
-    /// One OpenAI `data: {...}` SSE line → the delta text (empty for keep-alives and `[DONE]`).
+    /// One OpenAI `data: {...}` SSE line → the delta text (empty for keep-alives, tool calls and `[DONE]`).
     public static func sseDelta(_ line: String) -> String {
+        if case .text(let s) = sseEvent(line) { return s }
+        return ""
+    }
+
+    /// One OpenAI SSE line, including streamed tool-call fragments.
+    public static func sseEvent(_ line: String) -> ChatSSEPiece {
         let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.hasPrefix("data:") else { return "" }
+        guard t.hasPrefix("data:") else { return .none }
         let payload = t.dropFirst(5).trimmingCharacters(in: .whitespaces)
-        if payload.isEmpty || payload == "[DONE]" { return "" }
+        if payload.isEmpty { return .none }
+        if payload == "[DONE]" { return .done }
         guard let data = payload.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = o["choices"] as? [[String: Any]],
-              let delta = choices.first?["delta"] as? [String: Any],
-              let c = delta["content"] as? String else { return "" }
-        return c
+              let choice = choices.first else { return .none }
+        let delta = choice["delta"] as? [String: Any] ?? [:]
+        if let calls = delta["tool_calls"] as? [[String: Any]], let tc = calls.first {
+            let index = tc["index"] as? Int ?? 0
+            let id = tc["id"] as? String
+            let fn = tc["function"] as? [String: Any]
+            return .toolFragment(index: index, id: id, name: fn?["name"] as? String,
+                                 arguments: fn?["arguments"] as? String ?? "")
+        }
+        if let c = delta["content"] as? String, !c.isEmpty { return .text(c) }
+        if let fr = choice["finish_reason"] as? String, !fr.isEmpty { return .finish(fr) }
+        return .none
     }
 
+}
+
+public enum ChatSSEPiece: Equatable, Sendable {
+    case none
+    case text(String)
+    case toolFragment(index: Int, id: String?, name: String?, arguments: String)
+    case finish(String?)
+    case done
+}
+
+extension OpenAIWire {
     /// Only https, or http to this Mac, are accepted as endpoints.
     public static func isAllowedEndpoint(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return false }

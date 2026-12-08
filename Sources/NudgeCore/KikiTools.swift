@@ -1,0 +1,218 @@
+import Foundation
+
+/// Fixed allowlist of things the cloud model may ask Kiki to do. Arguments are untrusted until `parse`.
+public enum KikiTool {
+    public static let names: Set<String> = [
+        "browser_search", "open_url", "open_app", "spotify_play", "media_control", "set_timer", "save_note",
+    ]
+
+    /// Names the model is not offered. If they still arrive, the app asks before doing anything.
+    public static let riskyNames: Set<String> = [
+        "delete_file", "run_shell", "quit_app", "close_app", "send_message", "type_text", "press_key", "run_shortcut",
+    ]
+
+    public static func requiresConfirmation(_ name: String) -> Bool { riskyNames.contains(name) }
+
+    /// OpenAI `tools` array. The Mac sends this; the website forwards it.
+    public static let catalogJSON = """
+    [{"type":"function","function":{"name":"browser_search","description":"Open a new browser tab with a web or YouTube search.","parameters":{"type":"object","properties":{"query":{"type":"string"},"site":{"type":"string","enum":["youtube","google"]},"browser":{"type":"string","description":"Browser name such as Brave, Chrome, Safari."}},"required":["query"]}}},{"type":"function","function":{"name":"open_url","description":"Open an http or https link.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}},{"type":"function","function":{"name":"open_app","description":"Open a Mac app by name.","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},{"type":"function","function":{"name":"spotify_play","description":"Play a song, artist, playlist search or mood on Spotify. Use mood for feelings (sad, happy, focus). Use query for a title or artist.","parameters":{"type":"object","properties":{"query":{"type":"string"},"mood":{"type":"string"}}}}},{"type":"function","function":{"name":"media_control","description":"Play, pause, skip or go back in the current music player.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play","pause","next","previous"]}},"required":["action"]}}},{"type":"function","function":{"name":"set_timer","description":"Start a focus timer. 0 minutes stops it.","parameters":{"type":"object","properties":{"minutes":{"type":"integer"},"seconds":{"type":"integer"},"label":{"type":"string"}},"required":[]}}},{"type":"function","function":{"name":"save_note","description":"Save text. Use apple_notes only if the user said notes. Use kiki for Kiki's own reminders and promises. Omit destination to ask where.","parameters":{"type":"object","properties":{"text":{"type":"string"},"destination":{"type":"string","enum":["kiki","apple_notes"]}},"required":["text"]}}}]
+    """
+
+    public static func catalogObjects() -> [Any] {
+        (try? JSONSerialization.jsonObject(with: Data(catalogJSON.utf8))) as? [Any] ?? []
+    }
+
+    public enum Verdict: Equatable, Sendable {
+        case run(KikiValidated)
+        case confirm(String)
+        case reject(String)
+    }
+
+    public static func parse(name: String, argumentsJSON: String, now: Date = Date(), calendar: Calendar = .current) -> Verdict {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if requiresConfirmation(name) { return .confirm(name) }
+        guard names.contains(name) else { return .reject("unknown tool") }
+        let args = jsonObject(argumentsJSON) ?? [:]
+        switch name {
+        case "browser_search":
+            guard let query = string(args["query"]), !query.isEmpty, query.count <= 300 else { return .reject("search needs a query") }
+            let siteRaw = string(args["site"])?.lowercased()
+            let site: String? = siteRaw == "youtube" ? "youtube" : nil
+            var browser = string(args["browser"])
+            if let b = browser, b.isEmpty { browser = nil }
+            if let b = browser { browser = ActionClauseParser.appName(b) }
+            return .run(.actions([.webSearch(query, site: site, browser: browser)]))
+        case "open_url":
+            guard let raw = string(args["url"]), let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", url.host != nil else {
+                return .reject("url must be http or https")
+            }
+            return .run(.actions([.openURL(raw)]))
+        case "open_app":
+            guard let n = string(args["name"]), !n.isEmpty else { return .reject("app needs a name") }
+            return .run(.actions([.openApp(ActionClauseParser.appName(n))]))
+        case "spotify_play":
+            let query = string(args["query"])
+            let mood = string(args["mood"])
+            let q: String
+            if let mood, !mood.isEmpty { q = SpotifyMood.searchQuery(mood) }
+            else if let query, !query.isEmpty { q = query }
+            else { return .reject("spotify needs a query or mood") }
+            return .run(.actions([.playMusic(q, app: "Spotify")]))
+        case "media_control":
+            guard let a = string(args["action"])?.lowercased(), let m = RuleMedia(rawValue: a) else {
+                return .reject("media action must be play, pause, next or previous")
+            }
+            return .run(.actions([.media(m)]))
+        case "set_timer":
+            let minutes: Int
+            if let m = int(args["minutes"]) { minutes = m }
+            else if let s = int(args["seconds"]) { minutes = s <= 0 ? 0 : max(1, Int((Double(s) / 60.0).rounded())) }
+            else { return .reject("timer needs minutes") }
+            if minutes != 0 && (minutes < 1 || minutes > 180) { return .reject("timer is 1 to 180 minutes") }
+            return .run(.timer(minutes: minutes))
+        case "save_note":
+            guard let text = string(args["text"]), !text.isEmpty else { return .reject("nothing to save") }
+            let dest = string(args["destination"])?.lowercased()
+            if dest == nil || dest == "" {
+                return .run(.ask("Should I save that as a reminder, or as a note in Apple Notes?"))
+            }
+            if dest == "apple_notes" {
+                return .run(.save(QuickCapture(kind: .note, title: text.capitalizedFirst)))
+            }
+            if dest == "kiki" {
+                let (due, rest) = NaturalDate.extract(from: text, now: now, calendar: calendar)
+                let title = rest.isEmpty ? text : rest
+                if let due { return .run(.save(QuickCapture(kind: .reminder, title: title.capitalizedFirst, due: due))) }
+                return .run(.save(QuickCapture(kind: .promise, title: title.capitalizedFirst)))
+            }
+            return .reject("destination must be kiki or apple_notes")
+        default:
+            return .reject("unknown tool")
+        }
+    }
+
+    public static func spoken(_ v: KikiValidated) -> String {
+        switch v {
+        case .ask(let q): return q
+        case .timer(let m): return m == 0 ? "Okay, timer stopped." : "Okay, \(m) minutes. Go."
+        case .save(let c): return c.spokenConfirmation()
+        case .actions(let acts):
+            guard let a = acts.first else { return "Done." }
+            switch a {
+            case .webSearch(let q, let site, _):
+                return site == "youtube" ? "Opened \(q) on YouTube." : "Searching for \(q)."
+            case .openURL: return "Opened the link."
+            case .openApp(let n): return "Opened \(n)."
+            case .playMusic(let q, _):
+                if q.lowercased().contains("upbeat") || q.lowercased().contains("happy") { return "Playing something cheerful." }
+                return "Playing \(q)."
+            case .media(.pause): return "Paused."
+            case .media(.play): return "Playing."
+            case .media(.next): return "Skipping."
+            case .media(.previous): return "Going back."
+            default: return "Done."
+            }
+        }
+    }
+
+    public static func jsonObject(_ s: String) -> [String: Any]? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let data = t.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return o
+    }
+
+    private static func string(_ v: Any?) -> String? {
+        if let s = v as? String { let t = s.trimmingCharacters(in: .whitespacesAndNewlines); return t.isEmpty ? nil : t }
+        return nil
+    }
+    private static func int(_ v: Any?) -> Int? {
+        if let i = v as? Int { return i }
+        if let n = v as? NSNumber { return n.intValue }
+        if let s = v as? String { return Int(s.trimmingCharacters(in: .whitespaces)) }
+        if let d = v as? Double { return Int(d.rounded()) }
+        return nil
+    }
+}
+
+public enum KikiValidated: Equatable, Sendable {
+    case actions([RuleAction])
+    case timer(minutes: Int)
+    case save(QuickCapture)
+    case ask(String)
+}
+
+/// Maps a feeling to a Spotify search query. Playback uses `spotify:search:`; no invented playlist URIs.
+public enum SpotifyMood {
+    public static func searchQuery(_ mood: String) -> String {
+        let m = mood.lowercased()
+        if ["sad", "down", "blue", "unhappy", "upset", "depressed", "lonely"].contains(where: { m.contains($0) }) {
+            return "upbeat happy hits"
+        }
+        if ["calm", "chill", "sleep", "relax", "tired"].contains(where: { m.contains($0) }) { return "calm acoustic" }
+        if ["focus", "study", "work", "concentrate"].contains(where: { m.contains($0) }) { return "focus lo-fi" }
+        if ["energy", "energetic", "workout", "gym", "hype"].contains(where: { m.contains($0) }) { return "upbeat workout" }
+        return "upbeat happy hits"
+    }
+}
+
+/// One finished tool call from a streamed OpenAI response.
+public struct KikiRawCall: Equatable, Sendable {
+    public var name: String
+    public var argumentsJSON: String
+    public init(name: String, argumentsJSON: String) {
+        self.name = name
+        self.argumentsJSON = argumentsJSON
+    }
+}
+
+public enum ChatStreamPiece: Equatable, Sendable {
+    case text(String)
+    case tool(KikiRawCall)
+}
+
+/// Assembles streamed `delta.tool_calls` fragments into complete calls as soon as the arguments JSON is valid.
+public final class ToolCallAssembler: @unchecked Sendable {
+    private var slots: [Int: Slot] = [:]
+    private struct Slot {
+        var id = ""
+        var name = ""
+        var args = ""
+        var emitted = false
+    }
+
+    public init() {}
+
+    public func ingest(_ piece: ChatSSEPiece) -> [KikiRawCall] {
+        switch piece {
+        case .toolFragment(let index, let id, let name, let arguments):
+            var s = slots[index] ?? Slot()
+            if let id, !id.isEmpty { s.id = id }
+            if let name, !name.isEmpty { s.name = name }
+            s.args += arguments
+            slots[index] = s
+            return emitIfReady(index)
+        case .finish, .done:
+            return slots.keys.sorted().flatMap { emitIfReady($0, force: true) }
+        default:
+            return []
+        }
+    }
+
+    private func emitIfReady(_ index: Int, force: Bool = false) -> [KikiRawCall] {
+        guard var s = slots[index], !s.emitted, !s.name.isEmpty else { return [] }
+        let ready = KikiTool.jsonObject(s.args) != nil
+        if ready || (force && !s.args.isEmpty && KikiTool.jsonObject(s.args) != nil) {
+            s.emitted = true
+            slots[index] = s
+            return [KikiRawCall(name: s.name, argumentsJSON: s.args)]
+        }
+        if force, !s.name.isEmpty, s.args.isEmpty {
+            s.emitted = true
+            slots[index] = s
+            return [KikiRawCall(name: s.name, argumentsJSON: "{}")]
+        }
+        return []
+    }
+}

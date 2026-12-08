@@ -25,22 +25,38 @@ extension AISessionController {
         let prompt = Redactor.redact(chat.prompt(for: question))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
-            var reply = await s.cloudChat(prompt: prompt)
-            if reply == nil {
-                s.lastPlanSource = "chat-apple"
-                let apple = AppleOnDeviceProvider()
-                if (await apple.availability()).isAvailable {
-                    reply = ChatPrompt.clean(try await apple.complete(instructions: ChatPrompt.instructions, prompt: prompt))
-                } else if availability.isAvailable {
-                    // Your own provider. One that isn't on this Mac still needs your OK first, as before.
-                    if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
-                    reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+            let turn = await s.cloudTurn(prompt: prompt)
+            var reply: String?
+            var acted = false
+            if let turn {
+                acted = turn.didAct
+                let cleaned = ChatPrompt.clean(turn.text)
+                if !cleaned.isEmpty { reply = cleaned }
+                else if let said = turn.toolSpoken, !said.isEmpty { reply = said }
+            }
+            if reply == nil || (reply?.isEmpty == true && !acted) {
+                if let local = await s.fallbackLocalAction(question) {
+                    reply = local
+                    acted = true
+                } else if let classified = await s.fallbackClassifiedAction(question) {
+                    reply = classified
+                    acted = true
+                    s.lastPlanSource = "pro-model"
+                } else {
+                    s.lastPlanSource = "chat-apple"
+                    let apple = AppleOnDeviceProvider()
+                    if (await apple.availability()).isAvailable {
+                        reply = ChatPrompt.clean(try await apple.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+                    } else if availability.isAvailable {
+                        if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
+                        reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+                    }
                 }
             }
             guard var reply, !reply.isEmpty else {
                 throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true)
             }
-            if ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
+            if !acted, ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
                 reply += " I can't check live information, so double-check that."
             }
             s.chat.add(question: question, answer: reply)
@@ -54,22 +70,122 @@ extension AISessionController {
         await runSteps()
     }
 
-    /// Streams /api/chat. Nil means fall back (no token in time, error, rate limit, offline). Never shown to the user.
-    /// Tokens are collected only; Kiki's voice starts after the answer card opens.
-    private func cloudChat(prompt: String) async -> String? {
+    /// Streams /api/chat. Nil means fall back. Tool calls run as they arrive, before she speaks.
+    private func cloudTurn(prompt: String) async -> CloudChatResult? {
         let headers = chatHeaders()
         let endpoint = chatEndpoint
         let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers })
         guard (await cloud.availability()).isAvailable else { return nil }
-        let raw = await ChatRace.collect(firstTokenTimeout: ChatRequest.firstTokenTimeout) {
-            cloud.stream(prompt: prompt)
+        let box = ToolRunBox()
+        let turn = await ChatRace.collectTurn(firstTokenTimeout: ChatRequest.firstTokenTimeout, onPiece: { piece in
+            if case .tool(let call) = piece {
+                let line = await self.applyToolCalls([call])
+                await box.add(line)
+            }
+        }) {
+            cloud.streamTurn(prompt: prompt, tools: true)
         }
-        guard let raw else {
+        guard let turn else {
             Log.app.info("cloud chat using on-device fallback")
             return nil
         }
-        let cleaned = ChatPrompt.clean(raw)
-        if cleaned.isEmpty { Log.app.info("cloud chat empty; using on-device fallback") }
-        return cleaned.isEmpty ? nil : cleaned
+        if turn.text.isEmpty && turn.toolCalls.isEmpty {
+            Log.app.info("cloud chat empty; using on-device fallback")
+            return nil
+        }
+        return CloudChatResult(text: turn.text, toolSpoken: await box.joined(), didAct: !turn.toolCalls.isEmpty)
     }
+
+    @MainActor
+    fileprivate func applyToolCalls(_ calls: [KikiRawCall]) async -> String? {
+        var lines: [String] = []
+        for call in calls {
+            switch KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {
+            case .reject(let why):
+                Log.app.info("tool rejected \(call.name, privacy: .public): \(why, privacy: .public)")
+            case .confirm(let name):
+                let req = ApprovalRequest(kind: .controlApp, stepID: "answer", title: "Allow this?",
+                                          subject: name, explanation: "This could change or send something. Kiki checks first.",
+                                          diff: [DiffLine(.context, name)], payload: name)
+                guard (try? await awaitApproval(req)) == true else { continue }
+                lines.append("I won't delete, quit or send things on my own.")
+            case .run(let validated):
+                Log.app.notice("tool ran \(call.name, privacy: .public)")
+                if let line = await performValidated(validated) { lines.append(line) }
+            }
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    @MainActor
+    fileprivate func performValidated(_ v: KikiValidated) async -> String? {
+        switch v {
+        case .ask(let q): return q
+        case .timer(let minutes):
+            guard let pro else { return nil }
+            if minutes == 0 { pro.stopFocus() } else { pro.startFocus(minutes) }
+            return KikiTool.spoken(v)
+        case .save(let cap):
+            guard let pro else { return nil }
+            do {
+                _ = try await pro.perform(cap)
+                return KikiTool.spoken(v)
+            } catch {
+                Log.app.error("save failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
+                return "I couldn't save that."
+            }
+        case .actions(let acts):
+            guard let runner else { return nil }
+            do {
+                for a in acts { _ = try await runner.perform(a) }
+                return KikiTool.spoken(v)
+            } catch {
+                Log.app.error("action failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
+                return nil
+            }
+        }
+    }
+
+    /// Cloud missed: try the keyword parser again, then give up so Apple can answer.
+    fileprivate func fallbackLocalAction(_ question: String) async -> String? {
+        guard let intent = ProIntentRouter.route(question) else { return nil }
+        return await performIntent(intent)
+    }
+
+    /// Offline only: the on-device classifier for rephrased commands the keyword parser missed.
+    fileprivate func fallbackClassifiedAction(_ question: String) async -> String? {
+        guard IntentClassifier.mightBeCommand(question) else { return nil }
+        let apple = AppleOnDeviceProvider()
+        guard (await apple.availability()).isAvailable else { return nil }
+        guard let reply = try? await apple.complete(instructions: IntentClassifier.instructions, prompt: IntentClassifier.prompt(utterance: question)),
+              let intent = IntentClassifier.parse(reply, utterance: question) else { return nil }
+        lastClassifierReply = reply
+        return await performIntent(intent)
+    }
+
+    fileprivate func performIntent(_ intent: ProIntent) async -> String? {
+        switch intent {
+        case .control(let acts):
+            return await performValidated(.actions(acts))
+        case .timer(let m):
+            return await performValidated(.timer(minutes: m))
+        case .capture(let c):
+            return await performValidated(.save(c))
+        default:
+            return nil
+        }
+    }
+}
+
+private struct CloudChatResult {
+    var text: String
+    var toolSpoken: String?
+    var didAct: Bool
+}
+
+/// Lets the stream callback record spoken lines from tools without racing the MainActor step.
+private actor ToolRunBox {
+    var lines: [String] = []
+    func add(_ line: String?) { if let line, !line.isEmpty { lines.append(line) } }
+    func joined() -> String? { lines.isEmpty ? nil : lines.joined(separator: " ") }
 }

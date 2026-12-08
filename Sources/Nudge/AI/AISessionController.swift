@@ -403,19 +403,9 @@ final class AISessionController: ObservableObject {
             return
         }
         let routed = IntentRouter.route(data.utterance)
-        // Not one of the action requests: it's a question for Kiki to answer (and say out loud).
+        // Exact keyword commands already returned above. Everything else goes to /api/chat with tools.
+        // Rephrased commands are classified only if the cloud is down (see runChat fallback).
         if routed == nil {
-            // Rephrased commands ("ring my mom in a minute", "could you put me in focus mode") the keyword rules don't catch:
-            // let the on-device model classify them into a fixed set of intents (validated by us), otherwise just chat.
-            lastClassifierReply = ""
-            if IntentClassifier.mightBeCommand(data.utterance), provider.kind.isLocal, availability.isAvailable,
-               let reply = try? await provider.complete(instructions: IntentClassifier.instructions, prompt: IntentClassifier.prompt(utterance: data.utterance)),
-               { lastClassifierReply = reply; return true }(),
-               let intent = IntentClassifier.parse(reply, utterance: data.utterance) {
-                lastPlanSource = "pro-model"
-                await runPro(intent, provider: provider, availability: availability)
-                return
-            }
             guard !Task.isCancelled else { return }
             lastPlanSource = "chat"
             await runChat(provider: provider, availability: availability)

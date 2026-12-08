@@ -10,6 +10,7 @@ import {
   chatClientKey,
   chatModel,
   chatUpstreamBody,
+  filterChatTools,
 } from './chat.ts'
 
 export type ChatDeps = {
@@ -33,10 +34,12 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   if (deps.rateLimited('chat-day', who, CHAT_PER_DAY, CHAT_DAY_MS)) return json(429, { error: 'daily limit' })
 
   let prompt = ''
+  let tools: unknown[] | undefined
   try {
-    const body = (await req.json()) as { prompt?: unknown; text?: unknown }
+    const body = (await req.json()) as { prompt?: unknown; text?: unknown; tools?: unknown }
     const raw = typeof body.prompt === 'string' ? body.prompt : typeof body.text === 'string' ? body.text : ''
     prompt = raw.trim()
+    tools = filterChatTools(body.tools)
   } catch {
     return json(400, { error: 'bad request' })
   }
@@ -53,7 +56,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
       accept: 'text/event-stream',
     },
     cache: 'no-store',
-    body: JSON.stringify(chatUpstreamBody(prompt, model)),
+    body: JSON.stringify(chatUpstreamBody(prompt, model, tools)),
   }).catch(() => null)
 
   if (!upstream) return json(502, { error: 'chat service unreachable' })

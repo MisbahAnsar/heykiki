@@ -1154,6 +1154,7 @@ check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == 
 closedNotchTests()
 voiceTests()
 await chatRaceTests()
+kikiToolTests()
 sparklePublicKeyTests()
 placementTests()
 settingsTests()

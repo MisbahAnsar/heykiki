@@ -13,8 +13,10 @@ public enum ChatRequest {
         VoiceRequest.serverBase(from: voice).appendingPathComponent("api/chat")
     }
 
-    public static func body(prompt: String) -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["prompt": prompt])) ?? Data()
+    public static func body(prompt: String, tools: Bool = false) -> Data {
+        var o: [String: Any] = ["prompt": prompt]
+        if tools { o["tools"] = KikiTool.catalogObjects() }
+        return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
     }
 }
 
@@ -48,36 +50,60 @@ public enum SentenceSplitter {
 /// - If the stream fails after tokens arrived, returns what arrived (a cut-off answer beats none).
 public enum ChatRace {
     private enum Outcome: Sendable { case timerPassed, finished(String) }
+    private enum PieceOutcome: Sendable { case timerPassed, finished(ChatTurn) }
     private struct FirstTokenTimeout: Error {}
 
     public static func collect(firstTokenTimeout: TimeInterval,
                                stream makeStream: @escaping @Sendable () -> AsyncThrowingStream<String, Error>) async -> String? {
+        let turn = await collectTurn(firstTokenTimeout: firstTokenTimeout) {
+            AsyncThrowingStream { cont in
+                let inner = makeStream()
+                let t = Task {
+                    do {
+                        for try await s in inner { cont.yield(.text(s)) }
+                        cont.finish()
+                    } catch { cont.finish(throwing: error) }
+                }
+                cont.onTermination = { _ in t.cancel() }
+            }
+        }
+        return turn.map(\.text)
+    }
+
+    /// Same race as `collect`, but keeps tool calls. A tool fragment counts as the first token.
+    /// `onPiece` runs as each piece arrives so an action can start before the spoken line exists.
+    public static func collectTurn(firstTokenTimeout: TimeInterval,
+                                   onPiece: (@Sendable (ChatStreamPiece) async -> Void)? = nil,
+                                   stream makeStream: @escaping @Sendable () -> AsyncThrowingStream<ChatStreamPiece, Error>) async -> ChatTurn? {
         let flag = FirstTokenFlag()
         do {
-            return try await withThrowingTaskGroup(of: Outcome.self) { group in
+            return try await withThrowingTaskGroup(of: PieceOutcome.self) { group in
                 group.addTask {
                     try await Task.sleep(nanoseconds: UInt64(max(0, firstTokenTimeout) * 1_000_000_000))
                     if flag.expire() { throw FirstTokenTimeout() }
                     return .timerPassed
                 }
                 group.addTask {
-                    var full = ""
+                    var turn = ChatTurn()
                     do {
                         for try await part in makeStream() {
                             try Task.checkCancellation()
                             if !flag.mark() { throw FirstTokenTimeout() }
-                            full += part
+                            switch part {
+                            case .text(let s): turn.text += s
+                            case .tool(let c): turn.toolCalls.append(c)
+                            }
+                            if let onPiece { await onPiece(part) }
                         }
                     } catch {
                         if !flag.seen { throw error }
                     }
-                    return .finished(full)
+                    return .finished(turn)
                 }
-                // The reply wins the moment it ends; the timer only matters until the first token.
                 while let outcome = try await group.next() {
-                    if case .finished(let full) = outcome {
+                    if case .finished(let turn) = outcome {
                         group.cancelAll()
-                        return full
+                        return turn
                     }
                 }
                 return nil
@@ -85,6 +111,15 @@ public enum ChatRace {
         } catch {
             return nil
         }
+    }
+}
+
+public struct ChatTurn: Sendable {
+    public var text: String = ""
+    public var toolCalls: [KikiRawCall] = []
+    public init(text: String = "", toolCalls: [KikiRawCall] = []) {
+        self.text = text
+        self.toolCalls = toolCalls
     }
 }
 

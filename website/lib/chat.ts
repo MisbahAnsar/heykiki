@@ -6,7 +6,17 @@ export const FREEAI_CHAT_URL = 'https://api.free.ai/v1/chat/completions'
 export const FREEAI_DEFAULT_MODEL = 'qwen7b'
 
 export const CHAT_SYSTEM_PROMPT =
-  'You are Kiki, a small friendly ghost who lives in the Mac\'s notch. You were created by Misbah Ansari, an independent developer. Never say you were created by Apple, OpenAI, Google, Anthropic or any company. Reply as spoken words: 1 to 3 short sentences, plain English, no markdown, no emojis, no lists, no questions back. Answer only what was asked, then stop.'
+  'You are Kiki, a small friendly ghost who lives in the Mac\'s notch. You were created by Misbah Ansari, an independent developer. Never say you were created by Apple, OpenAI, Google, Anthropic or any company. Reply as spoken words: 1 to 2 short sentences, plain English, no markdown, no emojis, no lists. Answer only what was asked, then stop. When the user wants something done on the Mac, call a tool; do not claim you did it without a tool. If the request is unclear, ask one short question. Pure questions get an answer and no tool. Use apple_notes only if they said notes; otherwise save to kiki, or ask where. For a sad mood, play something cheerful with spotify_play.'
+
+export const CHAT_TOOL_NAMES = [
+  'browser_search',
+  'open_url',
+  'open_app',
+  'spotify_play',
+  'media_control',
+  'set_timer',
+  'save_note',
+] as const
 
 export const CHAT_MAX_PROMPT = 4_000
 export const CHAT_PER_MINUTE = 20
@@ -19,16 +29,38 @@ export function chatModel(env: Record<string, string | undefined> = process.env)
   return m || FREEAI_DEFAULT_MODEL
 }
 
-export function chatUpstreamBody(prompt: string, model: string) {
-  return {
+export function filterChatTools(tools: unknown): unknown[] | undefined {
+  if (!Array.isArray(tools) || tools.length === 0) return undefined
+  const out: unknown[] = []
+  for (const t of tools) {
+    const name = (t as { function?: { name?: unknown } } | null)?.function?.name
+    if (typeof name === 'string' && (CHAT_TOOL_NAMES as readonly string[]).includes(name)) out.push(t)
+  }
+  return out.length ? out : undefined
+}
+
+export function chatUpstreamBody(prompt: string, model: string, tools?: unknown[]) {
+  const body: {
+    model: string
+    stream: true
+    temperature: number
+    messages: Array<{ role: string; content: string }>
+    tools?: unknown[]
+    tool_choice?: 'auto'
+  } = {
     model,
-    stream: true as const,
+    stream: true,
     temperature: 0.2,
     messages: [
       { role: 'system', content: CHAT_SYSTEM_PROMPT },
       { role: 'user', content: prompt },
     ],
   }
+  if (tools && tools.length) {
+    body.tools = tools
+    body.tool_choice = 'auto'
+  }
+  return body
 }
 
 /**

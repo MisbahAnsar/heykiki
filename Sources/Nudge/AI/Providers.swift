@@ -121,6 +121,21 @@ struct HeyKikiChatProvider: LLMProvider {
     }
 
     func stream(prompt: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { cont in
+            let inner = streamTurn(prompt: prompt, tools: false)
+            let task = Task {
+                do {
+                    for try await p in inner {
+                        if case .text(let s) = p { cont.yield(s) }
+                    }
+                    cont.finish()
+                } catch { cont.finish(throwing: error) }
+            }
+            cont.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func streamTurn(prompt: String, tools: Bool = true) -> AsyncThrowingStream<ChatStreamPiece, Error> {
         let url = endpoint
         let headers = extraHeaders
         return AsyncThrowingStream { cont in
@@ -132,18 +147,21 @@ struct HeyKikiChatProvider: LLMProvider {
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                    req.httpBody = ChatRequest.body(prompt: prompt)
+                    req.httpBody = ChatRequest.body(prompt: prompt, tools: tools)
                     for (k, v) in headers() { req.setValue(v, forHTTPHeaderField: k) }
                     let (bytes, resp) = try await URLSession.shared.bytes(for: req)
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(code) else {
                         throw ProviderError.http(code, "chat")
                     }
+                    let assembler = ToolCallAssembler()
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
-                        let delta = OpenAIWire.sseDelta(line)
-                        if !delta.isEmpty { cont.yield(delta) }
+                        let event = OpenAIWire.sseEvent(line)
+                        if case .text(let s) = event { cont.yield(.text(s)) }
+                        for call in assembler.ingest(event) { cont.yield(.tool(call)) }
                     }
+                    for call in assembler.ingest(.done) { cont.yield(.tool(call)) }
                     cont.finish()
                 } catch {
                     cont.finish(throwing: error)
