@@ -155,9 +155,9 @@ extension AISessionController {
         return d
     }
 
-    func confirmSend(_ prompt: String, to provider: LLMProvider) async throws -> String {
+    func confirmSend(_ prompt: String, to provider: LLMProvider, stepID: String = "review") async throws -> String {
         let preview = String(prompt.prefix(1_800)) + (prompt.count > 1_800 ? "\n…" : "")
-        let req = ApprovalRequest(kind: .sendContext, stepID: "review", title: "Send this to \(provider.destination)?",
+        let req = ApprovalRequest(kind: .sendContext, stepID: stepID, title: "Send this to \(provider.destination)?",
                                   subject: provider.destination,
                                   explanation: "This provider is not on your Mac. Only the text below (secrets redacted) will be sent.",
                                   diff: preview.components(separatedBy: "\n").map { DiffLine(.context, $0) }, payload: preview)

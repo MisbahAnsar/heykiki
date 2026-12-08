@@ -32,6 +32,8 @@ extension AISessionController {
                 if (await apple.availability()).isAvailable {
                     reply = ChatPrompt.clean(try await apple.complete(instructions: ChatPrompt.instructions, prompt: prompt))
                 } else if availability.isAvailable {
+                    // Your own provider. One that isn't on this Mac still needs your OK first, as before.
+                    if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
                     reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
                 }
             }
@@ -59,72 +61,15 @@ extension AISessionController {
         let endpoint = chatEndpoint
         let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers })
         guard (await cloud.availability()).isAvailable else { return nil }
-        let flag = FirstToken()
-        do {
-            return try await withThrowingTaskGroup(of: String?.self) { group in
-                group.addTask {
-                    try await Task.sleep(nanoseconds: UInt64(ChatRequest.firstTokenTimeout * 1_000_000_000))
-                    if flag.expire() { throw ChatTimeout.firstToken }
-                    return nil
-                }
-                group.addTask {
-                    let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers })
-                    var full = ""
-                    do {
-                        for try await part in cloud.stream(prompt: prompt) {
-                            try Task.checkCancellation()
-                            if !flag.mark() { throw ChatTimeout.firstToken }
-                            full += part
-                        }
-                        let cleaned = ChatPrompt.clean(full)
-                        return cleaned.isEmpty ? nil : cleaned
-                    } catch {
-                        if flag.seen {
-                            let cleaned = ChatPrompt.clean(full)
-                            return cleaned.isEmpty ? nil : cleaned
-                        }
-                        throw error
-                    }
-                }
-                var reply: String?
-                while let r = try await group.next() {
-                    if let r { reply = r }
-                }
-                group.cancelAll()
-                return reply
-            }
-        } catch {
+        let raw = await ChatRace.collect(firstTokenTimeout: ChatRequest.firstTokenTimeout) {
+            cloud.stream(prompt: prompt)
+        }
+        guard let raw else {
             Log.app.info("cloud chat using on-device fallback")
             return nil
         }
+        let cleaned = ChatPrompt.clean(raw)
+        if cleaned.isEmpty { Log.app.info("cloud chat empty; using on-device fallback") }
+        return cleaned.isEmpty ? nil : cleaned
     }
 }
-
-private final class FirstToken: @unchecked Sendable {
-    private let lock = NSLock()
-    private var seenFlag = false
-    private var expired = false
-
-    /// Cloud won. False if the first-token timeout already claimed the fallback.
-    func mark() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if expired { return false }
-        seenFlag = true
-        return true
-    }
-
-    /// Timeout won. False if a token already arrived.
-    func expire() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if seenFlag { return false }
-        expired = true
-        return true
-    }
-
-    var seen: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return seenFlag
-    }
-}
-
-private enum ChatTimeout: Error { case firstToken }

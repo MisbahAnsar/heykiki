@@ -1153,6 +1153,7 @@ do {
 check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == "" && "éclair".capitalizedFirst == "Éclair" && "abc".dropFirst().capitalizedFirst == "Bc", "text: capitalizedFirst")
 closedNotchTests()
 voiceTests()
+await chatRaceTests()
 sparklePublicKeyTests()
 placementTests()
 settingsTests()

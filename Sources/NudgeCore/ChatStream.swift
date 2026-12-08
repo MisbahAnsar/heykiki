@@ -40,3 +40,78 @@ public enum SentenceSplitter {
         return out
     }
 }
+
+/// Races a streamed cloud reply against a first-token timer.
+/// - Returns the whole streamed text as soon as the stream ends (the timer never delays a reply).
+/// - Returns nil if no token arrives within `firstTokenTimeout`, or the stream fails before its first token,
+///   so the caller can fall back to the on-device model.
+/// - If the stream fails after tokens arrived, returns what arrived (a cut-off answer beats none).
+public enum ChatRace {
+    private enum Outcome: Sendable { case timerPassed, finished(String) }
+    private struct FirstTokenTimeout: Error {}
+
+    public static func collect(firstTokenTimeout: TimeInterval,
+                               stream makeStream: @escaping @Sendable () -> AsyncThrowingStream<String, Error>) async -> String? {
+        let flag = FirstTokenFlag()
+        do {
+            return try await withThrowingTaskGroup(of: Outcome.self) { group in
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(max(0, firstTokenTimeout) * 1_000_000_000))
+                    if flag.expire() { throw FirstTokenTimeout() }
+                    return .timerPassed
+                }
+                group.addTask {
+                    var full = ""
+                    do {
+                        for try await part in makeStream() {
+                            try Task.checkCancellation()
+                            if !flag.mark() { throw FirstTokenTimeout() }
+                            full += part
+                        }
+                    } catch {
+                        if !flag.seen { throw error }
+                    }
+                    return .finished(full)
+                }
+                // The reply wins the moment it ends; the timer only matters until the first token.
+                while let outcome = try await group.next() {
+                    if case .finished(let full) = outcome {
+                        group.cancelAll()
+                        return full
+                    }
+                }
+                return nil
+            }
+        } catch {
+            return nil
+        }
+    }
+}
+
+/// First token vs. timeout: whichever claims it first wins, exactly once.
+final class FirstTokenFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seenFlag = false
+    private var expired = false
+
+    /// Cloud won. False if the timeout already claimed the fallback.
+    func mark() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if expired { return false }
+        seenFlag = true
+        return true
+    }
+
+    /// Timeout won. False if a token already arrived.
+    func expire() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if seenFlag { return false }
+        expired = true
+        return true
+    }
+
+    var seen: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return seenFlag
+    }
+}

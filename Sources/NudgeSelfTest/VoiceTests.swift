@@ -294,3 +294,44 @@ private func quickAnswerTests() {
     check(KikiPersona.voiceStyle.contains("Misbah Ansari") && ChatPrompt.instructions.contains("Misbah Ansari"), "persona: still knows its maker")
     check(ChatPrompt.instructions.contains("closing remark"), "persona: no closing remarks after the answer")
 }
+
+/// /api/chat first-token race: a fast reply must not wait for the timer; a silent or failing stream falls back.
+func chatRaceTests() async {
+    func stream(_ parts: [String], firstDelay: Double = 0, gap: Double = 0, failAfter: Int? = nil) -> @Sendable () -> AsyncThrowingStream<String, Error> {
+        { AsyncThrowingStream { cont in
+            let t = Task {
+                if firstDelay > 0 { try? await Task.sleep(nanoseconds: UInt64(firstDelay * 1e9)) }
+                for (i, p) in parts.enumerated() {
+                    if Task.isCancelled { cont.finish(throwing: CancellationError()); return }
+                    if let failAfter, i == failAfter { cont.finish(throwing: URLError(.networkConnectionLost)); return }
+                    if i > 0, gap > 0 { try? await Task.sleep(nanoseconds: UInt64(gap * 1e9)) }
+                    cont.yield(p)
+                }
+                if let failAfter, failAfter >= parts.count { cont.finish(throwing: URLError(.networkConnectionLost)); return }
+                cont.finish()
+            }
+            cont.onTermination = { _ in t.cancel() }
+        } }
+    }
+    func timed(_ timeout: Double, _ s: @escaping @Sendable () -> AsyncThrowingStream<String, Error>) async -> (String?, Double) {
+        let t0 = Date()
+        let r = await ChatRace.collect(firstTokenTimeout: timeout, stream: s)
+        return (r, Date().timeIntervalSince(t0))
+    }
+
+    var (r, secs) = await timed(3, stream(["Hello", " there."]))
+    check(r == "Hello there." && secs < 0.5, "chat race: fast reply returns at once, not after the 3s timer")
+    (r, secs) = await timed(ChatRequest.firstTokenTimeout, stream(["Hi."], firstDelay: 0.05))
+    check(r == "Hi." && secs < 1, "chat race: real 6s timeout doesn't delay a 50ms reply")
+    (r, secs) = await timed(0.3, stream(["A", "B", "C"], firstDelay: 0.05, gap: 0.2))
+    check(r == "ABC" && secs > 0.4 && secs < 1.5, "chat race: once a token arrived, a reply longer than the timer still finishes")
+    (r, secs) = await timed(0.2, stream(["late"], firstDelay: 1.0))
+    check(r == nil && secs < 0.6, "chat race: no first token in time falls back at the timeout")
+    (r, secs) = await timed(3, stream(["x"], failAfter: 0))
+    check(r == nil && secs < 0.5, "chat race: error before the first token falls back at once")
+    (r, _) = await timed(3, stream(["Partial", " answer"], failAfter: 2))
+    check(r == "Partial answer", "chat race: error after tokens keeps what arrived")
+    (r, secs) = await timed(3, stream([]))
+    check(r == "" && secs < 0.5, "chat race: empty stream ends at once (caller treats empty as fallback)")
+    check(ChatRequest.firstTokenTimeout == 6, "chat race: first-token timeout is 6s")
+}

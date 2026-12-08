@@ -288,6 +288,8 @@ final class KikiVoice: NSObject, ObservableObject {
         if pcm.count % 2 == 1 { pcm.removeLast() }
         guard pcm.count >= VoicePCM.minCompleteBytes else { return }
         remember(text, pcm)
+        // The server spent these characters; the later cache hit doesn't count them again.
+        onCloudCharacters?(text.count)
     }
 
 }
