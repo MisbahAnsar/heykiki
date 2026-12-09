@@ -23,7 +23,7 @@ export function Hero() {
           available on
           <span className="inline-flex items-center gap-1 text-ink"><AppleLogo className="size-3" /> macOS</span>
           <span aria-hidden="true">·</span>
-          free for the notch
+          Apple silicon · macOS 14+
         </p>
 
         <h1 id="hero-title" className="mt-7 text-[clamp(54px,10.5vw,132px)] font-medium leading-[0.92] tracking-[-0.055em] text-balance">
@@ -41,7 +41,7 @@ export function Hero() {
 
         <p className="mt-7 max-w-[640px] text-[19px] leading-[1.6] text-ink-2 text-pretty sm:text-[20px]">
           a tiny ghost in your notch that runs your mac’s day. <Chip dot="#1fb866">music</Chip> <Chip dot="#ff7d1f">timers</Chip> and{' '}
-          <Chip dot="#ff5c5c">meetings</Chip> live in the island. hold ⌃space and she answers, sets timers and changes the volume. “hey kiki” is there too, once you turn it on.
+          <Chip dot="#ff5c5c">meetings</Chip> live in the island. basic unlocks the command panel. pro is when kiki talks back — hold ⌃space, or “hey kiki” once you turn it on.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -61,7 +61,7 @@ export function Hero() {
             see pricing <IconArrow className="size-4" />
           </SmartLink>
         </div>
-        <p className="mt-4 text-[13.5px] text-ink-3">free forever for the notch · Apple silicon Macs (M1 or later) · macOS 14 or later · not on the App Store, straight from us</p>
+        <p className="mt-4 text-[13.5px] text-ink-3">Apple silicon Macs (M1 or later) · macOS 14 or later · not on the App Store, straight from us · paste a basic or pro key to show the island</p>
         <DownloadNote className="mt-1.5" />
       </div>
 

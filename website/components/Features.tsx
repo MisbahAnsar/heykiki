@@ -6,7 +6,7 @@ import {
 
 export function WorksWith() {
   const items: [string, string][] = [
-    ['spotify app', '#1fb866'], ['spotify in brave', '#ff7d1f'], ['apple calendar', '#ff5c5c'], ['google meet', '#2f7bf2'],
+    ['spotify app', '#1fb866'], ['apple music', '#ff5c9d'], ['spotify in brave', '#ff7d1f'], ['apple calendar', '#ff5c5c'], ['google meet', '#2f7bf2'],
     ['zoom', '#2f7bf2'], ['teams', '#8d5cf0'], ['airpods', '#6b6b74'],
   ]
   return (
@@ -75,7 +75,7 @@ const small: Feature[] = [
   { tint: 'sky', icon: <IconHeadphones />, title: 'bluetooth', text: 'airpods, keyboards and mice say hi when they connect.', pill: <MiniPill icon={<IconHeadphones className="size-3.5" />} label="AirPods Pro connected" /> },
   { tint: 'teal', icon: <IconVolume />, title: 'volume', text: 'turn it on and the level and mute show in the notch. it is off until you do, and macOS still shows its own volume popup.', pill: <MiniPill icon={<IconVolume className="size-3.5" />} label="volume" bar /> },
   { tint: 'grape', icon: <IconSparkle />, title: 'always there', text: 'a little ghost sits in the closed notch with one thing worth knowing: a timer, a meeting soon or your music. it stays over full-screen apps, and you can switch it off.', pill: <MiniPill icon={<IconSparkle className="size-3.5" />} label="design sync in 8m" /> },
-  { tint: 'sun', icon: <IconWave />, title: 'just say it', text: 'hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk.', pill: <MiniPill icon={<IconWave className="size-3.5" />} label="hey kiki, volume 20%" /> },
+  { tint: 'sun', icon: <IconWave />, title: 'just say it', text: 'pro: hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk.', pill: <MiniPill icon={<IconWave className="size-3.5" />} label="hey kiki, volume 20%" /> },
 ]
 
 function MiniPill({ icon, label, bar = false }: { icon: React.ReactNode; label: string; bar?: boolean }) {
@@ -122,14 +122,14 @@ export function Features() {
           in the notch.
         </h2>
         <p className="max-w-[440px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">
-          free, forever. a native mac app, light on battery, that only shows up when there’s something worth seeing - then gets out of the way.
+          a native mac app, light on battery, that only shows up when there’s something worth seeing - then gets out of the way. paste a basic or pro key to show the island.
         </p>
       </div>
 
       <div className="mt-12 grid gap-4 lg:grid-cols-2">
         <article className="rounded-[26px] bg-wash p-6 sm:p-7">
           <div className="flex items-center gap-3"><Tile tint="leaf"><IconMusic /></Tile><h3 className="text-[21px] font-semibold tracking-[-0.02em]">music</h3></div>
-          <p className="mt-3 max-w-[460px] text-[15.5px] leading-[1.6] text-ink-2">spotify from the desktop app or open.spotify.com in brave. artwork, progress, play, pause and skip, without a spotify login or a browser extension.</p>
+          <p className="mt-3 max-w-[460px] text-[15.5px] leading-[1.6] text-ink-2">spotify from the desktop app or open.spotify.com in brave, or apple music from the music app. artwork, progress, play, pause and skip. no logins, no extensions.</p>
           <SkyCard tint="leaf" className="mt-6 grid h-[170px] place-items-center sm:h-[270px]">
             <Image src="/island/music.png" width={840} height={344} alt="Island showing Midnight City by M83 with playback controls" className="h-auto w-[min(420px,88%)] drop-shadow-[0_18px_30px_rgb(10_30_60/0.4)]" sizes="420px" />
           </SkyCard>

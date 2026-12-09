@@ -13,7 +13,7 @@ export function EndCta() {
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(50%_60%_at_50%_30%,rgb(255_236_200/0.75),transparent_75%)]" />
         <GhostMark className="mx-auto w-16 animate-float text-white drop-shadow-[0_14px_20px_rgb(20_50_90/0.3)]" eyes="#131316" />
         <h2 id="end-title" className="mt-6 text-[clamp(48px,9vw,112px)] font-medium leading-[0.95] tracking-[-0.055em]">meet kiki.</h2>
-        <p className="mx-auto mt-4 max-w-[460px] text-[18px] text-ink-2">your notch has been waiting for a friend. free on your mac, in about a minute.</p>
+        <p className="mx-auto mt-4 max-w-[460px] text-[18px] text-ink-2">your notch has been waiting for a friend. download, paste a key, hover.</p>
         <SmartLink href={DOWNLOAD_URL} data-track="download:end-cta" className="mt-8 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-[15.5px] font-medium text-white shadow-[0_12px_28px_-10px_rgb(0_0_0/0.6)] transition hover:bg-black">
           <AppleLogo className="size-4" /> download for mac
         </SmartLink>

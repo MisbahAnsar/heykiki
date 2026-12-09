@@ -8,12 +8,12 @@ export default function Refunds() {
   return (
     <LegalPage
       title="refunds."
-      updated="19 november 2026"
-      intro="the free app costs nothing. this page is about the pro subscription."
+      updated="9 december 2026"
+      intro="the download is free. this page is about basic and pro subscriptions."
     >
       <section>
         <h2>try before you pay</h2>
-        <p>pro starts with a 7-day free trial at checkout, so you can see if kiki is for you before paying. a card is required to start it, and the first payment happens on day 8. to avoid being charged, cancel before then through the link in the dodo receipt email, or email us (see below).</p>
+        <p>pro starts with a 7-day free trial at checkout. a card is required to start it, and the first payment happens on day 8. basic has no trial. to avoid being charged for pro, cancel before day 8 through the link in the dodo receipt email, or email us (see below).</p>
       </section>
       <section>
         <h2>cancelling</h2>

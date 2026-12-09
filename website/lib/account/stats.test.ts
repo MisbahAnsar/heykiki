@@ -69,6 +69,7 @@ test('empty event list still returns a 30-day zero series', () => {
 
 test('account feature list covers free island and locked pro tools', () => {
   assert.ok(ACCOUNT_FEATURES.some((f) => f.free && f.id === 'island'))
-  assert.ok(ACCOUNT_FEATURES.some((f) => f.voice))
+  assert.ok(ACCOUNT_FEATURES.some((f) => f.voice && !f.free && f.id === 'voice'))
+  assert.ok(ACCOUNT_FEATURES.some((f) => !f.free && f.id === 'talk'))
   assert.ok(ACCOUNT_FEATURES.some((f) => !f.free && f.id === 'rules'))
 })

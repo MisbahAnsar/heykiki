@@ -104,10 +104,10 @@ export function summariseSite(rows: RawAccountEvent[], now = new Date(), windowD
 }
 
 export const ACCOUNT_FEATURES: { id: string; label: string; hint: string; free: boolean; voice?: boolean }[] = [
-  { id: 'island', label: 'the island & closed notch', hint: 'music, timers, battery, downloads, clipboard', free: true },
-  { id: 'talk', label: 'talk with ⌃space or “hey kiki”', hint: 'speech stays on your mac', free: true },
-  { id: 'voice', label: 'kiki’s natural voice', hint: '5,000 characters a month on free; no cap on pro', free: true, voice: true },
-  { id: 'ask', label: 'ask, explain, summarise a folder', hint: 'answers on the island', free: true },
+  { id: 'island', label: 'the island & closed notch', hint: 'music, timers, battery, downloads, clipboard — needs a basic or pro key', free: true },
+  { id: 'talk', label: 'talk with ⌃space or “hey kiki”', hint: 'pro. speech stays on your mac', free: false },
+  { id: 'voice', label: 'kiki’s natural voice', hint: 'pro. no monthly cap', free: false, voice: true },
+  { id: 'ask', label: 'typed chat in the command panel', hint: 'basic. answers on the island', free: true },
   { id: 'apps', label: 'open apps, type, send & shortcuts', hint: 'kiki asks first', free: false },
   { id: 'rewrite', label: 'rewrite, translate & draft replies', hint: 'from anything on screen', free: false },
   { id: 'rules', label: 'rules that keep working', hint: 'say it once', free: false },

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { IconChevron } from './Icons'
 import { CONTACT_EMAIL } from '@/lib/site'
+import { CHAT_PER_DAY_BASIC, CHAT_PER_DAY_PRO } from '@/lib/plan'
 
 const linkClass =
   'inline-flex items-center gap-1 font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
@@ -35,10 +36,11 @@ const faqs: [string, string, ReactNode][] = [
   ['app-store', 'is heykiki on the App Store?', 'no. you download it straight from heykiki.lol, not the App Store. the App Store sandbox would block the things that make the island useful, like controlling spotify.'],
   ['which-macs', 'which macs does it work on?', 'Apple silicon Macs (M1 or later) with macOS 14 Sonoma or later. Intel Macs are not supported. it’s made for MacBooks with a notch; on other displays it floats as a small island under the menu bar. kiki’s answers and rewriting use Apple’s on-device model, which needs macOS 26 with Apple Intelligence turned on (or a model provider you connect yourself).'],
   ['notarized', 'will macOS let me open heykiki?', 'yes. the download is signed and notarized by Apple, so it opens normally. drag heykiki to applications and double-click it. macOS may still ask once whether you want to open an app from the internet - that’s the usual first-launch prompt, not a Gatekeeper block.'],
-  ['account', 'do i need an account?', 'no. the mac app needs no account. basic and pro are license keys you paste into settings; starting the pro trial at checkout does need a card.'],
-  ['data', 'what does kiki do with my data?', 'the notch runs on your mac, and your speech is turned into text there too. when kiki speaks in her natural voice, only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
-  ['say', 'what can i say to kiki?', 'try “pause the music”, “volume 20%”, “set a timer for 25 minutes” or “what’s a mutex?”. with a plan: “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. voice in and out is pro. settings › ask kiki lists examples you can try.'],
-  ['microphone', 'is the microphone always on?', 'no. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
+  ['account', 'do i need an account?', 'no. the mac app never asks you to sign in. basic and pro are license keys you paste into settings. the island stays hidden until a key is active. starting the pro trial at checkout does need a card. google on this website is optional and only for your heykiki.lol account.'],
+  ['notch-free', 'is the notch free?', 'the download is free. the island (music, timers, battery, downloads, meetings…) shows after you paste a basic or pro license key. without a key, kiki stays out of the notch.'],
+  ['data', 'what does kiki do with my data?', 'music, timers, calendar, clipboard and the rest of the island stay on your mac. speech-to-text is on your mac too. when kiki speaks in her natural voice (pro), only the sentence she is about to say goes to our voice server. heykiki asks before each macOS permission and skips passwords and api keys on your clipboard. see the privacy page for details.'],
+  ['say', 'what can i say to kiki?', 'with basic, type in the command panel: pause the music, set a timer, ask a question. with pro you can also talk: hold ⌃space and try “pause the music”, “volume 20%”, “open github on brave”, “make this more polite”, “remind me to call sam at 5” or “when my airpods connect, play music”. voice in and out is pro. settings › ask kiki lists examples.'],
+  ['microphone', 'is the microphone always on?', 'no, and talking is a pro feature. by default kiki listens only while you hold ⌃space or after you tap the mic. hands-free “hey kiki” is off until you switch it on; then the microphone stays open (macOS shows its orange dot), sound is processed on your mac and nothing is recorded. it’s in beta, so you may sometimes need to say it again.'],
   ['slow', 'will it slow my mac down?', 'no. it’s a native app that sleeps until something happens - a song changes, a file finishes, a meeting is close.'],
   [
     'powers',
@@ -54,14 +56,15 @@ const faqs: [string, string, ReactNode][] = [
       </SponsorLink>
       . AI tools provided by{' '}
       <SponsorLink href="https://free.ai/" track="external:free-ai">Free.ai</SponsorLink>, and kiki’s voice runs on{' '}
-      <SponsorLink href="https://cartesia.ai/" track="external:cartesia">Cartesia</SponsorLink>.
+      <SponsorLink href="https://cartesia.ai/" track="external:cartesia">Cartesia</SponsorLink>
+      . answers and rewrites can also use Apple’s on-device model (macOS 26, Apple Intelligence on) or a provider you connect yourself.
     </>,
   ],
-  ['extensions', 'does it need browser extensions or my spotify login?', 'neither. it reads what the spotify app, or the open.spotify.com tab in brave, already shows, using macOS’s own permissions.'],
-  ['plans', 'what’s the difference between basic and pro?', 'basic is the command panel, typed chat, smart actions, music, timers, notes, reminders and browser tabs, with a daily AI cap. no voice. pro is everything in basic plus voice in and out, voice choice, spoken alerts and a higher AI cap. nothing from today’s pro is taken away.'],
-  ['license', 'how do the licenses work?', 'pick basic or pro on heykiki.lol, get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs. pro includes a 7-day free trial (a card is needed, and you’re charged on day 8 unless you cancel).'],
+  ['extensions', 'does it need browser extensions or my spotify login?', 'neither. it reads the spotify desktop app, or the open.spotify.com tab in brave — not chrome or safari. apple music is the music app on your mac. no logins, no extensions.'],
+  ['plans', 'what’s the difference between basic and pro?', `basic is the island plus the command panel, typed chat, smart actions, spotify and apple music, timers, notes, reminders and browser tabs, with a daily AI cap of ${CHAT_PER_DAY_BASIC} chats. no voice. pro is everything in basic, plus voice in and out, voice choice, spoken alerts, ${CHAT_PER_DAY_PRO} chats a day, opening apps and sites, typing and sending (asks first), shortcuts, rewrites, rules, morning brief, clipboard memory, and deep work. nothing from today’s pro is taken away.`],
+  ['license', 'how do the licenses work?', 'pick basic or pro on heykiki.lol, get a license key by email and paste it into heykiki › settings. it re-checks the key about once a day. a key works on up to 2 macs. pro includes a 7-day free trial (a card is needed, and you’re charged on day 8 unless you cancel). basic has no trial.'],
   ['trial-card', 'do i need a card for the pro trial?', `yes. a card is needed to start the 7-day pro trial, and the first charge is on day 8 unless you cancel. basic has no trial. cancel through the link in the dodo receipt email, or write to ${CONTACT_EMAIL}.`],
-  ['cancel', 'how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel it for you, and refund payments made in the last 7 days. details are on the refunds page.`],
+  ['cancel', 'how do i cancel or get a refund?', `email ${CONTACT_EMAIL} from the address you used to buy. we cancel basic or pro for you, and refund payments made in the last 7 days. details are on the refunds page.`],
 ]
 
 export function Faq() {

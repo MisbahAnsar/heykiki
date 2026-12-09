@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { LegalPage } from '@/components/LegalPage'
-import { CONTACT_EMAIL } from '@/lib/site'
+import { BASIC_PRICE, BASIC_YEARLY_PRICE, CONTACT_EMAIL, PRO_PRICE, PRO_YEARLY_PRICE } from '@/lib/site'
 
 export const metadata: Metadata = { title: 'Terms', description: 'The terms for using HeyKiki and HeyKiki Pro.' }
 
@@ -8,26 +8,26 @@ export default function Terms() {
   return (
     <LegalPage
       title="terms."
-      updated="2 december 2026"
+      updated="9 december 2026"
       intro="by downloading or using heykiki you agree to these terms. they are written to be readable."
     >
       <section>
         <h2>the app</h2>
-        <p>heykiki is a mac app. the notch features are free. you may use it for yourself on your own macs, but you may not copy, resell, reverse engineer or redistribute it, or remove its license checks.</p>
+        <p>heykiki is a mac app. you may download it for free. the island in the notch needs an active basic or pro license key. you may use it for yourself on your own macs, but you may not copy, resell, reverse engineer or redistribute it, or remove its license checks.</p>
       </section>
       <section>
-        <h2>heykiki pro</h2>
+        <h2>basic and pro</h2>
         <ul>
-          <li>pro is a monthly subscription at $9.99 a month, GST included, billed by Dodo Payments (our merchant of record) and renewing until you cancel. checkout may show the price in your local currency.</li>
-          <li>pro starts with a 7-day free trial at checkout. a card is required, and you are charged on day 8 unless you cancel before then (through the link in the dodo receipt email, or email us, see below). without an active subscription, pro features stay locked.</li>
-          <li>after you pay, you receive a license key by email and paste it into settings › pro. a key can be active on a limited number of macs; you can deactivate it on one mac to use it on another.</li>
+          <li>basic is ${BASIC_PRICE} a month or ${BASIC_YEARLY_PRICE} a year, GST included. pro is ${PRO_PRICE} a month or ${PRO_YEARLY_PRICE} a year, GST included. both are billed by Dodo Payments (our merchant of record) and renew until you cancel. checkout may show the price in your local currency.</li>
+          <li>pro starts with a 7-day free trial at checkout. a card is required, and you are charged on day 8 unless you cancel before then (through the link in the dodo receipt email, or email us, see below). basic has no trial. without an active key, the island stays hidden.</li>
+          <li>after you pay, you receive a license key by email and paste it into settings. a key can be active on up to 2 macs; you can deactivate it on one mac to use it on another.</li>
           <li>if your subscription is cancelled, refunded or stops renewing, the key stops working.</li>
           <li>to cancel, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you used to buy. we cancel it for you and confirm by email. see <a href="/refunds">refunds</a> for refund rules.</li>
         </ul>
       </section>
       <section>
         <h2>fair use of kiki’s voice</h2>
-        <p>kiki’s natural voice is metered: the free app includes 5,000 characters of it each month, the 7-day free trial includes 20,000 characters, and an active pro subscription has no monthly limit. when an allowance is used up kiki stays quiet and still shows her answer as text. allowances can change as we learn how people use kiki.</p>
+        <p>kiki’s natural voice is a pro feature. the 7-day pro trial includes 20,000 characters of it, and an active pro subscription has no monthly limit. when an allowance is used up kiki stays quiet and still shows her answer as text. basic has no voice. allowances can change as we learn how people use kiki.</p>
       </section>
       <section>
         <h2>kiki is an ai helper</h2>

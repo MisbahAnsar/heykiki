@@ -7,17 +7,16 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="6 december 2026"
-      intro="the short version: the free app runs on your mac and doesn’t need an account. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
+      updated="9 december 2026"
+      intro="the short version: the mac app doesn’t need an account. the island needs a basic or pro key. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
-        <h2>the free app</h2>
+        <h2>on your mac</h2>
         <ul>
-          <li>everything (music, timers, battery, downloads, calendar, clipboard clips, bluetooth, volume) is read and shown on your mac. none of it is sent to us.</li>
+          <li>everything on the island (music, timers, battery, downloads, calendar, clipboard clips, bluetooth, volume) is read and shown on your mac. none of it is sent to us. the island shows after you paste a basic or pro license key.</li>
           <li>there is no account, no analytics and no tracking in the app.</li>
           <li>one optional network call: album artwork is looked up from Apple’s public iTunes Search API using the song title and artist. you can turn it off in settings › music.</li>
-          <li><b>talking to kiki.</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; nothing is saved or sent to us.</li>
-          <li><b>kiki’s voice.</b> the free app includes a monthly allowance of her natural voice. as described under pro below, the sentence she is about to say is sent to our server to make the audio.</li>
+          <li><b>talking to kiki (pro).</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; nothing is saved or sent to us.</li>
           <li>if you choose to connect your own ollama or openai-compatible provider for kiki’s actions, the text you ask about goes to that provider. it is off by default and heykiki shows you what will be sent and asks first.</li>
         </ul>
       </section>
@@ -41,7 +40,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>
-        <p>you never need an account for the free app. if you choose “continue with google” on this website, google tells us your email address, name and profile picture. we store them in our database (hosted by Supabase) together with when you joined, when you last visited and your plan (free or pro). we use this to show you your account and to count how many people use heykiki and how many are pro. while you’re signed in, the website analytics described below also link what you do on the site to your account. we don’t read your google mail, contacts or anything else, and we don’t sell your data. email us to delete your account and everything we hold about it.</p>
+        <p>you never need a website account for the mac app. if you choose “continue with google” on this website, google tells us your email address, name and profile picture. we store them in our database (hosted by Supabase) together with when you joined, when you last visited and your plan. we use this to show you your account and to count how many people use heykiki. while you’re signed in, the website analytics described below also link what you do on the site to your account. we don’t read your google mail, contacts or anything else, and we don’t sell your data. email us to delete your account and everything we hold about it.</p>
       </section>
       <section>
         <h2>this website</h2>

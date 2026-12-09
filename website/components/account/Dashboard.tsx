@@ -129,15 +129,15 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           <Stat label="days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '-'} sub="days you opened the site" />
           <Stat
             label="kiki’s voice this month"
-            value={pro ? '∞' : fmtInt(account.voice.cap)}
-            sub={pro ? 'no monthly cap on pro' : `${account.voice.month} · counted on your mac`}
+            value={pro ? '∞' : 'pro'}
+            sub={pro ? 'no monthly cap on pro' : 'voice in and out is pro'}
           />
         </section>
 
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
           <Panel
             title="kiki’s natural voice"
-            hint={pro ? 'unlimited on this account. paste your license key in heykiki on your mac.' : `${fmtInt(account.voice.cap)} characters a month on free. ${plural(account.voice.daysLeft, 'day')} left in ${account.voice.month}.`}
+            hint={pro ? 'unlimited on this account. paste your license key in heykiki on your mac.' : 'voice is a pro feature. basic and no-key installs have no spoken voice.'}
             action={<IconWave className="size-5 text-sun" />}
           >
             <div className="rounded-[18px] bg-wash p-4">
@@ -145,7 +145,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 <div>
                   <p className="text-[12.5px] font-medium text-ink-3">monthly allowance</p>
                   <p className="mt-1 font-mono text-[32px] font-medium leading-none tracking-[-0.04em] text-ink tabular-nums">
-                    {pro ? 'unlimited' : `${fmtInt(account.voice.cap)}`}
+                    {pro ? 'unlimited' : 'pro'}
                   </p>
                 </div>
                 <p className="text-right text-[12.5px] leading-[1.45] text-ink-3">
@@ -162,7 +162,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               <p className="mt-3 text-[13px] leading-[1.55] text-ink-2">
                 {pro
                   ? `your license works on up to ${PRO_MACS} macs. remaining voice is not capped, so this bar stays full.`
-                  : 'heykiki on your mac keeps the running total (settings → pro) and resets on the 1st of the month. this website cannot read that number - it never leaves your computer.'}
+                  : 'talking and kiki’s spoken voice wait on pro. this website cannot read usage from your mac — it never leaves your computer.'}
               </p>
             </div>
 
@@ -196,7 +196,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
             )}
           </Panel>
 
-          <Panel title="your plan" hint={pro ? 'pro is a license key, emailed after checkout.' : 'the notch is free forever. pro is a key you paste into the mac app.'}>
+          <Panel title="your plan" hint={pro ? 'pro is a license key, emailed after checkout.' : 'basic or pro is a license key you paste into the mac app. the island stays hidden until then.'}>
             {pro ? (
               <div className="rounded-[18px] bg-ink p-4 text-white">
                 <p className="text-[15px] font-semibold">you’re on pro. thank you.</p>
@@ -206,9 +206,9 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               </div>
             ) : (
               <div className="rounded-[18px] bg-wash p-4">
-                <p className="text-[15px] font-semibold text-ink">free · the island on your mac</p>
+                <p className="text-[15px] font-semibold text-ink">no mac key on this account yet</p>
                 <p className="mt-1.5 text-[13.5px] leading-[1.55] text-ink-2">
-                  kiki’s voice is included, with {fmtInt(account.voice.cap)} characters a month. rules, rewrites, briefs and app control wait on pro.
+                  pick basic for the command panel, or pro when you want kiki to talk. paste the emailed key in heykiki › settings.
                 </p>
                 <a
                   href={PRO_CHECKOUT_URL}
@@ -312,7 +312,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               <li>voice remaining, music, timers and rules live on that mac - not in this dashboard.</li>
               {pro
                 ? <li>paste your emailed license key in settings → pro. it works on up to {PRO_MACS} macs.</li>
-                : <li>no account is required to use the free island. sign-in here is only for this website.</li>}
+                : <li>sign-in here is only for this website. the mac app uses a license key, not this google account.</li>}
             </ul>
             <a
               href={DOWNLOAD_URL}

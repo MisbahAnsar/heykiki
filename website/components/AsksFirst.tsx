@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import { Tile } from './Tile'
-import { IconHand, IconLaptop, IconLock, IconKey } from './Icons'
+import { IconCheck, IconHand, IconKey, IconLaptop, IconLock, IconMusic, IconWave } from './Icons'
 
 const points = [
   { tint: 'sun' as const, icon: <IconHand />, title: 'kiki asks first', text: 'every permission gets a card that says why, in plain words, and one allow button. nothing turns on behind your back.' },
@@ -30,29 +30,86 @@ export function AsksFirst() {
             ))}
           </ul>
         </div>
-        <figure className="relative">
-          <div className="absolute -inset-6 -z-10 rounded-[40px] bg-[radial-gradient(60%_60%_at_50%_40%,rgb(255_214_160/0.55),transparent_70%)]" aria-hidden="true" />
-          <Image
-            src="/shots/onboarding-permissions.webp"
-            width={1520}
-            height={1336}
-            alt="HeyKiki's welcome tour: 'Kiki asks first' with a card per permission, its status and an Allow button"
-            className="h-auto w-full rounded-[18px] shadow-[0_40px_80px_-30px_rgb(10_30_60/0.45)]"
-            sizes="(min-width: 1024px) 600px, 100vw"
-          />
-          <figcaption className="mt-3 text-center text-[13px] text-ink-3">the real welcome tour. tap allow and macOS shows its own prompt.</figcaption>
-        </figure>
+        <PermissionStage />
       </div>
     </section>
   )
 }
 
+function PermissionStage() {
+  const cards = [
+    {
+      tint: 'leaf' as const,
+      icon: <IconMusic />,
+      title: 'Control Spotify',
+      text: 'What’s playing, plus play, pause and skip. No Spotify login.',
+      status: 'allowed' as const,
+    },
+    {
+      tint: 'sky' as const,
+      icon: <IconHand />,
+      title: 'Accessibility',
+      text: 'Only if you want Kiki to read selected text or type for you.',
+      status: 'ask' as const,
+    },
+    {
+      tint: 'rose' as const,
+      icon: <IconWave />,
+      title: 'Microphone',
+      text: 'Pro: hold ⌃space, then talk. Off until you allow it.',
+      status: 'optional' as const,
+    },
+  ]
+
+  return (
+    <figure className="relative">
+      <div className="absolute -inset-6 -z-10 rounded-[40px] bg-[radial-gradient(60%_60%_at_50%_40%,rgb(255_214_160/0.55),transparent_70%)]" aria-hidden="true" />
+      <div className="relative isolate overflow-hidden rounded-[28px] shadow-[0_40px_80px_-30px_rgb(10_30_60/0.45)] sm:rounded-[32px]">
+        <Image src="/sky/hero.jpg" alt="" fill sizes="(min-width: 1024px) 600px, 100vw" className="-z-10 object-cover object-[center_28%]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(255_255_255/0.2),rgb(20_40_20/0.08))]" />
+        <div className="px-4 pb-6 pt-7 sm:px-7 sm:pb-8 sm:pt-8">
+          <div className="mx-auto mb-5 flex h-10 max-w-[280px] items-center justify-center gap-2 rounded-full bg-black px-4 text-[13px] font-medium text-white shadow-[0_16px_30px_-12px_rgb(10_20_40/0.65)]">
+            <span className="grid size-5 place-items-center rounded-full bg-white/12">
+              <IconLock className="size-3" />
+            </span>
+            kiki asks first
+          </div>
+          <ul className="grid gap-2.5">
+            {cards.map((c) => (
+              <li key={c.title} className="flex items-start gap-3 rounded-[22px] bg-white/92 px-3.5 py-3.5 shadow-[0_18px_40px_-22px_rgb(20_40_70/0.45)] ring-1 ring-white backdrop-blur-md sm:px-4">
+                <Tile tint={c.tint} size="sm">{c.icon}</Tile>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{c.title}</p>
+                    {c.status === 'allowed' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-leaf/15 px-2 py-0.5 text-[11.5px] font-semibold text-leaf">
+                        <IconCheck className="size-3" /> allowed
+                      </span>
+                    ) : c.status === 'ask' ? (
+                      <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11.5px] font-semibold text-white">allow</span>
+                    ) : (
+                      <span className="rounded-full bg-wash px-2 py-0.5 text-[11.5px] font-semibold text-ink-2">optional</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[13px] leading-[1.45] text-ink-2">{c.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-center text-[12.5px] text-white/90 drop-shadow-[0_1px_2px_rgb(20_40_20/0.45)]">then macOS shows its own prompt. skip any you don’t want.</p>
+        </div>
+      </div>
+      <figcaption className="mt-3 text-center text-[13px] text-ink-3">each permission is a card. allow it, then macOS asks too.</figcaption>
+    </figure>
+  )
+}
+
 export function How() {
   const steps = [
-    { n: '01', title: 'download it', text: 'a normal mac app from heykiki.lol. drag it to applications. no account, no card.' },
+    { n: '01', title: 'download it', text: 'a normal mac app from heykiki.lol. drag it to applications. no account. then pick basic or pro for a key.' },
     { n: '02', title: 'pick what shows', text: 'music, timers, battery, downloads, calendar… switch on only what you want.' },
     { n: '03', title: 'allow what you like', text: 'kiki asks for each permission with a reason. skip any of them.' },
-    { n: '04', title: 'hover the notch', text: 'hover it, or hold ⌃space and talk. going pro later? paste your license key in settings.' },
+    { n: '04', title: 'hover the notch', text: 'paste your basic or pro key in settings, then hover the notch. with pro, hold ⌃space and talk.' },
   ]
   return (
     <section className="wrap pb-24 sm:pb-32" aria-labelledby="how-title">
