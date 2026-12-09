@@ -1,9 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  BASIC_CHECKOUT_URL,
+  BASIC_YEARLY_CHECKOUT_URL,
+  DODO_CATALOG,
   DOWNLOAD_REQUIREMENTS,
   LIVE_DODO_PRODUCT_ID,
+  PRO_CHECKOUT_URL,
+  PRO_YEARLY_CHECKOUT_URL,
   liveCheckoutUrl,
+  resolveCatalogProductId,
   resolveCheckoutUrl,
 } from './site.ts'
 
@@ -73,4 +79,32 @@ test('non-Dodo host falls back and warns', () => {
   const { warnings, warn } = collectWarn()
   assert.equal(resolveCheckoutUrl('https://evil.com/buy/pdt_x', '', warn), LIVE)
   assert.equal(warnings.length, 1)
+})
+
+test('pricing checkout URLs match the live Dodo catalog', () => {
+  assert.equal(BASIC_CHECKOUT_URL, liveCheckoutUrl(DODO_CATALOG.basicMonthly))
+  assert.equal(BASIC_YEARLY_CHECKOUT_URL, liveCheckoutUrl(DODO_CATALOG.basicYearly))
+  assert.equal(PRO_CHECKOUT_URL, liveCheckoutUrl(DODO_CATALOG.proMonthly))
+  assert.equal(PRO_YEARLY_CHECKOUT_URL, liveCheckoutUrl(DODO_CATALOG.proYearly))
+  assert.notEqual(PRO_CHECKOUT_URL, BASIC_CHECKOUT_URL)
+  assert.equal(LIVE_DODO_PRODUCT_ID, DODO_CATALOG.proMonthly)
+})
+
+test('stale Pro env that still holds Basic monthly is ignored', () => {
+  assert.equal(
+    resolveCatalogProductId(
+      ['pdt_0Ns1MTt5XGrsmK02e81s3', 'https://checkout.dodopayments.com/buy/pdt_0Ns1MTt5XGrsmK02e81s3?quantity=1'],
+      DODO_CATALOG.proMonthly,
+      [DODO_CATALOG.basicMonthly, DODO_CATALOG.basicYearly],
+    ),
+    DODO_CATALOG.proMonthly,
+  )
+  assert.equal(
+    resolveCatalogProductId(
+      [undefined, DODO_CATALOG.proMonthly],
+      DODO_CATALOG.proYearly,
+      [DODO_CATALOG.basicMonthly],
+    ),
+    DODO_CATALOG.proMonthly,
+  )
 })

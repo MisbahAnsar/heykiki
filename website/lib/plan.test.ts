@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { liveCheckoutUrl } from './site.ts'
+import { DODO_CATALOG, liveCheckoutUrl } from './site.ts'
 import {
   CHAT_PER_DAY_BASIC,
   CHAT_PER_DAY_PRO,
@@ -26,6 +26,9 @@ test('product id fallbacks match the live Dodo catalog', () => {
   assert.equal(PRODUCT_IDS.proMonthly, 'pdt_0NthfeIYMGTVp3hghWQPH')
   assert.equal(PRODUCT_IDS.proYearly, 'pdt_0Nthfy6Cny4S9YY1TIStk')
   assert.equal(PRODUCT_IDS.legacyPro, PRODUCT_IDS.basicMonthly)
+  assert.notEqual(PRODUCT_IDS.proMonthly, PRODUCT_IDS.basicMonthly)
+  assert.equal(PRODUCT_IDS.basicMonthly, DODO_CATALOG.basicMonthly)
+  assert.equal(PRODUCT_IDS.proMonthly, DODO_CATALOG.proMonthly)
 })
 
 test('checkout URLs go through liveCheckoutUrl', () => {

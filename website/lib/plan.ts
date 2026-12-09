@@ -9,17 +9,18 @@ const FALLBACK_IDS = {
   proYearly: 'pdt_0Nthfy6Cny4S9YY1TIStk',
 } as const
 
-function envId(name: string, fallback: string): string {
+function envId(name: string, fallback: string, reject: readonly string[] = []): string {
   const v = (typeof process === 'undefined' ? '' : process.env[name] ?? '').trim()
-  return v || fallback
+  if (!v || reject.includes(v)) return fallback
+  return v
 }
 
 /** Live Dodo product ids. Env overrides when set; otherwise the hardcoded fallbacks. */
 export const PRODUCT_IDS = {
-  basicMonthly: envId('NEXT_PUBLIC_BASIC_MONTHLY_PRODUCT_ID', FALLBACK_IDS.basicMonthly),
-  basicYearly: envId('NEXT_PUBLIC_BASIC_YEARLY_PRODUCT_ID', FALLBACK_IDS.basicYearly),
-  proMonthly: envId('NEXT_PUBLIC_PRO_MONTHLY_PRODUCT_ID', FALLBACK_IDS.proMonthly),
-  proYearly: envId('NEXT_PUBLIC_PRO_YEARLY_PRODUCT_ID', FALLBACK_IDS.proYearly),
+  basicMonthly: envId('NEXT_PUBLIC_BASIC_MONTHLY_PRODUCT_ID', FALLBACK_IDS.basicMonthly, [FALLBACK_IDS.proMonthly, FALLBACK_IDS.proYearly]),
+  basicYearly: envId('NEXT_PUBLIC_BASIC_YEARLY_PRODUCT_ID', FALLBACK_IDS.basicYearly, [FALLBACK_IDS.proMonthly, FALLBACK_IDS.proYearly]),
+  proMonthly: envId('NEXT_PUBLIC_PRO_MONTHLY_PRODUCT_ID', FALLBACK_IDS.proMonthly, [FALLBACK_IDS.basicMonthly, FALLBACK_IDS.basicYearly]),
+  proYearly: envId('NEXT_PUBLIC_PRO_YEARLY_PRODUCT_ID', FALLBACK_IDS.proYearly, [FALLBACK_IDS.basicMonthly, FALLBACK_IDS.basicYearly]),
   /** The original $9.99 Pro product. Same id as Basic monthly after the split. */
   legacyPro: FALLBACK_IDS.basicMonthly,
 } as const
