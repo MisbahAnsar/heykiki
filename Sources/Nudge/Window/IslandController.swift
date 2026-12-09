@@ -127,7 +127,6 @@ final class IslandController {
         case .attached: style = .attached
         case .floating: style = .floating
         case .dock: style = .dock
-        case .side: style = prefs.sideEdge == .left ? .sideLeft : .sideRight
         }
         let target: NSRect
         let offset: CGFloat

@@ -108,28 +108,18 @@ struct NotchTab: View {
                 Picker("Style", selection: $prefs.style) {
                     ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
                 }
-                if prefs.style == .side {
-                    Picker("Side", selection: $prefs.sideEdge) {
-                        ForEach(NudgePreferences.SideChoice.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
                 Picker("Display", selection: $prefs.display) {
                     ForEach(NudgePreferences.DisplayChoice.allCases) { Text($0.title).tag($0) }
                 }
-                if prefs.style == .dock || prefs.style == .side {
-                    PlacementSlider(title: prefs.style == .dock ? "Gap above the Dock" : "Gap from the screen edge",
+                if prefs.style == .dock {
+                    PlacementSlider(title: "Gap above the Dock",
                                     value: $prefs.edgeGap, range: PlacementRange.gapRange, step: 1,
                                     valueText: PlacementRange.gapLabel, marks: ["0 pt", "", "40 pt"])
                 } else {
                     PlacementSlider(title: "Floating gap below menu bar", value: $prefs.floatingGap, range: PlacementRange.gapRange,
                                     step: 1, valueText: PlacementRange.gapLabel, marks: ["0 pt", "", "40 pt"])
                 }
-                if prefs.style == .side {
-                    PlacementSlider(title: "Side vertical offset", value: $prefs.sideVerticalOffset, range: -150...150, step: 1,
-                                    valueText: { v in v == 0 ? "Centred" : "\(Int(abs(v))) pt \(v > 0 ? "up" : "down")" },
-                                    marks: ["Down", "Centre", "Up"], snapToZero: 6)
-                } else {
+                if prefs.style != .dock {
                     let limit = PlacementRange.horizontalLimit(screenWidth: Double(Self.screenWidth(for: prefs.display)))
                     PlacementSlider(title: "Floating horizontal offset",
                                     value: Binding(get: { min(limit, max(-limit, prefs.horizontalOffset)) },

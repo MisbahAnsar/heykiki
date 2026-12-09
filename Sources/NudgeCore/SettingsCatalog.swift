@@ -239,6 +239,15 @@ public enum UICopy {
     }
 }
 
+/// Settings › Notch › Style. The old left/right side pill is not offered; stored `"side"` becomes Automatic.
+public enum NotchStyleSetting {
+    public static let allowed: Set<String> = ["automatic", "attached", "floating", "dock"]
+    public static func resolved(_ raw: String?) -> String {
+        guard let raw, allowed.contains(raw) else { return "automatic" }
+        return raw
+    }
+}
+
 /// Settings › Notch › Placement: how far the floating pill may move sideways, snapping to centre, Reset placement,
 /// and how wide the expanded Island may be once it sits near a screen edge (so it never runs off the screen).
 public enum PlacementRange {
@@ -250,7 +259,7 @@ public enum PlacementRange {
     public static let snapShare: Double = 0.04
     /// Gap below the menu bar (and above the Dock / from the side edge).
     public static let gapRange: ClosedRange<Double> = 0...40
-    /// The keys "Reset placement" clears (Style, Side and Display are left alone).
+    /// The keys "Reset placement" clears (Style and Display are left alone).
     public static let resetKeys = [SettingsKeys.floatingGap, SettingsKeys.horizontalOffset, SettingsKeys.edgeGap, SettingsKeys.sideVerticalOffset]
 
     /// Largest sideways offset from centre on a screen this wide: the Island's centre may go as far as leaves room for a

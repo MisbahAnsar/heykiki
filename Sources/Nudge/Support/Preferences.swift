@@ -12,7 +12,7 @@ final class NudgePreferences: ObservableObject {
     }
 
     enum StyleChoice: String, CaseIterable, Identifiable {
-        case automatic, attached, floating, dock, side
+        case automatic, attached, floating, dock
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -20,7 +20,6 @@ final class NudgePreferences: ObservableObject {
             case .attached: return "Attached to notch"
             case .floating: return "Floating pill"
             case .dock: return "Floating pill (above Dock)"
-            case .side: return "Floating pill (side)"
             }
         }
     }
@@ -164,7 +163,7 @@ final class NudgePreferences: ObservableObject {
         showTrackBanner = defaults.bool(forKey: Keys.showTrackBanner)
         showKikiInClosedNotch = defaults.bool(forKey: Keys.showKikiInClosedNotch)
         display = DisplayChoice(rawValue: defaults.string(forKey: Keys.display) ?? "") ?? .builtIn
-        style = StyleChoice(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .automatic
+        style = StyleChoice(rawValue: NotchStyleSetting.resolved(defaults.string(forKey: Keys.style))) ?? .automatic
         floatingGap = defaults.double(forKey: Keys.floatingGap)
         horizontalOffset = defaults.double(forKey: Keys.horizontalOffset)
         theme = ThemeChoice(rawValue: defaults.string(forKey: Keys.theme) ?? "") ?? .dark
@@ -217,7 +216,7 @@ final class NudgePreferences: ObservableObject {
     /// each one falls back to `SettingsDefaults`. Never touches the welcome-tour progress, developer mode, the last
     /// picked folder, the licence, rules, Kiki's memory, the Keychain API key or launch at
     /// login (those are not NudgePreferences keys). Returns the keys it cleared.
-    /// Settings › Notch › Reset placement: gaps and offsets back to their defaults (centred). Style, Side and Display stay.
+    /// Settings › Notch › Reset placement: gaps and offsets back to their defaults (centred). Style and Display stay.
     func resetPlacement() {
         for key in PlacementRange.resetKeys { defaults.removeObject(forKey: key) }
         load()

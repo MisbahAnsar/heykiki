@@ -16,7 +16,7 @@
   windows to PNGs in `.../HeyKiki/snapshots/` (no Screen Recording permission needed).
 - More dev hooks: `heykiki://dev/expand` (`/off`) opens or closes the Island pinned, `heykiki://dev/track` re-checks hover
   and click-through from the cursor's real position (synthetic mouse moves don't reach the monitors). Placements:
-  `-Style automatic|attached|floating|dock|side` and `-SideEdge left|right` as launch arguments.
+  `-Style automatic|attached|floating|dock` as launch arguments.
 - Launch arguments override settings for one run without saving them, e.g.
   `open -a build/HeyKiki.app --args -HandsFreeWake NO -ProVoice NO -FocusTimerSound NO --skip-onboarding`.
 - Several dev hooks write real user data (focus log, promises, rules, clipboard memory, settings). Back up

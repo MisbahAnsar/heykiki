@@ -67,6 +67,9 @@ private func settingsDefaultsTests() {
           "defaults: on-device model, remote off")
     check(d[SettingsKeys.volumeHUD] == .bool(false), "defaults: volume HUD off")
     check(d[SettingsKeys.theme] == .string("dark") && d[SettingsKeys.style] == .string("automatic"), "defaults: dark theme, automatic style")
+    check(NotchStyleSetting.resolved("side") == "automatic" && NotchStyleSetting.resolved(nil) == "automatic"
+          && NotchStyleSetting.resolved("dock") == "dock" && !NotchStyleSetting.allowed.contains("side"),
+          "style: left/right side pill is not a choice")
     check(d[SettingsKeys.showInDock] == .bool(true) && d[SettingsKeys.appleMusic] == .bool(true), "defaults: Dock on, Apple Music on")
     check(d[SettingsKeys.calendarLead]?.int.map(CalendarLogic.leadChoices.contains) == true, "defaults: calendar lead is a valid choice")
     check(d[SettingsKeys.autoAllowCopy] == .bool(false) && d[SettingsKeys.autoAllowReplace] == .bool(false)
@@ -265,6 +268,8 @@ private func placementRangeTests() {
     check(Set(PlacementRange.resetKeys) == [SettingsKeys.floatingGap, SettingsKeys.horizontalOffset, SettingsKeys.edgeGap, SettingsKeys.sideVerticalOffset]
           && !PlacementRange.resetKeys.contains(SettingsKeys.style) && !PlacementRange.resetKeys.contains(SettingsKeys.display),
           "placement: reset leaves Style and Display alone")
+    check(NotchStyleSetting.resolved("left") == "automatic" && NotchStyleSetting.resolved("right") == "automatic",
+          "style: leftover side-edge values are not styles")
     check(PlacementRange.resetKeys.allSatisfy { SettingsDefaults.values[$0] != nil } && SettingsDefaults.values[SettingsKeys.horizontalOffset] == .double(0),
           "placement: reset keys have defaults, offset default is centred")
     check(PlacementRange.gapRange.contains(SettingsDefaults.values[SettingsKeys.floatingGap]?.double ?? -1), "placement: default gap in range")
