@@ -4,15 +4,17 @@ import Foundation
 
 /// Every macOS permission HeyKiki can use. Order here is the order the onboarding coach shows them.
 public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
-    case automationSpotify, automationBrave, accessibility, microphone, speech, calendar, bluetooth
+    case microphone, accessibility, automationSpotify, automationMusic, automationBrave, notifications, speech, calendar, bluetooth
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .automationSpotify: return "Control Spotify"
-        case .automationBrave: return "Read Spotify in Brave"
-        case .accessibility: return "Accessibility"
         case .microphone: return "Microphone"
+        case .accessibility: return "Accessibility"
+        case .automationSpotify: return "Control Spotify"
+        case .automationMusic: return "Control Apple Music"
+        case .automationBrave: return "Read Spotify in Brave"
+        case .notifications: return "Notifications"
         case .speech: return "Speech Recognition"
         case .calendar: return "Calendar"
         case .bluetooth: return "Bluetooth"
@@ -21,10 +23,12 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
 
     public var symbol: String {
         switch self {
-        case .automationSpotify: return "music.note"
-        case .automationBrave: return "globe"
-        case .accessibility: return "accessibility"
         case .microphone: return "mic.fill"
+        case .accessibility: return "accessibility"
+        case .automationSpotify: return "music.note"
+        case .automationMusic: return "music.note.list"
+        case .automationBrave: return "globe"
+        case .notifications: return "bell.fill"
         case .speech: return "waveform"
         case .calendar: return "calendar"
         case .bluetooth: return "headphones"
@@ -34,10 +38,12 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     /// One plain sentence: what it is for and what it never does.
     public var reason: String {
         switch self {
-        case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
-        case .automationBrave: return "Reads the open.spotify.com tab title in Brave. No extension, never opens Brave."
-        case .accessibility: return "Media keys for web players, and reading text you select when you ask Kiki about it."
         case .microphone: return "Only while you hold ⌃Space or after you tap the mic. Nothing is recorded."
+        case .accessibility: return "Media keys for web players, and reading text you select when you ask Kiki about it."
+        case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
+        case .automationMusic: return "Shows what's playing in the Music app and lets the Island play, pause and skip."
+        case .automationBrave: return "Reads the open.spotify.com tab title in Brave. No extension, never opens Brave."
+        case .notifications: return "A banner when a timer ends or an agent needs you. Never used for marketing."
         case .speech: return "Turns what you say into text on this Mac."
         case .calendar: return "Your next meeting about 5 minutes before it starts, with a Join button."
         case .bluetooth: return "A small notice when AirPods or other devices connect or disconnect."
@@ -47,10 +53,12 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     /// What still works, and what doesn't, if the user says no. Shown under the reason in Settings › Permissions.
     public var withoutIt: String {
         switch self {
-        case .automationSpotify: return "Without it the Island can't see or control the Spotify app."
-        case .automationBrave: return "Without it Spotify playing in Brave won't show up."
-        case .accessibility: return "Without it media keys for web players and \u{201C}explain this selection\u{201D} don't work."
         case .microphone: return "Without it you can still type to Kiki; talking to her and hands-free \u{201C}Hey Kiki\u{201D} are off."
+        case .accessibility: return "Without it media keys for web players and \u{201C}explain this selection\u{201D} don't work."
+        case .automationSpotify: return "Without it the Island can't see or control the Spotify app."
+        case .automationMusic: return "Without it the Island can't see or control the Music app."
+        case .automationBrave: return "Without it Spotify playing in Brave won't show up."
+        case .notifications: return "Without it finished timers and waiting agents stay in the notch only."
         case .speech: return "Without it Kiki can't understand what you say. Typing still works."
         case .calendar: return "Without it the Island doesn't show meetings."
         case .bluetooth: return "Without it you won't see device connect notices or AirPods battery."
@@ -60,9 +68,10 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     /// The Settings page or activity that uses this permission, for "Used by …".
     public var usedBy: String {
         switch self {
-        case .automationSpotify, .automationBrave: return "Music"
+        case .automationSpotify, .automationMusic, .automationBrave: return "Music"
         case .accessibility: return "Music, Kiki voice"
         case .microphone, .speech: return "Kiki voice, Hands-free"
+        case .notifications: return "Timers, Agents"
         case .calendar: return "Calendar activity"
         case .bluetooth: return "Bluetooth activity"
         }
@@ -75,15 +84,21 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var settingsURL: URL {
         let anchor: String
         switch self {
-        case .automationSpotify, .automationBrave: anchor = "Privacy_Automation"
+        case .automationSpotify, .automationMusic, .automationBrave: anchor = "Privacy_Automation"
         case .accessibility: anchor = "Privacy_Accessibility"
         case .microphone: anchor = "Privacy_Microphone"
         case .speech: anchor = "Privacy_SpeechRecognition"
         case .calendar: anchor = "Privacy_Calendars"
         case .bluetooth: anchor = "Privacy_Bluetooth"
+        case .notifications: anchor = "Notifications"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
     }
+
+    /// Rows the welcome tour and the redesigned Permissions page lead with.
+    public static let setupOrder: [PermissionKind] = [
+        .microphone, .accessibility, .automationSpotify, .automationMusic, .automationBrave, .notifications,
+    ]
 }
 
 public enum PermissionState: String, Sendable, Equatable {
@@ -95,7 +110,7 @@ public enum PermissionState: String, Sendable, Equatable {
 
     public var label: String {
         switch self {
-        case .granted: return "Allowed"
+            case .granted: return "Granted"
         case .notDetermined: return "Not yet"
         case .denied: return "Denied"
         case .needsAppRunning: return "Open the app first"
@@ -130,18 +145,19 @@ public enum AutomationStatus {
 /// Which activities the user picked in onboarding (mirrors the preferences).
 public struct OnboardingChoices: Equatable, Sendable {
     public var spotifyApp: Bool, spotifyWeb: Bool, calendar: Bool, bluetooth: Bool, voice: Bool
-    public var spotifyInstalled: Bool, braveInstalled: Bool
+    public var spotifyInstalled: Bool, braveInstalled: Bool, musicInstalled: Bool
     public init(spotifyApp: Bool, spotifyWeb: Bool, calendar: Bool, bluetooth: Bool, voice: Bool = true,
-                spotifyInstalled: Bool = true, braveInstalled: Bool = true) {
+                spotifyInstalled: Bool = true, braveInstalled: Bool = true, musicInstalled: Bool = true) {
         self.spotifyApp = spotifyApp; self.spotifyWeb = spotifyWeb; self.calendar = calendar
         self.bluetooth = bluetooth; self.voice = voice
         self.spotifyInstalled = spotifyInstalled; self.braveInstalled = braveInstalled
+        self.musicInstalled = musicInstalled
     }
 }
 
 public enum OnboardingPlan {
     /// Current onboarding revision. Bump to show the tour again after a big change.
-    public static let version = 1
+    public static let version = 2
 
     public static func shouldShow(completedVersion: Int, developerSkip: Bool = false) -> Bool {
         !developerSkip && completedVersion < version
@@ -152,9 +168,11 @@ public enum OnboardingPlan {
         PermissionKind.allCases.filter { k in
             switch k {
             case .automationSpotify: return c.spotifyApp && c.spotifyInstalled
+            case .automationMusic: return c.musicInstalled
             case .automationBrave: return c.spotifyWeb && c.braveInstalled
             case .accessibility: return c.spotifyWeb || c.voice
             case .microphone, .speech: return c.voice
+            case .notifications: return true
             case .calendar: return c.calendar
             case .bluetooth: return c.bluetooth
             }
@@ -171,31 +189,53 @@ public enum OnboardingPlan {
 
 /// The welcome tour, in order. The app's OnboardingView shows one page per step.
 public enum OnboardingStep: Int, CaseIterable, Sendable {
-    case welcome, activities, permissions, handsFree, shortcut, done
+    case meet, ask, voice, setup, plan
 
     public var label: String {
         switch self {
-        case .welcome: return "Welcome"
-        case .activities: return "Activities"
-        case .permissions: return "Permissions"
-        case .handsFree: return "Hands-free"
-        case .shortcut: return "Talk to Kiki"
-        case .done: return "Done"
+        case .meet: return "Meet Kiki"
+        case .ask: return "Just ask"
+        case .voice: return "Pick a voice"
+        case .setup: return "Set up"
+        case .plan: return "Choose your plan"
+        }
+    }
+
+    public var headline: String {
+        switch self {
+        case .meet: return "Meet Kiki."
+        case .ask: return "Just ask."
+        case .voice: return "Pick a voice."
+        case .setup: return "Set up."
+        case .plan: return "Choose your plan."
+        }
+    }
+
+    public var blurb: String {
+        switch self {
+        case .meet: return "A small ghost in your notch. She listens, then she does the thing."
+        case .ask: return "Type what you want. Search, play a song, start a timer, save a note."
+        case .voice: return "Every spoken update uses this voice. You can change it later in Settings."
+        case .setup: return "Allow only what you need. You can skip any row and continue."
+        case .plan: return "Basic for the command panel. Pro when you want Kiki to talk back."
         }
     }
 
     /// The footer's main button.
     public var primaryTitle: String {
         switch self {
-        case .welcome: return "Get started"
-        case .done: return "Start using HeyKiki"
+        case .meet: return "Continue"
+        case .plan: return "Continue"
         default: return "Continue"
         }
     }
 
     /// Optional steps get a "Skip" button next to Continue.
-    public var isSkippable: Bool { self == .handsFree }
-    public var showsBack: Bool { self != .welcome && self != .done }
+    public var isSkippable: Bool { self == .setup || self == .voice }
+    public var skipTitle: String { self == .setup ? "Skip for now" : "Not now" }
+    public var showsBack: Bool { self != .meet }
+    /// Pages with live permission status (polled only while one of them is showing).
+    public var usesPermissions: Bool { self == .setup }
 
     public func moved(_ delta: Int) -> OnboardingStep? { OnboardingStep(rawValue: rawValue + delta) }
 

@@ -106,7 +106,11 @@ class ScriptablePlayerSource: MediaSource {
         let album = info["Album"] as? String ?? ""
         let trackID = (info["Track ID"] as? String) ?? (info["PersistentID"] as? NSNumber)?.stringValue
         var duration: Double?
-        if let n = (info["Duration"] as? NSNumber) ?? (info["Total Time"] as? NSNumber) { duration = n.doubleValue / 1000 }
+        if let n = info["Duration"] as? NSNumber {
+            duration = d.durationIsMilliseconds || n.doubleValue > 10_000 ? n.doubleValue / 1000 : n.doubleValue
+        } else if let n = info["Total Time"] as? NSNumber {
+            duration = n.doubleValue / 1000
+        }
         let position = (info["Playback Position"] as? NSNumber)?.doubleValue
         let sameTrack = current.map { $0.title == title && $0.artist == artist } ?? false
 
@@ -206,6 +210,29 @@ class ScriptablePlayerSource: MediaSource {
                 MainActor.assumeIsolated { self?.refresh() }
             }
         }
+    }
+}
+
+/// Apple Music (the Music app). Same verbs as Spotify; duration is in seconds, artwork is looked up.
+@MainActor
+final class MusicSource: ScriptablePlayerSource {
+    static let bundleID = "com.apple.Music"
+    static var isInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
+    static var isRunningNow: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+
+    init() {
+        super.init(Descriptor(
+            name: "Music", bundleID: Self.bundleID, notification: "com.apple.Music.playerInfo",
+            kind: .appleMusic, instanceID: "music", durationIsMilliseconds: false,
+            stateScript: """
+            tell application id "com.apple.Music"
+                set ps to player state as string
+                if ps is "stopped" then return "stopped"
+                set t to current track
+                return ps & linefeed & (name of t) & linefeed & (artist of t) & linefeed & (album of t) & linefeed & ((duration of t) as string) & linefeed & ((player position) as string) & linefeed & "" & linefeed & ((persistent ID of t) as string)
+            end tell
+            """,
+            hasArtworkURL: false))
     }
 }
 

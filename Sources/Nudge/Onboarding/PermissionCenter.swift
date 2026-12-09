@@ -5,6 +5,7 @@ import EventKit
 import Carbon
 import ApplicationServices
 import Combine
+import UserNotifications
 import NudgeCore
 
 /// Live status + "Grant" for every permission HeyKiki uses. Reads never prompt; only `grant` does.
@@ -19,6 +20,7 @@ final class PermissionCenter: ObservableObject {
     private var automationInFlight = false
 
     static let spotifyID = "com.spotify.client"
+    static let musicID = "com.apple.Music"
     /// Posted when any permission answer changes (watchers re-check right away instead of waiting).
     static let didChange = Notification.Name("lol.heykiki.app.permissionsChanged")
     static let braveID = "com.brave.Browser"
@@ -56,14 +58,38 @@ final class PermissionCenter: ObservableObject {
         s[.calendar] = Self.map(EKEventStore.authorizationStatus(for: .event))
         s[.bluetooth] = BluetoothWatcher.authorization
         if s != states { states = s; NotificationCenter.default.post(name: Self.didChange, object: nil) }
+        refreshNotifications()
         refreshAutomation()
         onRefresh?()
+    }
+
+    private func refreshNotifications() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let mapped: PermissionState
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: mapped = .granted
+            case .denied: mapped = .denied
+            default: mapped = .notDetermined
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    var s = self.states
+                    if s[.notifications] != mapped {
+                        s[.notifications] = mapped
+                        self.states = s
+                        NotificationCenter.default.post(name: Self.didChange, object: nil)
+                    }
+                }
+            }
+        }
     }
 
     private func refreshAutomation() {
         guard !automationInFlight else { return }
         automationInFlight = true
-        let targets: [(PermissionKind, String)] = [(.automationSpotify, Self.spotifyID), (.automationBrave, Self.braveID)]
+        let targets: [(PermissionKind, String)] = [
+            (.automationSpotify, Self.spotifyID), (.automationMusic, Self.musicID), (.automationBrave, Self.braveID),
+        ]
         let installed = targets.map { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.1) != nil }
         let running = targets.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0.1).isEmpty }
         DispatchQueue.global(qos: .utility).async {
@@ -112,8 +138,8 @@ final class PermissionCenter: ObservableObject {
         }
         if state.action == .openSettings { NSWorkspace.shared.open(kind.settingsURL); return }
         switch kind {
-        case .automationSpotify, .automationBrave:
-            let id = kind == .automationSpotify ? Self.spotifyID : Self.braveID
+        case .automationSpotify, .automationMusic, .automationBrave:
+            let id = Self.bundleID(for: kind) ?? Self.spotifyID
             DispatchQueue.global(qos: .userInitiated).async {
                 _ = Self.determineAutomation(bundleID: id, ask: true)   // shows "HeyKiki wants to control …"
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
@@ -136,6 +162,10 @@ final class PermissionCenter: ObservableObject {
             }
         case .bluetooth:
             BluetoothWatcher.requestPermission()
+        case .notifications:
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            }
         }
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -143,6 +173,7 @@ final class PermissionCenter: ObservableObject {
     static func bundleID(for kind: PermissionKind) -> String? {
         switch kind {
         case .automationSpotify: return spotifyID
+        case .automationMusic: return musicID
         case .automationBrave: return braveID
         default: return nil
         }

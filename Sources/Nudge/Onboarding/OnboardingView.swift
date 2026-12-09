@@ -1,12 +1,11 @@
 import SwiftUI
 import AppKit
+import AVFoundation
+import ServiceManagement
 import NudgeCore
 
-/// First-launch welcome: what the Island is, which activities to show, and a permission coach.
-/// Every toggle is bound straight to the real preferences, so choices apply immediately.
-/// Nothing is ever requested automatically: each permission waits for the user's "Allow" tap.
+/// First-launch welcome: illustrated hero, one headline, one grey sentence, pager dots, Back / Continue.
 struct OnboardingView: View {
-    /// The steps, labels and button titles live in NudgeCore (`OnboardingStep`), so they can be tested.
     typealias Page = OnboardingStep
 
     @ObservedObject var prefs: NudgePreferences
@@ -14,73 +13,108 @@ struct OnboardingView: View {
     @LocalState var page: Page
     var replayIntro: () -> Void = {}
     var finish: () -> Void
+    var license: LicenseManager?
+    var pro: ProController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @LocalState private var yearly = false
 
-    static let size = CGSize(width: 760, height: 640)
+    static let size = CGSize(width: 880, height: 620)
 
     var body: some View {
         ZStack {
             KikiCanvas().ignoresSafeArea()
             VStack(spacing: 0) {
-                ZStack {
+                hero
+                    .frame(height: page == .plan ? 132 : 188)
+                    .clipped()
+                VStack(spacing: 8) {
+                    Text(page.headline)
+                        .font(.system(size: 32, weight: .bold))
+                        .tracking(-1.0)
+                        .foregroundStyle(Kiki.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(page.blurb)
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(Kiki.ink2)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 520)
+                }
+                .padding(.top, 16)
+                .padding(.horizontal, 36)
+                Group {
                     switch page {
-                    case .welcome: WelcomePage(replayIntro: replayIntro)
-                    case .activities: ActivitiesPage(prefs: prefs)
-                    case .permissions: PermissionsPage(prefs: prefs, permissions: permissions)
-                    case .handsFree: HandsFreePage(prefs: prefs, permissions: permissions)
-                    case .shortcut: ShortcutPage(prefs: prefs)
-                    case .done: DonePage(prefs: prefs)
+                    case .meet: MeetPage(muted: $prefs.introMuted)
+                    case .ask: AskExamplesPage()
+                    case .voice: VoicePickPage(prefs: prefs, pro: pro)
+                    case .setup: SetupPage(prefs: prefs, permissions: permissions)
+                    case .plan: PlanPage(yearly: $yearly, current: pro?.planTier ?? .none)
                     }
                 }
                 .id(page)
-                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(x: 18)), removal: .opacity))
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .opacity.combined(with: .offset(x: 16)),
+                    removal: .opacity))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 44)
-                .padding(.top, 44)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 32)
+                .padding(.top, 8)
                 footer
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .environment(\.kikiIsGlass, prefs.theme == .glass)
+        .preferredColorScheme(prefs.theme.colorScheme)
         .onChange(of: page) { _, p in
             if p.usesPermissions { permissions.startPolling(owner: "tour") } else { permissions.stopPolling(owner: "tour") }
         }
         .onAppear { if page.usesPermissions { permissions.startPolling(owner: "tour") } }
         .onDisappear { permissions.stopPolling(owner: "tour") }
+        .focusable()
+        .onKeyPress(.leftArrow) { go(-1); return .handled }
+        .onKeyPress(.rightArrow) { go(1); return .handled }
+        .onKeyPress(.escape) { return .ignored }
+        .onKeyPress(.return) { page == .plan ? finish() : go(1); return .handled }
+    }
+
+    private var hero: some View {
+        ZStack(alignment: .top) {
+            KikiHeroSky()
+            NotchMock(mode: {
+                switch page {
+                case .meet: return .hello
+                case .ask: return .ask
+                case .voice: return .voice
+                case .setup: return .setup
+                case .plan: return .idle
+                }
+            }())
+        }
     }
 
     private var footer: some View {
-        ZStack {
-            HStack(spacing: 10) {
-                if page.showsBack {
-                    Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
-                        .keyboardShortcut(.leftArrow, modifiers: .command)
+        HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                ForEach(Page.allCases, id: \.self) { p in
+                    Circle()
+                        .fill(p == page ? Kiki.ink : Kiki.line)
+                        .frame(width: p == page ? 8 : 6, height: p == page ? 8 : 6)
                 }
-                Spacer()
-                if page.isSkippable {
-                    Button("Not now") { go(1) }.buttonStyle(KikiSecondaryButton())
-                        .accessibilityHint("Skips this step. You can turn it on later in Settings")
-                }
-                Button(page.primaryTitle) { page == .done ? finish() : go(1) }
-                    .buttonStyle(KikiPrimaryButton())
-                    .keyboardShortcut(.defaultAction)
-            }
-            VStack(spacing: 7) {
-                HStack(spacing: 5) {
-                    ForEach(Page.allCases, id: \.self) { p in
-                        Capsule().fill(p.rawValue <= page.rawValue ? Kiki.ink : Kiki.line)
-                            .frame(width: 26, height: 4)
-                    }
-                }
-                Text(page.progressText)
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Kiki.ink3)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count), \(page.label)")
+            Spacer()
+            if page.showsBack {
+                Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
+                    .keyboardShortcut(.cancelAction)
+            }
+            if page.isSkippable {
+                Button(page.skipTitle) { go(1) }.buttonStyle(KikiSecondaryButton())
+            }
+            Button(page == .plan ? "Continue" : page.primaryTitle) { page == .plan ? finish() : go(1) }
+                .buttonStyle(KikiPrimaryButton())
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
         .background(KikiSurface())
         .overlay(alignment: .top) { Rectangle().fill(Kiki.line).frame(height: 1) }
     }
@@ -91,374 +125,283 @@ struct OnboardingView: View {
     }
 }
 
-private extension OnboardingStep {
-    /// Pages with live permission status (polled only while one of them is showing).
-    var usesPermissions: Bool { self == .permissions || self == .handsFree }
+// MARK: - Hero sky (HeyKiki brand: sunrise wash, soft clouds — not pixel art)
+
+private struct KikiHeroSky: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.42, green: 0.62, blue: 0.92),
+                    Color(red: 0.72, green: 0.82, blue: 0.98),
+                    Color(red: 1.00, green: 0.78, blue: 0.48),
+                    Color(red: 1.00, green: 0.62, blue: 0.32),
+                ],
+                startPoint: .top, endPoint: .bottom)
+            RadialGradient(
+                colors: [Color.white.opacity(0.55), Color.white.opacity(0)],
+                center: .top, startRadius: 10, endRadius: 220)
+                .offset(x: 180, y: -40)
+            Circle()
+                .fill(Color.white.opacity(0.92))
+                .frame(width: 86, height: 86)
+                .blur(radius: 2)
+                .offset(x: 196, y: -28)
+            Circle()
+                .fill(Color(red: 1, green: 0.86, blue: 0.45).opacity(0.55))
+                .frame(width: 130, height: 130)
+                .blur(radius: 22)
+                .offset(x: 196, y: -28)
+            cloudBlob(80, 36, x: -240, y: 70, o: 0.78)
+            cloudBlob(140, 44, x: -160, y: 88, o: 0.88)
+            cloudBlob(90, 34, x: -90, y: 74, o: 0.7)
+            cloudBlob(120, 40, x: 150, y: 96, o: 0.82)
+            cloudBlob(70, 28, x: 240, y: 80, o: 0.65)
+            cloudBlob(200, 50, x: 20, y: 118, o: 0.9)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func cloudBlob(_ w: CGFloat, _ h: CGFloat, x: CGFloat, y: CGFloat, o: Double) -> some View {
+        Capsule()
+            .fill(Color.white.opacity(o))
+            .frame(width: w, height: h)
+            .blur(radius: 0.6)
+            .offset(x: x, y: y)
+    }
+}
+
+private struct NotchMock: View {
+    enum Mode { case hello, ask, voice, setup, idle }
+    var mode: Mode
+    @LocalState private var example = 0
+    private static let examples = [
+        "Find full stack courses on YouTube in Brave",
+        "I'm sad, play something",
+        "Save this: buy milk tomorrow",
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20, style: .continuous)
+                .fill(Color.black)
+                .frame(width: 380, height: mode == .idle ? 36 : 72)
+                .overlay(alignment: .top) {
+                    content.padding(.top, 12).padding(.horizontal, 16)
+                }
+        }
+        .onAppear {
+            guard mode == .ask else { return }
+            Timer.scheduledTimer(withTimeInterval: 2.4, repeats: true) { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { example = (example + 1) % Self.examples.count } }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch mode {
+        case .hello:
+            HStack(spacing: 10) {
+                KikiGhost(size: 28, style: .tile)
+                Text("Hi, I’m Kiki.").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                Spacer()
+            }
+        case .ask:
+            HStack(spacing: 8) {
+                Image(systemName: "sparkle").foregroundStyle(Kiki.sun)
+                Text(Self.examples[example])
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer()
+            }
+        case .voice:
+            HStack(spacing: 8) {
+                Image(systemName: "waveform").foregroundStyle(Kiki.sun)
+                Text("Every update, out loud.").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
+                Spacer()
+            }
+        case .setup:
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(red: 0.3, green: 0.85, blue: 0.5))
+                Text("Allow only what you need.").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
+                Spacer()
+            }
+        case .idle:
+            Capsule().fill(Color.white.opacity(0.18)).frame(width: 36, height: 4).padding(.top, 8)
+        }
+    }
 }
 
 // MARK: - Pages
 
-private struct WelcomePage: View {
-    var replayIntro: () -> Void = {}
+private struct MeetPage: View {
+    @Binding var muted: Bool
+    @LocalState private var caption = 0
+    @LocalState private var player = IntroAudio()
+    private let captions = KikiVoices.introCaptions
+
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 0)
-            KikiGhost(size: 56, style: .tile)
-            VStack(spacing: 8) {
-                Text("Meet HeyKiki").font(.system(size: 40, weight: .semibold)).tracking(-1.2).foregroundStyle(Kiki.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text("A tiny ghost in your notch that runs your Mac's day.")
-                    .font(.system(size: 16)).foregroundStyle(Kiki.ink2)
+        VStack(spacing: 12) {
+            Text(captions.indices.contains(caption) ? captions[caption] : captions[0])
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundStyle(Kiki.ink)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(Kiki.card))
+                .overlay(Capsule().strokeBorder(Kiki.line))
+            Button {
+                muted.toggle()
+                player.setMuted(muted)
+            } label: {
+                Label(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 12, weight: .semibold))
             }
-            IslandIllustration().padding(.top, 8)
-            HStack(spacing: 10) {
-                Feature(symbol: "music.note", tint: .green, title: "Music", text: "Spotify app or web")
-                Feature(symbol: "timer", tint: .orange, title: "Focus", text: "Timers in the notch")
-                Feature(symbol: "bell.badge.fill", tint: .blue, title: "Notices", text: "Downloads, battery, clips")
-                Feature(symbol: "waveform", tint: .purple, title: "Kiki", text: "Hold ⌃Space to talk")
-            }
-            .padding(.top, 6)
-            Text("Hover the notch to open the Island. Everything runs on this Mac.")
-                .font(.system(size: 12.5)).foregroundStyle(Kiki.ink3).padding(.top, 4)
-            Button("Say hi again", action: replayIntro)
-                .buttonStyle(KikiLinkButton())
-                .accessibilityHint("Kiki says hello from the notch again")
-            Spacer(minLength: 0)
+            .buttonStyle(KikiSecondaryButton(compact: true))
+            .accessibilityLabel(muted ? "Unmute intro" : "Mute intro")
         }
+        .onAppear {
+            player.onFinished = {
+                if caption < captions.count - 1 { caption += 1 }
+            }
+            player.playResource(KikiVoices.introResource, muted: muted)
+            captionCycle()
+        }
+        .onDisappear { player.stop() }
     }
 
-    private struct Feature: View {
-        let symbol: String, tint: KikiTint, title: String, text: String
-        var body: some View {
-            VStack(spacing: 7) {
-                KikiIconTile(symbol: symbol, tint: tint, size: 36)
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Kiki.ink)
-                Text(text).font(.system(size: 11)).foregroundStyle(Kiki.ink3).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func captionCycle() {
+        // Advance captions on a calm beat so they stay readable even if the WAV is missing.
+        Timer.scheduledTimer(withTimeInterval: 2.2, repeats: true) { t in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if caption < captions.count - 1 { caption += 1 } else { t.invalidate() }
+                }
             }
-            .frame(width: 132, height: 108)
-            .kikiGlass(radius: 16, opacity: 1)
         }
     }
 }
 
-private struct ActivitiesPage: View {
+private struct AskExamplesPage: View {
+    private let rows: [(String, String)] = [
+        ("magnifyingglass", "Find full stack courses on YouTube in Brave"),
+        ("music.note", "I'm sad, play something"),
+        ("note.text", "Save this: buy milk tomorrow"),
+    ]
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(rows, id: \.1) { row in
+                HStack(spacing: 12) {
+                    Image(systemName: row.0).font(.system(size: 14, weight: .semibold)).foregroundStyle(Kiki.sun).frame(width: 22)
+                    Text(row.1).font(.system(size: 14, weight: .medium)).foregroundStyle(Kiki.ink)
+                    Spacer()
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .kikiGlass(radius: 14, opacity: 0.8)
+            }
+        }
+        .frame(maxWidth: 520)
+    }
+}
+
+private struct VoicePickPage: View {
     @ObservedObject var prefs: NudgePreferences
+    var pro: ProController?
+    @LocalState private var preview = IntroAudio()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            PageHeader(title: "Pick what shows up",
-                       subtitle: "Turn on what you want in the notch. You can change it anytime in Settings.")
-            let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-            ScrollView {
-                LazyVGrid(columns: cols, spacing: 12) {
-                    ActivityCard(symbol: "music.note", tint: .green, title: "Spotify app", text: "Now playing + controls", on: $prefs.spotifyEnabled)
-                    ActivityCard(symbol: "globe", tint: .orange, title: "Spotify in Brave", text: "open.spotify.com, no add-on", on: $prefs.spotifyWebEnabled)
-                    ActivityCard(symbol: "timer", tint: .yellow, title: "Focus timer", text: "25/5 or custom, in the notch", on: $prefs.focusTimerEnabled)
-                    ActivityCard(symbol: "battery.75percent", tint: .green, title: "Battery", text: "Charger in/out, low battery", on: $prefs.batteryEnabled)
-                    ActivityCard(symbol: "arrow.down.circle.fill", tint: .blue, title: "Downloads", text: "When a file finishes", on: $prefs.downloadsEnabled)
-                    ActivityCard(symbol: "doc.on.clipboard.fill", tint: .purple, title: "Clipboard clips", text: "Copies, secrets skipped", on: $prefs.clipboardEnabled)
-                    ActivityCard(symbol: "calendar", tint: .red, title: "Calendar", text: "Next meeting + Join button", on: $prefs.calendarEnabled)
-                    ActivityCard(symbol: "speaker.wave.2.fill", tint: .teal, title: "Volume", text: "Volume level in the notch", on: $prefs.volumeHUDEnabled)
-                    ActivityCard(symbol: "headphones", tint: .sky, title: "Bluetooth", text: "AirPods & devices connect", on: $prefs.bluetoothEnabled)
-                }
-                .padding(.bottom, 6).padding(.horizontal, 2)
-            }
-            .scrollIndicators(.never)
-        }
-    }
-
-    private struct ActivityCard: View {
-        let symbol: String, tint: KikiTint, title: String, text: String
-        @Binding var on: Bool
-        var body: some View {
+        VStack(spacing: 10) {
             HStack(spacing: 12) {
-                KikiIconTile(symbol: symbol, tint: tint, size: 36, dimmed: !on)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Kiki.ink)
-                    Text(text).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Kiki.sun)
-            }
-            .padding(12)
-            .kikiGlass(radius: 16, opacity: on ? 0.74 : 0.55, shadow: on)
-            .contentShape(Rectangle())
-            .onTapGesture { on.toggle() }
-        }
-    }
-}
-
-private struct PermissionsPage: View {
-    @ObservedObject var prefs: NudgePreferences
-    @ObservedObject var permissions: PermissionCenter
-
-    private var kinds: [PermissionKind] {
-        OnboardingPlan.permissions(for: OnboardingChoices(
-            spotifyApp: prefs.spotifyEnabled, spotifyWeb: prefs.spotifyWebEnabled, calendar: prefs.calendarEnabled,
-            bluetooth: prefs.bluetoothEnabled, voice: true,
-            spotifyInstalled: SpotifySource.isInstalled, braveInstalled: SpotifyWebSource.isBraveInstalled))
-    }
-
-    var body: some View {
-        let ks = kinds
-        let granted = ks.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
-        VStack(alignment: .leading, spacing: 14) {
-            PageHeader(title: "Kiki asks first",
-                       subtitle: "Nothing turns on by itself. Tap Allow and macOS shows its own prompt. Grant only what you need.")
-            KikiPermissionProgress(granted: granted, total: ks.count)
-                .padding(.horizontal, 14).padding(.vertical, 11)
-                .kikiGlass(radius: 14, opacity: 1, shadow: false)
-            ScrollView {
-                VStack(spacing: 9) {
-                    ForEach(ks) { k in
-                        KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        if prefs.downloadsEnabled {
-                            Label("Downloads: macOS asks the first time HeyKiki looks at your Downloads folder.", systemImage: "arrow.down.circle")
-                        }
-                        Label("Microphone, Speech and Accessibility are optional - only for talking to Kiki and media keys.", systemImage: "info.circle")
-                        Label("Change any of these later in Settings › Permissions.", systemImage: "gearshape")
-                    }
-                    .font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4).padding(.horizontal, 4)
-                }
-                .padding(.bottom, 6).padding(.horizontal, 2)
-            }
-            .scrollIndicators(.never)
-        }
-    }
-}
-
-private struct HandsFreePage: View {
-    @ObservedObject var prefs: NudgePreferences
-    @ObservedObject var permissions: PermissionCenter
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            PageHeader(title: "Say \u{201C}Hey Kiki\u{201D}",
-                       subtitle: "Optional. Instead of pressing a key, just say \u{201C}Hey Kiki\u{201D} and ask. You can skip this and turn it on later.")
-            HStack(alignment: .top, spacing: 16) {
-                KikiIconTile(symbol: "ear.fill", tint: .pink, size: 44, dimmed: !prefs.handsFree)
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(isOn: $prefs.handsFree) {
-                        Text("Hands-free: say \u{201C}Hey Kiki\u{201D}").font(Kiki.heading(15)).foregroundStyle(Kiki.ink)
-                    }
-                    .toggleStyle(.switch).tint(Kiki.sun)
-                    .accessibilityHint("Turning this on asks for the microphone and speech recognition if they aren't allowed yet")
-                    Text("The microphone stays open while this is on, and macOS shows its orange microphone dot. Kiki listens on this Mac only; nothing is recorded or sent anywhere. Turning it on asks for the microphone and speech recognition.")
-                        .font(.system(size: 12.5)).foregroundStyle(Kiki.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(16)
-            .kikiGlass(radius: 18, opacity: prefs.handsFree ? 0.74 : 0.6, shadow: prefs.handsFree)
-            if prefs.handsFree {
-                VStack(spacing: 9) {
-                    ForEach([PermissionKind.microphone, .speech]) { k in
-                        KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
-                    }
-                }
-                .transition(.opacity)
-            }
-            Text("Try it later with: \u{201C}Hey Kiki, what time is it?\u{201D}")
-                .font(.system(size: 12.5)).foregroundStyle(Kiki.ink3)
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// Teaches the voice shortcut with big keycaps.
-private struct ShortcutPage: View {
-    @ObservedObject var prefs: NudgePreferences
-
-    var body: some View {
-        VStack(spacing: 18) {
-            Spacer(minLength: 0)
-            Text("Talk to Kiki anytime").font(.system(size: 32, weight: .semibold)).tracking(-0.9).foregroundStyle(Kiki.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text("Press the shortcut, say what you need, press it again when you're done.")
-                .font(.system(size: 15)).foregroundStyle(Kiki.ink2)
-            HStack(spacing: 12) {
-                ForEach(Array(keycaps.enumerated()), id: \.offset) { i, cap in
-                    if i > 0 { Text("+").font(.system(size: 22, weight: .medium)).foregroundStyle(Kiki.ink3) }
-                    Keycap(symbol: cap.symbol, name: cap.name, wide: cap.wide)
-                }
-            }
-            .padding(.vertical, 10)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Shortcut: \(KeySpeech.spoken(prefs.voiceShortcutLabel))")
-            VStack(alignment: .leading, spacing: 10) {
-                Step(n: 1, text: "Press \(prefs.voiceShortcutLabel). Kiki opens from the notch and listens.")
-                Step(n: 2, text: "Say it: \u{201C}Pause the music\u{201D}, \u{201C}Set a timer for 10 minutes\u{201D}, \u{201C}What's on my calendar?\u{201D}")
-                Step(n: 3, text: "Press \(prefs.voiceShortcutLabel) again to send. Esc cancels.")
-            }
-            .padding(18)
-            .frame(maxWidth: 520, alignment: .leading)
-            .kikiGlass(radius: 18, opacity: 0.66)
-            if !prefs.voiceShortcutNote.isEmpty {
-                Text(prefs.voiceShortcutNote).font(.system(size: 12)).foregroundStyle(Kiki.amber)
-            }
-            Text("Prefer typing? Open the Island and click Type. Change the shortcut in Settings \u{203A} Kiki voice.")
-                .font(.system(size: 12.5)).foregroundStyle(Kiki.ink3)
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// "⌃Space" -> [⌃ control] [Space]; "⌃⌥M" -> [⌃] [⌥] [M].
-    private var keycaps: [(symbol: String, name: String, wide: Bool)] {
-        var caps: [(String, String, Bool)] = []
-        var rest = ""
-        for ch in prefs.voiceShortcutLabel {
-            switch ch {
-            case "\u{2303}": caps.append(("\u{2303}", "control", false))
-            case "\u{2325}": caps.append(("\u{2325}", "option", false))
-            case "\u{2318}": caps.append(("\u{2318}", "command", false))
-            case "\u{21E7}": caps.append(("\u{21E7}", "shift", false))
-            default: rest.append(ch)
-            }
-        }
-        if !rest.isEmpty { caps.append((rest == "Space" ? "" : rest, rest == "Space" ? "space" : "", rest == "Space")) }
-        return caps.map { (symbol: $0.0, name: $0.1, wide: $0.2) }
-    }
-
-    private struct Keycap: View {
-        let symbol: String, name: String, wide: Bool
-        var body: some View {
-            VStack(alignment: wide ? .center : .leading, spacing: 2) {
-                if !symbol.isEmpty { Text(symbol).font(.system(size: 26, weight: .medium)).foregroundStyle(Kiki.ink) }
-                if !name.isEmpty { Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(Kiki.ink3) }
-            }
-            .padding(10)
-            .frame(width: wide ? 210 : 72, height: 72, alignment: wide ? .bottom : .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kiki.card)
-                    .shadow(color: .black.opacity(0.10), radius: 0, y: 3)
-                    .shadow(color: .black.opacity(0.05), radius: 6, y: 4))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
-        }
-    }
-
-    private struct Step: View {
-        let n: Int, text: String
-        var body: some View {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("\(n)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Kiki.onPrimary)
-                    .frame(width: 22, height: 22).background(Circle().fill(Kiki.ink))
-                    .accessibilityHidden(true)
-                Text(text).font(.system(size: 13.5)).foregroundStyle(Kiki.ink).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-}
-
-private struct DonePage: View {
-    @ObservedObject var prefs: NudgePreferences
-    var body: some View {
-        VStack(spacing: 16) {
-            Spacer(minLength: 0)
-            KikiGhost(size: 56, style: .tile)
-            VStack(spacing: 8) {
-                Text("You're all set").font(.system(size: 36, weight: .semibold)).tracking(-1.0).foregroundStyle(Kiki.ink)
-                Text("Kiki now lives in your notch.").font(.system(size: 16)).foregroundStyle(Kiki.ink2)
-            }
-            VStack(spacing: 12) {
-                Tip(keys: "Hover", symbol: "cursorarrow.motionlines", text: "Move the pointer to the notch to open the Island")
-                Tip(keys: "⌃⌥N", symbol: "keyboard", text: "Show or hide the Island from anywhere")
-                Tip(keys: prefs.voiceShortcutLabel, symbol: "waveform", text: "Talk to Kiki - press again when you're done")
-                Tip(keys: "Ghost", symbol: "menubar.rectangle", text: "The ghost in the menu bar has Settings and this tour")
-            }
-            .padding(18)
-            .frame(maxWidth: 500)
-            .kikiGlass(radius: 20, opacity: 0.62)
-            .padding(.top, 6)
-            Spacer(minLength: 0)
-        }
-    }
-
-    private struct Tip: View {
-        let keys: String, symbol: String, text: String
-        var body: some View {
-            HStack(spacing: 14) {
-                Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Kiki.ink)
-                    .padding(.horizontal, 9).frame(width: 96, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Kiki.selection))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Kiki.line))
-                Text(text).font(.system(size: 13)).foregroundStyle(Kiki.ink)
-                Spacer()
-                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Kiki.ink3)
-            }
-        }
-    }
-}
-
-// MARK: - Shared pieces
-
-private struct PageHeader: View {
-    let title: String, subtitle: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Kiki.ink)
-            Text(subtitle).font(.system(size: 13.5)).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.bottom, 4)
-    }
-}
-
-/// A still drawing of the Island under a notch - illustrative only, not live content.
-private struct IslandIllustration: View {
-    var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Kiki.card)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Kiki.line, lineWidth: 1))
-                .overlay(alignment: .top) {
-                    // A faint menu bar.
-                    HStack(spacing: 10) {
-                        Image(systemName: "apple.logo").font(.system(size: 9))
-                        Capsule().fill(Kiki.ink.opacity(0.25)).frame(width: 26, height: 4)
-                        Capsule().fill(Kiki.ink.opacity(0.18)).frame(width: 20, height: 4)
-                        Spacer()
-                        Capsule().fill(Kiki.ink.opacity(0.18)).frame(width: 18, height: 4)
-                        Capsule().fill(Kiki.ink.opacity(0.25)).frame(width: 30, height: 4)
-                    }
-                    .foregroundStyle(Kiki.ink.opacity(0.5))
-                    .padding(.horizontal, 14).frame(height: 22)
-                }
-                .frame(width: 460, height: 128)
-            UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
-                .fill(Color.black)
-                .frame(width: 340, height: 96)
-                .shadow(color: Color(red: 1, green: 0.6, blue: 0.3).opacity(0.3), radius: 18, y: 6)
-                .overlay(alignment: .top) {
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(red: 1, green: 0.55, blue: 0.35), Color(red: 1, green: 0.80, blue: 0.40)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .overlay(Image(systemName: "music.note").font(.system(size: 18, weight: .bold)).foregroundStyle(.white.opacity(0.9)))
-                            .frame(width: 52, height: 52)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Capsule().fill(Color.white.opacity(0.92)).frame(width: 124, height: 8)
-                            Capsule().fill(Color.white.opacity(0.45)).frame(width: 82, height: 7)
-                            HStack(spacing: 15) {
-                                Image(systemName: "backward.fill"); Image(systemName: "pause.fill"); Image(systemName: "forward.fill")
-                            }
-                            .font(.system(size: 11)).foregroundStyle(Color.white).padding(.top, 3)
-                        }
-                        Spacer()
-                        HStack(spacing: 2.5) {
-                            ForEach([10.0, 16, 8, 13], id: \.self) { h in
-                                Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.8, blue: 0.4), Color(red: 1, green: 0.5, blue: 0.3)],
-                                                              startPoint: .top, endPoint: .bottom)).frame(width: 3, height: h)
+                ForEach(KikiVoices.all) { v in
+                    let on = prefs.kikiVoice == v.id
+                    VStack(spacing: 8) {
+                        ZStack(alignment: .topTrailing) {
+                            Circle()
+                                .fill(LinearGradient(colors: [Color(red: 0.4, green: 0.9, blue: 0.7), Color(red: 0.2, green: 0.7, blue: 0.85)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 48, height: 48)
+                                .overlay(Image(systemName: "waveform").font(.system(size: 16, weight: .bold)).foregroundStyle(.white))
+                            if on {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Kiki.green).offset(x: 6, y: -6)
                             }
                         }
+                        Text(v.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Kiki.ink)
+                        Text(v.blurb).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
+                        Button {
+                            prefs.kikiVoice = v.id
+                            preview.playResource(v.previewResource)
+                        } label: {
+                            Label("Preview", systemImage: "play.fill")
+                        }
+                        .buttonStyle(KikiPrimaryButton(compact: true))
+                        .opacity(on ? 1 : 0.85)
                     }
-                    .padding(.horizontal, 18).padding(.top, 28)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .kikiGlass(radius: 18, opacity: on ? 0.9 : 0.65, shadow: on)
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(on ? Kiki.ink : Kiki.line, lineWidth: on ? 2 : 1))
+                    .contentShape(Rectangle())
+                    .onTapGesture { prefs.kikiVoice = v.id }
                 }
+            }
+            Text("Pro").font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(Kiki.onPrimary)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Capsule().fill(Kiki.ink))
+            Text("Voice replies are Pro. You can change this later in Settings.")
+                .font(.system(size: 12)).foregroundStyle(Kiki.ink3)
         }
-        .accessibilityHidden(true)
+        .onDisappear { preview.stop() }
+    }
+}
+
+private struct SetupPage: View {
+    @ObservedObject var prefs: NudgePreferences
+    @ObservedObject var permissions: PermissionCenter
+    @LocalState private var launchAtLogin = SMAppService.mainApp.status == .enabled
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                ForEach(PermissionKind.setupOrder) { k in
+                    KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
+                }
+                loginRow
+            }
+            .padding(.bottom, 8)
+        }
+        .scrollIndicators(.never)
+        .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    private var loginRow: some View {
+        HStack(spacing: 14) {
+            KikiIconTile(symbol: "power", tint: .gray, size: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Open at login").font(Kiki.heading(14)).foregroundStyle(Kiki.ink)
+                Text("Starts with your Mac and waits in the notch.").font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+            }
+            Spacer()
+            Toggle("Open at login", isOn: Binding(
+                get: { launchAtLogin },
+                set: { on in
+                    do {
+                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                        launchAtLogin = on
+                    } catch { launchAtLogin = SMAppService.mainApp.status == .enabled }
+                }))
+            .toggleStyle(.switch).labelsHidden().tint(Kiki.sun)
+        }
+        .padding(.horizontal, 15).padding(.vertical, 13)
+        .kikiGlass(radius: 16, opacity: 0.74)
+    }
+}
+
+private struct PlanPage: View {
+    @Binding var yearly: Bool
+    var current: PlanTier
+    var body: some View {
+        PlanCards(yearly: yearly, onYearly: { yearly = $0 }, current: current, compact: true)
     }
 }

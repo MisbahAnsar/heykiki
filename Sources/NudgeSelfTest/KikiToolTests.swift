@@ -49,7 +49,7 @@ private func exampleMappingTests() {
 
     // "I'm sad, I want to listen to a song"
     let mood = KikiTool.parse(name: "spotify_play", argumentsJSON: #"{"mood":"sad"}"#)
-    if case .run(.actions(let a)) = mood, a == [.playMusic("upbeat happy hits", app: "Spotify")] {
+    if case .run(.actions(let a)) = mood, a == [.playMusic("upbeat happy hits", app: nil)] {
         check(true, "tools: sad mood plays cheerful search")
     } else { check(false, "tools: sad mood plays cheerful search") }
     check(SpotifyMood.searchQuery("sad").contains("upbeat") && !SpotifyMood.searchQuery("sad").contains("spotify:"), "tools: mood is a search query, not an invented URI")
@@ -136,11 +136,11 @@ private func proLockTests() {
         if case .run(let v) = KikiTool.parse(name: name, argumentsJSON: json) { return v.proIntent }
         return nil
     }
-    check(intent("browser_search", #"{"query":"x"}"#)?.requiresPro == true, "tools: web search is Pro like the command")
-    check(intent("open_app", #"{"name":"Spotify"}"#)?.requiresPro == true, "tools: open app is Pro like the command")
-    check(intent("spotify_play", #"{"mood":"sad"}"#)?.requiresPro == ProIntent.control([.playMusic("x", app: "Spotify")]).requiresPro,
-          "tools: spotify has the same Pro rule as \"play … on Spotify\"")
-    check(intent("save_note", #"{"text":"milk","destination":"kiki"}"#)?.requiresPro == true, "tools: saving is Pro like capture")
+    check(intent("browser_search", #"{"query":"x"}"#)?.requiresPro == false, "tools: web search is Basic")
+    check(intent("open_app", #"{"name":"Spotify"}"#)?.requiresPro == false, "tools: open app is Basic")
+    check(intent("spotify_play", #"{"mood":"sad"}"#)?.requiresPro == ProIntent.control([.playMusic("x", app: nil)]).requiresPro,
+          "tools: spotify has the same Pro rule as \"play …\"")
+    check(intent("save_note", #"{"text":"milk","destination":"kiki"}"#)?.requiresPro == false, "tools: saving is Basic")
     check(intent("set_timer", #"{"minutes":5}"#)?.requiresPro == false, "tools: timer stays free like the command")
     check(intent("save_note", #"{"text":"milk"}"#) == nil, "tools: a question back needs no Pro check")
 }

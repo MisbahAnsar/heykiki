@@ -58,7 +58,7 @@ public enum KikiTool {
             if let mood, !mood.isEmpty { q = SpotifyMood.searchQuery(mood) }
             else if let query, !query.isEmpty { q = query }
             else { return .reject("spotify needs a query or mood") }
-            return .run(.actions([.playMusic(q, app: "Spotify")]))
+            return .run(.actions([.playMusic(q, app: nil)]))
         case "media_control":
             guard let a = string(args["action"])?.lowercased(), let m = RuleMedia(rawValue: a) else {
                 return .reject("media action must be play, pause, next or previous")

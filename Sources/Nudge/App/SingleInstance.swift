@@ -17,12 +17,16 @@ enum SingleInstance {
         return SingleInstancePolicy.shouldExit(me: me, others: others)
     }
 
+    /// The running copy opens Settings when a second launch (Spotlight, Dock, Finder) is attempted.
+    static let reopenNotification = Notification.Name("lol.heykiki.app.reopen")
+
     /// Call first thing in `main`: exits quietly when an older copy is running.
     static func exitIfAlreadyRunning() {
         guard shouldExit() else { return }
         Log.app.notice("HeyKiki is already running; exiting duplicate instance")
         ErrorLog.info("A second copy started and quit (one Island only)", category: "lifecycle")
-        // Let the log line reach the disk before exiting.
+        DistributedNotificationCenter.default().postNotificationName(
+            reopenNotification, object: Bundle.main.bundleIdentifier, userInfo: nil, deliverImmediately: true)
         ErrorLog.flush()
         exit(0)
     }

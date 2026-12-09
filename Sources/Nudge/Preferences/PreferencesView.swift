@@ -50,6 +50,8 @@ struct PreferencesView: View {
         .background { KikiCanvas().ignoresSafeArea() }
         .background { SettingsKeyboardShortcuts(router: router, reduceMotion: reduceMotion) }
         .environment(\.kikiIsGlass, prefs.theme == .glass)
+        .preferredColorScheme(prefs.theme.colorScheme)
+        .id(prefs.theme)
         .tint(Kiki.sun)
         .onChange(of: router.tab) { _, t in
             if t == .permissions || t == .handsFree { permissions.startPolling(owner: "settings") } else { permissions.stopPolling(owner: "settings") }
@@ -180,7 +182,7 @@ private struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 22)
+                KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 26)
                 Text(tab.title).font(.system(size: 13.5, weight: selected ? .semibold : .medium, design: .rounded))
                     .foregroundStyle(Kiki.ink)
                 Spacer(minLength: 4)
@@ -226,40 +228,26 @@ private struct PermissionsTab: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
 
-    private let groups: [(title: String, note: String, kinds: [PermissionKind])] = [
-        ("Music", "So the Island can show and control what's playing.", [.automationSpotify, .automationBrave]),
-        ("Kiki voice and hands-free", "Optional. Only used when you talk to Kiki, say \u{201C}Hey Kiki\u{201D} or press a media key.", [.microphone, .speech, .accessibility]),
-        ("Activities", "Only needed if you turn these activities on.", [.calendar, .bluetooth]),
-    ]
-
     var body: some View {
-        let all = PermissionKind.allCases
-        let granted = all.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
+        let kinds = PermissionKind.setupOrder + PermissionKind.allCases.filter { !PermissionKind.setupOrder.contains($0) }
+        let granted = kinds.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 16) {
                     KikiGhost(size: 48, style: .tile)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Tap Allow and macOS shows its own prompt. If you said no before, the button opens the right page in System Settings.")
+                        Text("Tap Allow and macOS shows its own prompt. Skip any row and continue — you can come back here any time. Status refreshes when you return from System Settings.")
                             .font(.system(size: 12.5)).foregroundStyle(Kiki.ink2)
                             .fixedSize(horizontal: false, vertical: true)
-                        KikiPermissionProgress(granted: granted, total: all.count)
+                        KikiPermissionProgress(granted: granted, total: kinds.count)
                     }
                 }
                 .padding(16)
                 .kikiGlass(radius: 18, opacity: 0.66)
 
-                ForEach(groups, id: \.title) { g in
-                    VStack(alignment: .leading, spacing: 9) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(g.title).font(Kiki.heading(15)).foregroundStyle(Kiki.ink)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(g.note).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
-                        }
-                        .padding(.leading, 4)
-                        ForEach(g.kinds) { k in
-                            KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined, showsDetail: true) { permissions.grant(k) }
-                        }
+                VStack(spacing: 9) {
+                    ForEach(kinds) { k in
+                        KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined, showsDetail: true) { permissions.grant(k) }
                     }
                 }
 
@@ -290,6 +278,22 @@ private struct MediaTab: View {
 
     var body: some View {
         Form {
+            Section("Preferred music app") {
+                Picker("Preferred music app", selection: $prefs.preferredMusicApp) {
+                    ForEach(PreferredMusicApp.allCases) { Text($0.title).tag($0) }
+                }
+                Text("“I'm sad, play something” uses this app. Automatic picks whichever is installed or already running.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Apple Music") {
+                Toggle("Apple Music (Music app)", isOn: $prefs.appleMusicEnabled)
+                LabeledContent("Status") {
+                    Text(MusicSource.isInstalled ? (MusicSource.isRunningNow ? "Running" : "Installed, not running") : "Music is not installed")
+                        .foregroundStyle(.secondary)
+                }
+                Text("Same play, pause and skip as Spotify, through the Music app's scripting interface. macOS asks once for Automation. No Apple ID is used.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Spotify app") {
                 Toggle("Spotify (desktop app)", isOn: $prefs.spotifyEnabled)
                 LabeledContent("Status") {
@@ -521,6 +525,11 @@ private struct AssistantTab: View {
                 }
                 Toggle("Enable voice shortcut (hold ⌃Space to talk)", isOn: $prefs.aiVoiceShortcut)
                 Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
+                Picker("Voice", selection: $prefs.kikiVoice) {
+                    ForEach(KikiVoices.all) { v in Text("\(v.name) — \(v.blurb)").tag(v.id) }
+                }
+                Text("Pro. Spoken replies and alerts use this voice. Preview clips are bundled; changing it does not call the network.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Pause music while I talk to Kiki, then resume it", isOn: $prefs.pauseMusicWhileTalking)
                 LabeledContent("Hands-free \u{201C}Hey Kiki\u{201D}") {
                     HStack(spacing: 10) {

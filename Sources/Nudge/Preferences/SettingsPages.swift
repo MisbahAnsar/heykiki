@@ -30,6 +30,8 @@ struct GeneralTab: View {
                         }
                     }
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(Kiki.red) }
+                Toggle("Show in Dock", isOn: $prefs.showInDock)
+                    .help("When off, HeyKiki runs from the notch and the menu bar only.")
                 Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
             }
             Section("Keyboard") {

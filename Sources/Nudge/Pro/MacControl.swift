@@ -52,6 +52,8 @@ final class ActionRunner {
     var startTimer: (Int) -> Void = { _ in }
     weak var pro: ProController?
     weak var ducker: MusicDucker?
+    /// "Spotify" or "Music". Nil app on playMusic uses this.
+    var preferredMusicApp: () -> String? = { nil }
     /// The app the last "open …" brought forward: typing and key presses go there.
     private var targetPID: pid_t?
 
@@ -365,7 +367,8 @@ final class ActionRunner {
     }
 
     private func play(_ query: String, in app: String?) async throws -> String {
-        let wantsMusic = app?.lowercased() == "music"
+        let resolved = (app?.isEmpty == false ? app : preferredMusicApp()) ?? app
+        let wantsMusic = resolved?.lowercased() == "music"
         let spotify = AppLocator.find("Spotify")
         if !wantsMusic, let spotify {
             try await spotifyPlay(query, url: spotify.url)

@@ -69,6 +69,39 @@ rm -f "$DMG" "$RW"; hdiutil create -volname HeyKiki -srcfolder "$STAGE" -ov -for
 hdiutil attach "$RW" -mountpoint "$MNT" -nobrowse -noverify -noautoopen -quiet
 cp "$APP/Contents/Resources/AppIcon.icns" "$MNT/.VolumeIcon.icns"
 SetFile -a C "$MNT"; SetFile -a V "$MNT/.VolumeIcon.icns"
+mkdir -p "$MNT/.background"
+if [ ! -f Resources/dmg-background.png ]; then
+  swift scripts/make-dmg-background.swift Resources/dmg-background.png || true
+fi
+if [ -f Resources/dmg-background.png ]; then
+  cp Resources/dmg-background.png "$MNT/.background/background.png"
+  SetFile -a V "$MNT/.background"
+fi
+# Icon positions: HeyKiki.app on the left, Applications alias on the right, window sized to the background.
+osascript <<'APPLESCRIPT' || true
+tell application "Finder"
+  tell disk "HeyKiki"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set bounds of container window to {120, 120, 660, 480}
+    set opts to icon view options of container window
+    set arrangement of opts to not arranged
+    set icon size of opts to 128
+    try
+      set background picture of opts to file ".background:background.png"
+    end try
+    delay 0.4
+    set position of item "HeyKiki.app" to {150, 180}
+    set position of item "Applications" to {390, 180}
+    close
+    open
+    update without registering applications
+    delay 1
+  end tell
+end tell
+APPLESCRIPT
 VOLINFO="$(GetFileInfo "$MNT")"   # captured first: grep -q on a pipe can trip pipefail
 case "$VOLINFO" in *"attributes: "*C*) ;; *) echo "volume custom-icon flag not set" >&2; hdiutil detach "$MNT" -quiet; exit 1 ;; esac
 sync; hdiutil detach "$MNT" -quiet; rmdir "$MNT"

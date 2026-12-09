@@ -7,6 +7,7 @@ extension MediaSourceKind {
     var tint: Color {
         switch self {
         case .spotify, .spotifyWeb: return Color(red: 0.12, green: 0.84, blue: 0.38)
+        case .appleMusic: return Color(red: 0.98, green: 0.34, blue: 0.45)
         case .mock: return Color(red: 0.55, green: 0.62, blue: 1.0)
         }
     }

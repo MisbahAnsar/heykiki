@@ -244,7 +244,7 @@ final class HandsFreeCoordinator {
         guard let app, let ai = app.ai else { return }
         let snap = ai.snapshot
         let inputs = HandsFreePolicy.Inputs(
-            enabled: app.prefs.handsFree,
+            enabled: app.prefs.handsFree && app.pro.isUnlocked,
             micAuthorized: VoiceCapture.micStatus == .authorized,
             speechAuthorized: VoiceCapture.speechStatus == .authorized,
             stage: snap.stage == .idle ? nil : snap.stage,

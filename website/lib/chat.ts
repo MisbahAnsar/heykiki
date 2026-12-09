@@ -20,7 +20,6 @@ export const CHAT_TOOL_NAMES = [
 
 export const CHAT_MAX_PROMPT = 4_000
 export const CHAT_PER_MINUTE = 20
-export const CHAT_PER_DAY = 80
 export const CHAT_MINUTE_MS = 60_000
 export const CHAT_DAY_MS = 24 * 60 * 60 * 1_000
 
@@ -78,8 +77,8 @@ export function chatUpstreamBody(prompt: string, model: string, tools?: unknown[
 }
 
 /**
- * Rate-limit bucket. A licence instance only counts once the server verified it; anyone else (free users,
- * a made-up x-heykiki-instance header, the Dodo-outage pass) is counted by IP, like /api/speak.
+ * Rate-limit bucket. A licence instance only counts once the server verified it; anyone else
+ * (a made-up x-heykiki-instance header, the Dodo-outage pass) is counted by IP, like /api/speak.
  */
 export function chatClientKey(ent: Entitlement, ip: string): string {
   return ent.ok && ent.instance ? `licence:${ent.instance}` : `ip:${ip}`

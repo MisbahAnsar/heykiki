@@ -84,8 +84,8 @@ public enum RuleAction: Codable, Equatable, Sendable {
     /// Needs Pro (the rest is part of the free app: notices, music, volume, timers).
     public var requiresPro: Bool {
         switch self {
-        case .openApp, .openURL, .runShortcut, .mode, .brief, .speak, .typeText, .pressKey, .openSite, .webSearch, .newTab: return true
-        case .notify, .media, .volume, .startTimer, .playMusic: return false
+        case .runShortcut, .mode, .brief, .speak, .typeText, .pressKey: return true
+        case .notify, .media, .volume, .startTimer, .playMusic, .openApp, .openURL, .openSite, .webSearch, .newTab: return false
         }
     }
 

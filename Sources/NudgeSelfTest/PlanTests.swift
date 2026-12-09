@@ -1,0 +1,43 @@
+import Foundation
+import NudgeCore
+
+func planTests() {
+    check(PlanCatalog.basicMonthly == "pdt_0Ns1MTt5XGrsmK02e81s3", "plan: basic monthly id")
+    check(PlanCatalog.proYearly == "pdt_0Nthfy6Cny4S9YY1TIStk", "plan: pro yearly id")
+    check(PlanCatalog.resolve(productID: PlanCatalog.proMonthly, metadataPlan: "pro", entitlement: nil) == .pro, "plan: metadata pro")
+    check(PlanCatalog.resolve(productID: PlanCatalog.basicMonthly, metadataPlan: "basic", entitlement: nil) == .basic, "plan: metadata basic")
+    check(PlanCatalog.resolve(productID: PlanCatalog.basicMonthly, metadataPlan: "basic",
+                              entitlement: "HeyKiki Pro License Key") == .pro, "plan: Pro entitlement wins over Basic product")
+    check(PlanCatalog.resolve(productID: nil, metadataPlan: nil, entitlement: nil, existing: nil) == .pro, "plan: unknown defaults to Pro")
+    let old = LicenseRecord(key: "k", instanceID: "i", activatedAt: Date(), lastValidAt: Date())
+    check(old.tier == .pro, "plan: missing plan field stays Pro")
+    check(LicenseRecord(key: "k", instanceID: "i", activatedAt: Date(), lastValidAt: Date(), plan: "basic").tier == .basic, "plan: stored basic")
+    check(PlanGate.allows(.commandPanel, tier: .basic) && PlanGate.allows(.typedChat, tier: .basic), "plan: basic has panel and chat")
+    check(!PlanGate.allows(.voiceIn, tier: .basic) && PlanGate.allows(.voiceIn, tier: .pro), "plan: voice is Pro")
+    check(!PlanGate.allows(.commandPanel, tier: .none), "plan: no plan has no panel")
+    check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Ask"], "panel: tabs")
+    check(CommandTile.matching("").count == CommandTile.allCases.count, "panel: all tiles")
+    check(CommandTile.matching("search").contains(.searchWeb) && CommandTile.matching("zzz").isEmpty, "panel: tile search")
+    check(CommandPanelTab.commands.next(1) == .music && CommandPanelTab.ask.next(1) == .commands, "panel: wrap tabs")
+    check(PreferredMusicApp.resolved(preference: .automatic, spotifyPresent: false, musicPresent: true,
+                                     spotifyRunning: false, musicRunning: false) == .music, "music: automatic Music")
+    check(PreferredMusicApp.resolved(preference: .automatic, spotifyPresent: true, musicPresent: true,
+                                     spotifyRunning: false, musicRunning: true) == .music, "music: running wins")
+    check(MoveOffer.shouldOffer(bundlePath: "/Volumes/HeyKiki/HeyKiki.app"), "move: DMG")
+    check(MoveOffer.shouldOffer(bundlePath: "/Users/me/Downloads/HeyKiki.app"), "move: Downloads")
+    check(!MoveOffer.shouldOffer(bundlePath: "/Applications/HeyKiki.app"), "move: already in Applications")
+    check(KikiVoices.option(id: nil).id == "kiki" && KikiVoices.all.count == 3, "voices: default Kiki")
+    check(OnboardingStep.allCases.count == 5 && OnboardingStep.setup.usesPermissions, "tour: five steps")
+}
+
+func themeAppearanceTests() {
+    check(ThemeAppearance(stored: "light").colorSchemeName == "light", "theme: light scheme")
+    check(ThemeAppearance(stored: "dark").colorSchemeName == "dark", "theme: dark scheme")
+    check(ThemeAppearance(stored: "glass").colorSchemeName == "dark", "theme: glass is dark")
+    check(ThemeAppearance(stored: "system").colorSchemeName == nil && ThemeAppearance(stored: "system").followsSystem, "theme: system follows macOS")
+    check(ThemeAppearance(stored: "glass").isGlass && ThemeAppearance(stored: "light").notchStaysBlack, "theme: notch stays black")
+    check(ThemeAppearance(stored: nil).rawValue == "dark", "theme: missing defaults to dark")
+    check(ThemeAppearance(stored: "light").nsAppearanceName(increaseContrast: false) == "NSAppearanceNameAqua", "theme: light appearance")
+    check(ThemeAppearance(stored: "dark").nsAppearanceName(increaseContrast: false) == "NSAppearanceNameDarkAqua", "theme: dark appearance")
+    check(ThemeAppearance(stored: "system").nsAppearanceName(increaseContrast: false) == nil, "theme: system appearance is nil")
+}

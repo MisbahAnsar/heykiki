@@ -275,6 +275,11 @@ final class IslandController {
             if e.keyCode == 53 { onAIEscape?(); return true }
             return false
         }
+        // The command panel's text fields need space, arrows and Return. Esc still closes it.
+        if model.opensPanel {
+            if e.keyCode == 53 { model.collapse(); return true }
+            return false
+        }
         switch e.keyCode {
         case 53: model.collapse(); return true                 // Esc
         case 49: onKeyCommand?(.togglePlayPause); return true  // Space

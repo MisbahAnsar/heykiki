@@ -8,7 +8,7 @@ import {
 } from './site.ts'
 
 const LIVE = liveCheckoutUrl(LIVE_DODO_PRODUCT_ID)
-const LIVE_URL = 'https://checkout.dodopayments.com/buy/pdt_0Ns1MTt5XGrsmK02e81s3?quantity=1'
+const LIVE_URL = 'https://checkout.dodopayments.com/buy/pdt_0NthfeIYMGTVp3hghWQPH?quantity=1'
 const TEST_URL = 'https://test.checkout.dodopayments.com/buy/pdt_0NsIwL9xD93J1EAuwUbh5?quantity=1'
 
 function collectWarn() {
@@ -34,8 +34,12 @@ test('full test Dodo checkout URL is used as is', () => {
 test('bare product id becomes the live buy link', () => {
   const { warnings, warn } = collectWarn()
   assert.equal(
-    resolveCheckoutUrl('pdt_0Ns1MTt5XGrsmK02e81s3', '', warn),
+    resolveCheckoutUrl(LIVE_DODO_PRODUCT_ID, '', warn),
     LIVE_URL,
+  )
+  assert.equal(
+    resolveCheckoutUrl('pdt_0Ns1MTt5XGrsmK02e81s3', '', warn),
+    'https://checkout.dodopayments.com/buy/pdt_0Ns1MTt5XGrsmK02e81s3?quantity=1',
   )
   assert.equal(
     resolveCheckoutUrl('', 'pdt_abc123', warn),

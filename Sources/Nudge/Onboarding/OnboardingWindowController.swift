@@ -10,34 +10,28 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     let permissions = PermissionCenter()
     /// Called after the welcome window closes (Kiki introduces itself then).
     var onClosed: (() -> Void)?
+    /// After the tour, open Settings on General.
+    var onFinished: (() -> Void)?
 
     /// Kiki's hello from the notch, played before the tour on first launch (and from "Say hi again").
     let intro = NotchIntroController()
 
     init(prefs: NudgePreferences) { self.prefs = prefs }
+    weak var license: LicenseManager?
+    weak var pro: ProController?
 
     /// True while the tour window is open or Kiki's notch hello is playing.
     var isVisible: Bool { (window?.isVisible ?? false) || intro.isPlaying }
 
-    /// First launch (tour never finished) plays the notch hello first. `-KikiIntro YES` forces it, `NO` skips it.
-    private var wantsIntro: Bool {
-        if UserDefaults.standard.object(forKey: "KikiIntro") != nil { return UserDefaults.standard.bool(forKey: "KikiIntro") }
-        return prefs.onboardingCompletedVersion == 0
-    }
-
-    /// Developer mode only: `-TourPage handsFree` opens the tour on that step (for screenshots). Launch argument only.
+    /// Developer mode only: `-TourPage meet` opens the tour on that step (for screenshots). Launch argument only.
     private var startPageOverride: OnboardingView.Page? {
         guard prefs.developerMode,
               let name = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["TourPage"] as? String else { return nil }
         return OnboardingStep.allCases.first { "\($0)".lowercased() == name.lowercased() }
     }
 
-    func show(page requested: OnboardingView.Page = .welcome) {
-        let page = requested == .welcome ? (startPageOverride ?? requested) : requested
-        if page == .welcome, window == nil, !intro.isPlaying, wantsIntro {
-            intro.play { [weak self] in self?.openWindow(page: page) }
-            return
-        }
+    func show(page requested: OnboardingView.Page = .meet) {
+        let page = requested == .meet ? (startPageOverride ?? requested) : requested
         openWindow(page: page)
     }
 
@@ -49,23 +43,45 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     private func openWindow(page: OnboardingView.Page) {
         window?.close()
-        let view = OnboardingView(prefs: prefs, permissions: permissions, page: page,
-                                  replayIntro: { [weak self] in self?.replayIntro() }) { [weak self] in self?.window?.close() }
+        var view = OnboardingView(prefs: prefs, permissions: permissions, page: page,
+                                  replayIntro: { [weak self] in self?.replayIntro() }) { [weak self] in
+            self?.window?.close()
+        }
+        view.license = license
+        view.pro = pro
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
-                         styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+                         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         w.contentViewController = NSHostingController(rootView: view)
-        w.titleVisibility = .hidden
-        w.titlebarAppearsTransparent = true
-        w.isMovableByWindowBackground = true
-        w.isOpaque = false                           // Glass shows the desktop through the window
-        w.backgroundColor = .clear
         w.title = "Welcome to HeyKiki"
+        w.titleVisibility = .visible
+        w.titlebarAppearsTransparent = false
+        w.titlebarSeparatorStyle = .none
+        w.isMovableByWindowBackground = true
+        w.isOpaque = true
+        w.backgroundColor = NSColor.windowBackgroundColor
         w.isReleasedWhenClosed = false
         w.delegate = self
-        w.center()
+        w.appearance = prefs.theme.appearance
+        attachToTop(w)
         window = w
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
+        w.makeMain()
+    }
+
+    /// Sit flush under the menu bar / notch, centered — the real Island is the notch above.
+    private func attachToTop(_ w: NSWindow) {
+        let size = OnboardingView.size
+        w.setContentSize(size)
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { w.center(); return }
+        let vis = screen.visibleFrame
+        let width = min(size.width, vis.width - 32)
+        let height = min(size.height, vis.height - 12)
+        if width != size.width || height != size.height { w.setContentSize(NSSize(width: width, height: height)) }
+        let frame = w.frame
+        let x = vis.midX - frame.width / 2
+        let y = vis.maxY - frame.height
+        w.setFrameOrigin(NSPoint(x: x, y: max(vis.minY, y)))
     }
 
     func close() { intro.stop(runCompletion: false); window?.close() }
@@ -76,7 +92,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         prefs.onboardingCompletedVersion = max(prefs.onboardingCompletedVersion, OnboardingPlan.version)
         let closing = notification.object as? NSWindow
         DispatchQueue.main.async { [weak self] in
-            if let self, self.window === closing { self.window = nil; self.onClosed?() }
+            if let self, self.window === closing {
+                self.window = nil
+                self.onFinished?()
+                self.onClosed?()
+            }
         }
     }
 }

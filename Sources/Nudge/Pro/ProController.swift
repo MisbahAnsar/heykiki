@@ -75,16 +75,25 @@ final class ProController: ObservableObject {
     // MARK: Entitlement
 
     func refreshStatus() {
-        let s = devStatusOverride ?? ProEntitlement.status(licenseActive: licenseActive)
+        let plan = licenseRecord()?.tier ?? (licenseActive ? .pro : .none)
+        let s = devStatusOverride ?? ProEntitlement.status(licenseActive: licenseActive, plan: plan)
         if s != status { status = s }
     }
 
     var isUnlocked: Bool { status.isUnlocked }
+    var hasPlan: Bool { status.hasPlan }
+    var isBasic: Bool { status == .basic }
+    var planTier: PlanTier { status.tier }
+
+    func allows(_ gate: PlanGate) -> Bool { PlanGate.allows(gate, tier: planTier) }
 
     /// A friendly message when `feature` is locked, nil when it may run.
     func lockedMessage(for feature: ProFeature) -> String? {
         refreshStatus()
         guard !isUnlocked else { return nil }
+        if status == .basic {
+            return "\(feature.title) is in HeyKiki Pro. Upgrade at heykiki.lol, then paste your license key in Settings › Pro."
+        }
         return "\(feature.title) is part of HeyKiki Pro. Start your 7-day free trial at heykiki.lol, then paste your license key in Settings › Pro."
     }
 
@@ -362,6 +371,7 @@ final class ProController: ObservableObject {
                 note = " (Apple Reminders access is off, so it lives in Kiki only)"
             }
             if let due = c.due { addReminder(c.title, due: due) }
+            SavedNotes.add(kind: .reminder, text: c.title, due: c.due)
             return (c.due == nil ? "Reminder added" : "Reminder set for \(c.dueText ?? "later")") + note
         case .note:
             let title = c.title.count > 60 ? String(c.title.prefix(57)) + "…" : c.title
@@ -370,6 +380,7 @@ final class ProController: ObservableObject {
                 make new note with properties {name:"\(Self.esc(title))", body:"<div>\(Self.esc(Self.html(c.title)))</div>"}
             end tell
             """
+            SavedNotes.add(kind: .note, text: c.title)
             return try await withCheckedThrowingContinuation { cont in
                 AppleScriptRunner.shared.run(src, target: "com.apple.Notes", allowPrompt: true) { r in
                     switch r {
@@ -405,6 +416,15 @@ final class ProController: ObservableObject {
     private static func firstName() -> String? {
         let n = NSFullUserName().split(separator: " ").first.map(String.init)
         return (n?.isEmpty == false) ? n : nil
+    }
+
+    func deleteReminder(id: String) {
+        reminders.removeAll { $0.id == id }
+        ProStore.save(reminders, Self.remindersFile)
+    }
+
+    func savedItems() -> [SavedItem] {
+        SavedNotes.combined(reminders: reminders, promises: promises)
     }
 
     var debug: [String: Any] {

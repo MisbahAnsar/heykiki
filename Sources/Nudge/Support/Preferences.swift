@@ -77,6 +77,11 @@ final class NudgePreferences: ObservableObject {
     @Published var spotifyWebEnhanced: Bool = false { didSet { save(spotifyWebEnhanced, Keys.spotifyWebEnhanced) } }
     @Published var artworkLookup: Bool = false { didSet { save(artworkLookup, Keys.artworkLookup) } }
     @Published var hapticsEnabled: Bool = false { didSet { save(hapticsEnabled, Keys.haptics) } }
+    @Published var showInDock: Bool = true { didSet { save(showInDock, Keys.showInDock) } }
+    @Published var appleMusicEnabled: Bool = true { didSet { save(appleMusicEnabled, Keys.appleMusic) } }
+    @Published var preferredMusicApp: PreferredMusicApp = .automatic { didSet { save(preferredMusicApp.rawValue, Keys.preferredMusicApp) } }
+    @Published var kikiVoice: String = KikiVoices.defaultVoiceID { didSet { save(kikiVoice, Keys.kikiVoice) } }
+    @Published var introMuted: Bool = false { didSet { save(introMuted, Keys.introMuted) } }
     @Published var focusTimerEnabled: Bool = false { didSet { save(focusTimerEnabled, Keys.focusTimer) } }
     @Published var focusTimerSound: Bool = false { didSet { save(focusTimerSound, Keys.focusTimerSound) } }
     @Published var customTimerMinutes: Int = 0 { didSet { save(customTimerMinutes, Keys.customTimerMinutes) } }
@@ -168,6 +173,11 @@ final class NudgePreferences: ObservableObject {
         sideVerticalOffset = defaults.double(forKey: Keys.sideVerticalOffset)
         spotifyEnabled = defaults.bool(forKey: Keys.spotify)
         hapticsEnabled = defaults.bool(forKey: Keys.haptics)
+        showInDock = defaults.object(forKey: Keys.showInDock) == nil ? true : defaults.bool(forKey: Keys.showInDock)
+        appleMusicEnabled = defaults.object(forKey: Keys.appleMusic) == nil ? true : defaults.bool(forKey: Keys.appleMusic)
+        preferredMusicApp = PreferredMusicApp(rawValue: defaults.string(forKey: Keys.preferredMusicApp) ?? "") ?? .automatic
+        kikiVoice = defaults.string(forKey: Keys.kikiVoice) ?? KikiVoices.defaultVoiceID
+        introMuted = defaults.bool(forKey: Keys.introMuted)
         spotifyWebEnabled = defaults.bool(forKey: Keys.spotifyWeb)
         spotifyWebEnhanced = defaults.bool(forKey: Keys.spotifyWebEnhanced)
         artworkLookup = defaults.bool(forKey: Keys.artworkLookup)

@@ -7,11 +7,15 @@ struct ProTab: View {
     @ObservedObject var pro: ProController
     @ObservedObject var license: LicenseManager
     @LocalState private var keyField = ""
+    @LocalState private var yearly = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
                 header
+                if !pro.hasPlan || pro.isBasic {
+                    PlanCards(yearly: yearly, onYearly: { yearly = $0 }, current: pro.planTier)
+                }
                 licenseCard
                 row(.voice, tint: .purple, on: $prefs.proVoice) {
                     HStack(spacing: 8) {
@@ -132,13 +136,15 @@ struct ProTab: View {
             KikiGhost(size: 44, style: .tile)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("HeyKiki Pro").font(Kiki.heading(16)).foregroundStyle(Kiki.ink)
+                    Text(pro.hasPlan ? "HeyKiki \(pro.planTier.label)" : "Choose a plan").font(Kiki.heading(16)).foregroundStyle(Kiki.ink)
                     Text(pro.status.label)
                         .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white)
                         .padding(.horizontal, 9).frame(height: 20)
-                        .background(Capsule().fill(pro.isUnlocked ? AnyShapeStyle(Kiki.green) : AnyShapeStyle(Kiki.amber)))
+                        .background(Capsule().fill(pro.isUnlocked ? AnyShapeStyle(Kiki.green) : (pro.hasPlan ? AnyShapeStyle(Kiki.blue) : AnyShapeStyle(Kiki.amber))))
                 }
-                Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day." : "Start a 7-day free trial to unlock Kiki's voice and helpers.")
+                Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day."
+                     : (pro.isBasic ? "Command panel, typed chat and music. Voice is in Pro."
+                                    : "Pick Basic or Pro to unlock the command panel. The notch stays visible until you do."))
                     .font(.system(size: 12)).foregroundStyle(Kiki.ink2)
                 if !pro.isUnlocked {
                     let left = max(0, FreeTier.monthlyVoiceLimit - pro.freeVoice.usedThisMonth())

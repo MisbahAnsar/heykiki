@@ -21,6 +21,7 @@ struct IslandActions {
     var laterMeetings: () -> Int = { 0 }
     var openURL: (URL) -> Void = { _ in }
     var ai = AIControls()
+    var commandPanel = CommandPanelActions()
 }
 
 /// Root of the transparent panel. Only the Island itself is drawn; everything else is clear.
@@ -155,6 +156,8 @@ private struct IslandContent: View {
             if model.usesLiveView {
                 ClosedIslandView(activity: model.activity, closed: model.closed, layout: layout, attached: attached,
                                  reduceMotion: model.reduceMotion, vertical: side, showGhost: !side || model.showsKiki)
+            } else if model.contentKind == .commandPanel {
+                CommandPanelView(model: model, actions: actions.commandPanel, topInset: attached ? layout.notchInset : (side ? 12 : 0))
             } else if side, model.presentation == .expanded || model.contentKind == .notice {
                 SideExpandedContent(model: model, actions: actions)
             } else {

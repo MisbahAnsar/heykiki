@@ -20,8 +20,10 @@ final class IslandViewModel: ObservableObject {
     /// Expanded idle view is showing the focus-timer presets instead of the clock.
     @Published var timerPicker = false
     @Published private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    /// "Show Kiki in the closed notch".
+    /// "Show Kiki in the closed notch". Hidden until a plan is active.
     @Published private(set) var showsKiki: Bool
+    /// Paid plan (Basic or Pro). Without one, Kiki stays out of the notch.
+    @Published private(set) var planActive = false
     /// The Glass theme: free-standing Island styles are frosted glass instead of black (attached stays black to match the notch).
     @Published private(set) var glass: Bool
     let closed: ClosedNotchModel
@@ -29,6 +31,14 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var answerHeldNow = false
     /// The answer (snapshot id) the user opened with "Show more"; it resets with every new answer.
     @Published private(set) var expandedAnswerID: String?
+    /// Click opened the command panel (hover only peeks).
+    @Published var opensPanel = false
+    @Published var panelTab: CommandPanelTab = .ask
+    @Published var panelThinking = false
+    @Published var panelAnswer = ""
+    /// Paid plan (Basic or Pro). Without one, click does not open the panel.
+    var hasPlan: () -> Bool = { false }
+    var onNeedsPlan: () -> Void = {}
 
     private(set) var isPinned = false
     private var suppressHoverExpandUntilExit = false
@@ -50,7 +60,7 @@ final class IslandViewModel: ObservableObject {
     init(prefs: NudgePreferences, activities: ActivityCenter, closed: ClosedNotchModel) {
         self.prefs = prefs
         self.closed = closed
-        showsKiki = prefs.showKikiInClosedNotch
+        showsKiki = false
         glass = prefs.theme == .glass
         prefs.$theme.removeDuplicates().dropFirst()
             .sink { [weak self] t in
@@ -59,10 +69,7 @@ final class IslandViewModel: ObservableObject {
             }
             .store(in: &cancellables)
         prefs.$showKikiInClosedNotch.removeDuplicates().dropFirst()
-            .sink { [weak self] on in
-                guard let self else { return }
-                withAnimation(self.expandAnimation) { self.showsKiki = on }
-            }
+            .sink { [weak self] _ in self?.refreshShowsKiki() }
             .store(in: &cancellables)
         activities.$current
             .sink { [weak self] a in self?.setActivity(a) }
@@ -83,6 +90,13 @@ final class IslandViewModel: ObservableObject {
     // MARK: Derived layout
 
     var contentKind: IslandContentKind {
+        if opensPanel, presentation == .expanded {
+            if case .notice = activity { return .notice }
+            if case .assistant(let a) = activity, let session = a.session, session.stage == .needsApproval {
+                return .aiApproval
+            }
+            return .commandPanel
+        }
         switch activity {
         case .none: return ClosedNotch.idleContent(showKiki: showsKiki, presentation: presentation)
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
@@ -126,6 +140,20 @@ final class IslandViewModel: ObservableObject {
     var collapseAnimation: Animation { IslandMotion.settle(reduceMotion: reduceMotion) }
 
     var subtleAnimation: Animation { IslandMotion.content(reduceMotion: reduceMotion) }
+
+    /// Call whenever the licence / plan changes. Kiki only appears in the notch on an active plan.
+    func setPlanActive(_ on: Bool) {
+        guard planActive != on else { return }
+        planActive = on
+        refreshShowsKiki()
+        if !on, opensPanel { collapse() }
+    }
+
+    private func refreshShowsKiki() {
+        let next = prefs.showKikiInClosedNotch && planActive
+        guard showsKiki != next else { return }
+        withAnimation(expandAnimation) { showsKiki = next }
+    }
 
     // MARK: Geometry
 
@@ -215,7 +243,8 @@ final class IslandViewModel: ObservableObject {
         if inside {
             refreshAnswerDismiss()
             if presentation == .compact { withAnimation(expandAnimation) { presentation = .hovered } }
-            guard prefs.expandOnHover, !suppressHoverExpandUntilExit, presentation != .expanded else { return }
+            // Hover peeks. Click opens the command panel. Auto-expand stays for live activities only.
+            guard hasPlan(), prefs.expandOnHover, !suppressHoverExpandUntilExit, presentation != .expanded, activity != nil else { return }
             let delay = max(0.05, prefs.hoverDelay)
             hoverTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -245,8 +274,13 @@ final class IslandViewModel: ObservableObject {
                 isPinned = true
                 onExpandedChange?(true, true)
             }
+        } else if hasPlan() {
+            if case .timer = activity { panelTab = .timer }
+            else if case .media = activity { panelTab = .music }
+            else { panelTab = .ask }
+            expand(pinned: true, wantsKeyFocus: true, panel: true)
         } else {
-            expand(pinned: true, wantsKeyFocus: true)
+            onNeedsPlan()
         }
     }
 
@@ -254,12 +288,16 @@ final class IslandViewModel: ObservableObject {
         if presentation == .expanded { collapse() } else { expand(pinned: true, wantsKeyFocus: true) }
     }
 
-    func expand(pinned: Bool, wantsKeyFocus: Bool) {
+    func expand(pinned: Bool, wantsKeyFocus: Bool, panel: Bool = false) {
         hoverTask?.cancel()
         guard !sessionBusy else { return }
         isPinned = isPinned || pinned
+        if panel {
+            opensPanel = true
+            panelThinking = false
+        }
         guard presentation != .expanded else { return }
-        withAnimation(expandAnimation) {
+        withAnimation(panel ? IslandMotion.panel(reduceMotion: reduceMotion) : expandAnimation) {
             presentation = .expanded
             showBump = false
         }
@@ -273,7 +311,10 @@ final class IslandViewModel: ObservableObject {
         guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }
         let target: IslandPresentation = isHovering ? .hovered : .compact
         let wasExpanded = presentation == .expanded
-        withAnimation(collapseAnimation) { presentation = target; timerPicker = false }
+        let panelAnim = opensPanel
+        withAnimation(panelAnim ? IslandMotion.panel(reduceMotion: reduceMotion) : collapseAnimation) {
+            presentation = target; timerPicker = false; opensPanel = false
+        }
         if wasExpanded { onExpandedChange?(false, false) }
         refreshAnswerDismiss()
     }

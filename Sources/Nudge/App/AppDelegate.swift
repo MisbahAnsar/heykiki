@@ -43,9 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before any microphone opens: a headset input puts the headphones in call mode.
         ListenMic.holdMacMicrophone()
         prefs = NudgePreferences(config: config)
-        // Light / Dark / Match macOS / Glass for every HeyKiki window and menu.
-        NSApp.appearance = prefs.theme.appearance
-        prefs.$theme.removeDuplicates().sink { NSApp.appearance = $0.appearance }.store(in: &cancellables)
+        // Light / Dark / Match macOS / Glass for every HeyKiki window and menu. Island stays black.
+        ThemeApplier.apply(prefs.theme)
+        prefs.$theme.removeDuplicates().sink { ThemeApplier.apply($0) }.store(in: &cancellables)
+        applyDockPolicy(prefs.showInDock)
+        prefs.$showInDock.removeDuplicates().dropFirst()
+            .sink { [weak self] on in self?.applyDockPolicy(on) }.store(in: &cancellables)
         ContextReader.startTracking()
         // The scripted demo assistant (developer mode only) exercises the Island's demo states; real Kiki sessions run in AISessionController.
         assistant = prefs.developerMode ? MockAssistantService() : NoopAssistantService()
@@ -63,7 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         license = LicenseManager(base: VoiceRequest.serverBase(from: config.voiceEndpoint))
         pro.licenseActive = license.isActive
         pro.licenseRecord = { [weak self] in self?.license.record }
-        license.onChange = { [weak self] in self?.pro.licenseActive = self?.license.isActive ?? false }
+        license.onChange = { [weak self] in
+            self?.pro.licenseActive = self?.license.isActive ?? false
+            self?.island?.model.setPlanActive(self?.pro.hasPlan ?? false)
+        }
         pro.voice.extraHeaders = { [weak self] in
             guard let self else { return [:] }
             // Local speak uses the unlicensed preview path (test Dodo would 402 a live key).
@@ -86,6 +92,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Kiki Rules + Mac control
         runner = ActionRunner()
         runner.pro = pro
+        runner.preferredMusicApp = { [weak self] in
+            guard let self else { return nil }
+            let pref = PreferredMusicApp.resolved(
+                preference: self.prefs.preferredMusicApp,
+                spotifyPresent: SpotifySource.isInstalled, musicPresent: MusicSource.isInstalled,
+                spotifyRunning: SpotifySource.isRunningNow, musicRunning: MusicSource.isRunningNow)
+            return pref == .music ? "Music" : "Spotify"
+        }
         runner.post = { [weak self] n in self?.activities.post(n) }
         runner.media = { [weak self] c in self?.media.perform(c) }
         runner.ducker = ai.ducker
@@ -136,7 +150,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let name = app.localizedName ?? "", bundle = app.bundleIdentifier
             MainActor.assumeIsolated { self?.rules.handle(.appOpened(name: name, bundleID: bundle)) }
         }
-        ai.onChange = { [weak self] snap in self?.activities.setSession(snap); self?.updateEscHotKey() }
+        ai.onChange = { [weak self] snap in
+            self?.activities.setSession(snap)
+            self?.updateEscHotKey()
+            guard let self, self.island.model.opensPanel else { return }
+            if snap.stage.isTerminal {
+                self.island.model.panelThinking = false
+                self.island.model.panelAnswer = snap.result?.body ?? snap.errorMessage ?? ""
+            } else if snap.stage == .idle {
+                self.island.model.panelThinking = false
+            } else if self.island.model.panelThinking, !snap.stage.isBusy {
+                // Listening / typing / approval are not "Thinking…".
+                self.island.model.panelThinking = false
+            }
+        }
         media.onNotice = { [weak self] n in self?.activities.post(n) }
         focusTimer.onFinish = { [weak self] t in self?.timerFinished(t) }
         battery.onEvent = { [weak self] e in self?.activities.post(Self.batteryNotice(e)) }
@@ -150,10 +177,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }
         volume.onChange = { [weak self] level, muted in self?.volumeChanged(level: level, muted: muted) }
         onboarding = OnboardingWindowController(prefs: prefs)
+        onboarding.license = license
+        onboarding.pro = pro
         onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
         onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
+        onboarding.onFinished = { [weak self] in
+            SettingsRouter.shared.tab = .general
+            self?.openPreferences()
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: SingleInstance.reopenNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleReopen() }
+        }
 
         let model = IslandViewModel(prefs: prefs, activities: activities, closed: closedNotch)
+        model.hasPlan = { [weak self] in self?.pro.hasPlan ?? false }
+        model.onNeedsPlan = { [weak self] in
+            SettingsRouter.shared.tab = .pro
+            self?.openPreferences()
+        }
         pro.voice.$isSpeaking.removeDuplicates()
             .sink { [weak self] on in self?.closedNotch.setSpeaking(on) }.store(in: &cancellables)
         let actions = IslandActions(
@@ -186,8 +228,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 retry: { [weak self] in self?.ai.retry() },
                 dismiss: { [weak self] in self?.ai.dismiss() },
                 viewResult: { [weak self] in self?.ai.viewResult() },
-                holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }))
+                            holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }),
+            commandPanel: CommandPanelActions(
+                ask: { [weak self] text in
+                    guard let self else { return }
+                    self.island.model.panelThinking = true
+                    self.island.model.panelAnswer = ""
+                    self.ai.submit(text: text)
+                },
+                startVoice: { [weak self] in self?.ai.startVoice() },
+                openPlan: { [weak self] in
+                    SettingsRouter.shared.tab = .pro
+                    self?.openPreferences()
+                },
+                openSettings: { [weak self] in self?.openPreferences() },
+                performMedia: { [weak self] in self?.media.perform($0) },
+                startTimer: { [weak self] m in self?.startTimer(.focus, minutes: m) },
+                toggleTimer: { [weak self] in self?.focusTimer.togglePause() },
+                stopTimer: { [weak self] in self?.focusTimer.stop() },
+                copySaved: { item in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(item.text, forType: .string)
+                },
+                deleteSaved: { [weak self] item in
+                    SavedNotes.delete(id: item.id)
+                    if item.id.hasPrefix("rem-") {
+                        self?.pro.deleteReminder(id: String(item.id.dropFirst(4)))
+                    }
+                },
+                nowPlaying: { [weak self] in self?.media.nowPlaying },
+                timer: { [weak self] in self?.focusTimer.state },
+                saved: { [weak self] in
+                    SavedNotes.combined(reminders: self?.pro.reminders ?? [], promises: self?.pro.promises ?? [])
+                },
+                isPro: { [weak self] in self?.pro.isUnlocked ?? false },
+                chatsLeft: { [weak self] in
+                    guard let self, self.pro.isBasic else { return nil }
+                    return "Basic · up to \(PlanCatalog.basicChatPerDay) AI chats a day"
+                }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
+        model.setPlanActive(pro.hasPlan)
+        pro.$status.map(\.hasPlan).removeDuplicates()
+            .sink { [weak self] on in self?.island.model.setPlanActive(on) }
+            .store(in: &cancellables)
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
         island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
         island.onAIEscape = { [weak self] in self?.aiEscape() }
@@ -195,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.isIslandExpanded = { [weak self] in self?.island.model.presentation == .expanded }
         ai.onNeedsAttention = { [weak self] in
             guard let self else { return }
+            if self.island.model.opensPanel { return }
             let typing = self.ai.snapshot.typing
             if self.island.model.presentation != .expanded || typing {
                 self.island.model.expand(pinned: true, wantsKeyFocus: typing)
@@ -228,9 +312,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--preview") && prefs.developerMode { setMockMedia(true) }
         // First launch: a short welcome tour (also reachable from the menu bar and Settings).
+        if MoveToApplications.offerIfNeeded() { return }
         if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion,
                                      developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.openOnboarding() }
+            openOnboarding()
         }
         // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
@@ -318,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySourcePreferences() {
         toggle(prefs.spotifyEnabled, name: "Spotify") { SpotifySource() }
+        toggle(prefs.appleMusicEnabled, name: "Music") { MusicSource() }
         let enhanced = prefs.spotifyWebEnhanced, lookup = prefs.artworkLookup
         toggle(prefs.spotifyWebEnabled, name: "Spotify Web") { SpotifyWebSource(enhanced: enhanced, artworkLookup: lookup) }
         if let web = media.source(named: "Spotify Web") as? SpotifyWebSource {
@@ -373,7 +459,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func openOnboarding(page: OnboardingView.Page = .welcome) { onboarding.show(page: page) }
+    func openOnboarding(page: OnboardingView.Page = .meet) { onboarding.show(page: page) }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        handleReopen()
+        return false
+    }
+
+    private func handleReopen() {
+        if onboarding.isVisible { NSApp.activate(ignoringOtherApps: true); return }
+        if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion) {
+            openOnboarding()
+            return
+        }
+        SettingsRouter.shared.tab = .general
+        openPreferences()
+    }
+
+    private func applyDockPolicy(_ show: Bool) {
+        NSApp.setActivationPolicy(show ? .regular : .accessory)
+        if show { NSApp.activate(ignoringOtherApps: true) }
+    }
 
     // MARK: Activities
 
@@ -381,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard prefs.focusTimerEnabled else { return }
         if kind == .focus && minutes != 25 { prefs.customTimerMinutes = minutes }
         focusTimer.start(kind, minutes: Double(minutes))
-        island.model.collapse()
+        if !island.model.opensPanel { island.model.collapse() }
     }
 
     func timerFinished(_ t: FocusTimerState) {
@@ -464,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.backgroundColor = .clear
             w.isReleasedWhenClosed = false
             w.center()
+            w.appearance = prefs.theme.appearance
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.onboarding.permissions.stopPolling(owner: "settings") }
             }

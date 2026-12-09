@@ -1,8 +1,8 @@
 import AppKit
 import NudgeCore
 
-/// Installs a hidden main menu so text-field shortcuts work in this accessory app.
-/// Does not change `LSUIElement` or the activation policy (no Dock icon).
+/// Installs a hidden main menu so text-field shortcuts work even without a full app menu.
+/// Dock visibility is a separate activation-policy toggle (`Show in Dock`).
 enum AppMainMenu {
     static func install() {
         let main = NSMenu()

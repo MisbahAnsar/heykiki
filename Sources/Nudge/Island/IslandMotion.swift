@@ -22,4 +22,9 @@ enum IslandMotion {
     static func resize(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.86, blendDuration: 0.06)
     }
+
+    /// Command panel open/close: under 250 ms.
+    static func panel(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.22, dampingFraction: 0.86, blendDuration: 0.04)
+    }
 }

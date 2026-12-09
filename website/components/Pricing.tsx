@@ -1,28 +1,43 @@
+'use client'
+
+import { useState } from 'react'
 import Image from 'next/image'
-import { AppleLogo, IconCheck, IconMinus } from './Icons'
+import { IconCheck, IconMinus } from './Icons'
 import { SmartLink } from './SmartLink'
-import { DOWNLOAD_REQUIREMENTS, DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
+import {
+  BASIC_CHECKOUT_URL,
+  BASIC_PRICE,
+  BASIC_YEARLY_CHECKOUT_URL,
+  BASIC_YEARLY_PRICE,
+  PRO_CHECKOUT_URL,
+  PRO_PRICE,
+  PRO_YEARLY_CHECKOUT_URL,
+  PRO_YEARLY_PRICE,
+} from '@/lib/site'
 
 type Row = [string, boolean]
 
-const free: Row[] = [
-  ['the island, with kiki in the closed notch', true],
-  ['music, timers, battery, downloads & clipboard', true],
-  ['calendar with join button, bluetooth & volume', true],
-  ['talk with ⌃space or “hey kiki” (beta)', true],
-  ['songs, volume & timers by voice', true],
-  ['ask questions, explain text, summarize a folder', true],
-  ['kiki’s voice, 5,000 characters a month', true],
-  ['rules, app control & rewriting', false],
+const basic: Row[] = [
+  ['command panel', true],
+  ['typed chat', true],
+  ['smart actions', true],
+  ['spotify & apple music', true],
+  ['timers', true],
+  ['notes & reminders', true],
+  ['browser tabs', true],
+  ['daily AI cap', true],
+  ['voice in & out', false],
 ]
 const pro: Row[] = [
-  ['everything in free', true],
-  ['kiki’s voice with no monthly limit', true],
+  ['everything in basic', true],
+  ['voice in & out', true],
+  ['voice choice', true],
+  ['spoken alerts', true],
+  ['higher AI limits', true],
   ['open apps & sites, type, send (asks first) & run shortcuts', true],
   ['rewrite, translate & draft replies', true],
   ['rules: say it once, it keeps working', true],
-  ['spoken alerts, morning brief & daily recap', true],
-  ['reminders & notes by voice', true],
+  ['morning brief & daily recap', true],
   ['clipboard memory, deep work & wind down', true],
 ]
 
@@ -68,35 +83,61 @@ function Card({ name, blurb, price, unit, image, cta, href, track, rows, feature
 }
 
 export function Pricing() {
+  const [yearly, setYearly] = useState(false)
+  const basicHref = yearly ? BASIC_YEARLY_CHECKOUT_URL : BASIC_CHECKOUT_URL
+  const proHref = yearly ? PRO_YEARLY_CHECKOUT_URL : PRO_CHECKOUT_URL
+
   return (
     <section id="pricing" data-track-section="pricing" className="wrap scroll-mt-20 pb-24 sm:pb-32" aria-labelledby="pricing-title">
       <div className="grid gap-6 md:grid-cols-2 md:items-end">
         <h2 id="pricing-title" className="text-[clamp(38px,5vw,60px)] font-medium leading-[1] tracking-[-0.045em]">
-          start free. go pro when you want kiki to do more.
+          basic for the day. pro when you want kiki to talk.
         </h2>
-        <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two plans, no tricks. the notch is free forever. pro is a license key you paste into heykiki - no account needed.</p>
+        <p className="max-w-[420px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">two paid plans, no tricks. a license key you paste into heykiki - no account needed. pro includes a 7-day trial.</p>
       </div>
-      <div className="mx-auto mt-12 grid max-w-[920px] gap-4 md:grid-cols-2">
+      <div className="mt-10 flex justify-center">
+        <div className="inline-flex rounded-full bg-wash p-1" role="group" aria-label="billing period">
+          <button
+            type="button"
+            aria-pressed={!yearly}
+            data-track="pricing:monthly"
+            onClick={() => setYearly(false)}
+            className={`h-9 rounded-full px-4 text-[14px] font-medium transition ${yearly ? 'text-ink-2 hover:text-ink' : 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)]'}`}
+          >
+            monthly
+          </button>
+          <button
+            type="button"
+            aria-pressed={yearly}
+            data-track="pricing:yearly"
+            onClick={() => setYearly(true)}
+            className={`h-9 rounded-full px-4 text-[14px] font-medium transition ${yearly ? 'bg-white text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)]' : 'text-ink-2 hover:text-ink'}`}
+          >
+            yearly
+          </button>
+        </div>
+      </div>
+      <div className="mx-auto mt-8 grid max-w-[920px] gap-4 md:grid-cols-2">
         <Card
-          name="free"
-          blurb="the notch, on your mac."
-          price="$0"
-          unit="forever. no card, no account."
+          name="basic"
+          blurb="the command panel, chat and the rest of the day."
+          price={`$${yearly ? BASIC_YEARLY_PRICE : BASIC_PRICE}`}
+          unit={yearly ? 'a year · billed yearly' : 'a month'}
           image="/sky/strip-meadow.jpg"
-          href={DOWNLOAD_URL}
-          track="download:pricing"
-          cta={<><AppleLogo className="size-4" /> download free</>}
-          note={DOWNLOAD_REQUIREMENTS}
-          rows={free}
+          href={basicHref}
+          track={yearly ? 'checkout:pricing-basic-yearly' : 'checkout:pricing-basic'}
+          cta="get basic"
+          note="license key by email. paste it in heykiki › settings. no voice."
+          rows={basic}
         />
         <Card
           name="pro"
-          blurb="kiki runs your apps, rules and day."
-          price={`$${PRO_PRICE}`}
-          unit="a month · after a 7-day free trial"
+          blurb="everything in basic, plus kiki’s voice."
+          price={`$${yearly ? PRO_YEARLY_PRICE : PRO_PRICE}`}
+          unit={yearly ? 'a year · after a 7-day free trial' : 'a month · after a 7-day free trial'}
           image="/sky/strip-gold.jpg"
-          href={PRO_CHECKOUT_URL}
-          track="checkout:pricing"
+          href={proHref}
+          track={yearly ? 'checkout:pricing-pro-yearly' : 'checkout:pricing'}
           cta="get pro"
           note="7-day free trial. card required, you won’t be charged until day 8. cancel anytime before then."
           rows={pro}
@@ -104,7 +145,7 @@ export function Pricing() {
         />
       </div>
       <p className="mx-auto mt-6 max-w-[620px] text-center text-[13.5px] leading-[1.6] text-ink-3">
-        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email - paste it in HeyKiki › Settings and pro unlocks. price: $9.99 a month, GST included. checkout may show it in your local currency.
+        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email - paste it in HeyKiki › Settings. basic is ${BASIC_PRICE} a month or ${BASIC_YEARLY_PRICE} a year. pro is ${PRO_PRICE} a month or ${PRO_YEARLY_PRICE} a year, GST included. checkout may show it in your local currency.
       </p>
     </section>
   )

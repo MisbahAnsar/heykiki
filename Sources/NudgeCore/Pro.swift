@@ -3,17 +3,43 @@ import Foundation
 // MARK: - Entitlement (a licence key from the website purchase; the 7-day free trial is Dodo's, at checkout)
 
 public enum ProStatus: Equatable, Sendable {
-    /// No active licence: the free app. Pro features are locked.
+    /// No active licence. Only the closed notch stays available until a plan is chosen.
     case locked
+    /// Typed chat, command panel, music and timers. No voice in or out.
+    case basic
+    /// Every HeyKiki feature, including voice.
     case active
 
     public var isUnlocked: Bool { self == .active }
+    public var hasPlan: Bool { self == .basic || self == .active }
+    public var tier: PlanTier {
+        switch self {
+        case .locked: return .none
+        case .basic: return .basic
+        case .active: return .pro
+        }
+    }
 
-    public var label: String { self == .active ? "Pro active" : "Free plan" }
+    public var label: String {
+        switch self {
+        case .locked: return "No plan"
+        case .basic: return "Basic"
+        case .active: return "Pro active"
+        }
+    }
 }
 
 public enum ProEntitlement {
-    public static func status(licenseActive: Bool) -> ProStatus { licenseActive ? .active : .locked }
+    public static func status(licenseActive: Bool) -> ProStatus { status(licenseActive: licenseActive, plan: licenseActive ? .pro : .none) }
+
+    public static func status(licenseActive: Bool, plan: PlanTier) -> ProStatus {
+        guard licenseActive else { return .locked }
+        switch plan {
+        case .none: return .locked
+        case .basic: return .basic
+        case .pro: return .active
+        }
+    }
 }
 
 /// Everything Pro adds. Used for Settings rows, gating messages and the website's feature list.

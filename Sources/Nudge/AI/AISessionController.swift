@@ -196,6 +196,7 @@ final class AISessionController: ObservableObject {
     }
 
     func startVoice() {
+        guard pro?.isUnlocked != false else { return }
         leaveHandsFree()
         stopHandsFree()
         resetTask?.cancel()

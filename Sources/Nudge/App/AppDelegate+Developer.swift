@@ -205,8 +205,15 @@ extension AppDelegate {
         case "speak": pro.say(arg("text") ?? "Hi, I'm Kiki.")
         case "intro": pro.hearKiki()
         case "lock": pro.devStatusOverride = .locked
+        case "force-basic": pro.devStatusOverride = .basic
         case "free-used": pro.devSetFreeUsed(Int(arg("n") ?? "0") ?? 0)
         case "trial-set": pro.devSetTrial(used: Int(arg("used") ?? "0") ?? 0, daysAgo: Double(arg("daysAgo") ?? "1") ?? 1)
+        case "trial-expire":
+            // Simulate a Dodo 7-day Pro trial that ended: no active plan, plan screen.
+            pro.devSetTrial(used: TrialPolicy.voiceLimit, daysAgo: Double(TrialPolicy.days + 1))
+            pro.devStatusOverride = .locked
+            SettingsRouter.shared.tab = .pro
+            openPreferences()
         case "license": if let k = arg("key") { Task { await license.activate(k); writeDebugState() } }
         case "license-revalidate": Task { await license.revalidate(force: true); writeDebugState() }
         case "license-clear": Task { await license.deactivate(); writeDebugState() }
@@ -295,8 +302,16 @@ extension AppDelegate {
             case "skip-ax": ContextReader.devSkipAX = parts.dropFirst().first != "off"
             case "select-all": TextInjector.devSelectAll()
             case "onboarding":
-                let names: [String: OnboardingView.Page] = ["welcome": .welcome, "activities": .activities, "permissions": .permissions, "done": .done]
-                if parts.dropFirst().first == "close" { onboarding.close() } else { openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .welcome) }
+                let names: [String: OnboardingView.Page] = [
+                    "meet": .meet, "welcome": .meet, "ask": .ask, "voice": .voice, "setup": .setup,
+                    "permissions": .setup, "plan": .plan, "done": .plan,
+                ]
+                if parts.dropFirst().first == "reset" {
+                    prefs.onboardingCompletedVersion = 0
+                    openOnboarding()
+                } else if parts.dropFirst().first == "close" { onboarding.close() } else {
+                    openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .meet)
+                }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
             case "track": island.devTrackMouse()   // heykiki://dev/track: hover/click-through from the cursor's real position
             case "expand":   // heykiki://dev/expand|off: open (pinned) or close the Island without the mouse

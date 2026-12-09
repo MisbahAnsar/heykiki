@@ -36,6 +36,7 @@ let package = Package(
                 .linkedFramework("EventKit"),
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("CoreBluetooth"),
+                .linkedFramework("UserNotifications"),
                 // Apple's on-device model (macOS 26+). Weak so HeyKiki still launches on macOS 14/15.
                 // Sparkle lives in Contents/Frameworks (copied by scripts/build-app.sh).
                 .unsafeFlags([

@@ -46,9 +46,9 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         case .assistant: return "Talk to Kiki with a shortcut. On-device by default."
         case .handsFree: return "Say \u{201C}Hey Kiki\u{201D} instead of pressing a key. Off unless you turn it on."
         case .activities: return "Choose what shows up in your notch."
-        case .media: return "Spotify in the desktop app or in Brave. No logins, no extensions."
+        case .media: return "Spotify or Apple Music. No logins, no extensions."
         case .permissions: return "What HeyKiki may use on this Mac, and why. Nothing is asked until you tap Allow."
-        case .pro: return "Kiki's natural voice, briefs, memory and helpers."
+        case .pro: return "Basic or Pro. Paste a license key, or start a trial."
         case .rules: return "Things you told Kiki to do automatically."
         case .askKiki: return "Everything Kiki can do, with sentences to try."
         case .about: return "Version, logs and resetting settings."
@@ -79,7 +79,7 @@ public enum SettingsPage: String, CaseIterable, Sendable, Identifiable {
         switch key {
         case "voice", "kiki", "kikivoice", "ai", "shortcut": return .assistant
         case "handsfreewake", "heykiki", "wake", "wakeword": return .handsFree
-        case "music", "spotify": return .media
+        case "music", "spotify", "applemusic": return .media
         case "look", "island", "placement", "appearance", "display": return .notch
         case "logs", "diagnostics", "version", "reset": return .about
         case "privacy", "permission": return .permissions
@@ -123,6 +123,8 @@ public enum SettingsKeys {
     public static let aiProvider = "AIProvider", aiRemoteEnabled = "AIRemoteEnabled", aiBaseURL = "AIBaseURL", aiModel = "AIModel"
     public static let ollamaModel = "AIOllamaModel", aiSpeak = "AISpeakResponses", aiVoiceShortcut = "AIVoiceShortcut"
     public static let handsFree = "HandsFreeWake", pauseMusic = "PauseMusicWhileTalking", aiLastProject = "AILastProject"
+    public static let showInDock = "ShowInDock", preferredMusicApp = "PreferredMusicApp", kikiVoice = "KikiVoice"
+    public static let appleMusic = "SourceAppleMusic", introMuted = "IntroAudioMuted"
 }
 
 /// A registered default value (Sendable, unlike `Any`).
@@ -152,9 +154,11 @@ public enum SettingsDefaults {
         K.display: .string("builtIn"), K.style: .string("automatic"),
         K.floatingGap: .double(6), K.horizontalOffset: .double(0),
         K.theme: .string("dark"), K.sideEdge: .string("right"), K.edgeGap: .double(8), K.sideVerticalOffset: .double(0),
-        K.haptics: .bool(true),
+        K.haptics: .bool(true), K.showInDock: .bool(true),
         // Music
         K.spotify: .bool(true), K.spotifyWeb: .bool(true), K.spotifyWebEnhanced: .bool(true), K.artworkLookup: .bool(true),
+        K.appleMusic: .bool(true), K.preferredMusicApp: .string("automatic"), K.kikiVoice: .string("kiki"),
+        K.introMuted: .bool(false),
         // Activities
         K.focusTimer: .bool(true), K.focusTimerSound: .bool(true), K.customTimerMinutes: .int(15),
         K.battery: .bool(true), K.downloads: .bool(true), K.calendar: .bool(true), K.calendarLead: .int(CalendarLogic.defaultLead),

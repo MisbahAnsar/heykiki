@@ -70,12 +70,21 @@ extension Kiki {
 // MARK: - Theme
 
 extension NudgePreferences.ThemeChoice {
-    /// What to force on every window: nil follows macOS (Match macOS and Glass).
+    /// What to force on every window: nil follows macOS (Match macOS). Glass is a dark, frosted look.
     var appearance: NSAppearance? {
         switch self {
         case .light: return NSAppearance(named: Self.increaseContrast ? .accessibilityHighContrastAqua : .aqua)
-        case .dark: return NSAppearance(named: Self.increaseContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
-        case .system, .glass: return nil
+        case .dark, .glass: return NSAppearance(named: Self.increaseContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
+        case .system: return nil
+        }
+    }
+
+    /// SwiftUI color scheme so `Color` built from dynamic `NSColor`s actually refreshes.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .light: return .light
+        case .dark, .glass: return .dark
+        case .system: return nil
         }
     }
 
@@ -334,10 +343,12 @@ extension PermissionKind {
     var tint: KikiTint {
         switch self {
         case .automationSpotify: return .green
+        case .automationMusic: return .red
         case .automationBrave: return .orange
         case .accessibility: return .blue
         case .microphone: return .pink
         case .speech: return .purple
+        case .notifications: return .yellow
         case .calendar: return .red
         case .bluetooth: return .sky
         }
@@ -346,12 +357,13 @@ extension PermissionKind {
     /// The System Settings › Privacy & Security pane macOS lists this under.
     var paneName: String {
         switch self {
-        case .automationSpotify, .automationBrave: return "Automation"
+        case .automationSpotify, .automationMusic, .automationBrave: return "Automation"
         case .accessibility: return "Accessibility"
         case .microphone: return "Microphone"
         case .speech: return "Speech Recognition"
         case .calendar: return "Calendars"
         case .bluetooth: return "Bluetooth"
+        case .notifications: return "Notifications"
         }
     }
 
@@ -359,6 +371,7 @@ extension PermissionKind {
     var targetAppName: String? {
         switch self {
         case .automationSpotify: return "Spotify"
+        case .automationMusic: return "Music"
         case .automationBrave: return "Brave"
         default: return nil
         }
@@ -382,7 +395,7 @@ struct KikiStatusPill: View {
     }
     private var text: String {
         switch state {
-        case .granted: return "Allowed"
+        case .granted: return "Granted"
         case .notDetermined: return "Not yet"
         case .denied: return "Denied"
         case .needsAppRunning: return "App not open"

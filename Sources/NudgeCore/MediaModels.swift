@@ -4,12 +4,14 @@ import Foundation
 public enum MediaSourceKind: String, Codable, Sendable, CaseIterable {
     case spotify
     case spotifyWeb
+    case appleMusic
     case mock
 
     public var displayName: String {
         switch self {
         case .spotify: return "Spotify"
         case .spotifyWeb: return "Spotify Web"
+        case .appleMusic: return "Music"
         case .mock: return "Preview"
         }
     }
@@ -19,6 +21,7 @@ public enum MediaSourceKind: String, Codable, Sendable, CaseIterable {
         switch self {
         case .spotify: return "dot.radiowaves.left.and.right"
         case .spotifyWeb: return "globe"
+        case .appleMusic: return "music.note"
         case .mock: return "sparkles"
         }
     }

@@ -372,10 +372,10 @@ public enum ProIntent: Equatable, Sendable {
     /// Do something on the Mac right now: music, volume, open an app or link, run a Shortcut.
     case control([RuleAction])
 
-    /// Timers and "copy/say that again" belong to the free app; the rest is Pro.
+    /// Voice, rules, rewrite and memory stay Pro. Smart actions, capture, timers and music are Basic.
     public var requiresPro: Bool {
         switch self {
-        case .timer, .copyLast, .repeatLast: return false
+        case .timer, .copyLast, .repeatLast, .capture: return false
         case .control(let actions): return actions.contains { $0.requiresPro }
         default: return true
         }

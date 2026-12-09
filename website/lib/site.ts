@@ -7,8 +7,8 @@ export const DOWNLOAD_URL = '/downloads/HeyKiki.dmg'
 export const DOWNLOAD_REQUIREMENTS =
   'Requires an Apple silicon Mac (M1 or later) and macOS 14+'
 
-/** Live Dodo product for HeyKiki Pro. Override with NEXT_PUBLIC_DODO_PRODUCT_ID if needed. */
-export const LIVE_DODO_PRODUCT_ID = 'pdt_0Ns1MTt5XGrsmK02e81s3'
+/** Live Dodo product for HeyKiki Pro monthly. Override with NEXT_PUBLIC_DODO_PRODUCT_ID if needed. */
+export const LIVE_DODO_PRODUCT_ID = 'pdt_0NthfeIYMGTVp3hghWQPH'
 
 const LIVE_CHECKOUT_HOSTS = new Set([
   'checkout.dodopayments.com',
@@ -58,13 +58,37 @@ export function resolveCheckoutUrl(
   return fallback
 }
 
-/** Dodo Payments checkout for HeyKiki Pro (live). License key is emailed after checkout. */
-export const PRO_CHECKOUT_URL = resolveCheckoutUrl(
-  process.env.NEXT_PUBLIC_PRO_CHECKOUT_URL,
-  process.env.NEXT_PUBLIC_DODO_PRODUCT_ID,
+/** Dodo Payments checkout for HeyKiki Basic monthly (live). */
+export const BASIC_CHECKOUT_URL = resolveCheckoutUrl(
+  null,
+  process.env.NEXT_PUBLIC_BASIC_MONTHLY_PRODUCT_ID || 'pdt_0Ns1MTt5XGrsmK02e81s3',
 )
 
-/** USD a month. Keep in sync with the Dodo product price. */
-export const PRO_PRICE = '9.99'
+/** Dodo Payments checkout for HeyKiki Basic yearly (live). */
+export const BASIC_YEARLY_CHECKOUT_URL = resolveCheckoutUrl(
+  null,
+  process.env.NEXT_PUBLIC_BASIC_YEARLY_PRODUCT_ID || 'pdt_0Nthf27v3iIZqCRtOWf8F',
+)
+
+/** Dodo Payments checkout for HeyKiki Pro monthly (live). License key is emailed after checkout. */
+export const PRO_CHECKOUT_URL = resolveCheckoutUrl(
+  process.env.NEXT_PUBLIC_PRO_CHECKOUT_URL,
+  process.env.NEXT_PUBLIC_DODO_PRODUCT_ID || process.env.NEXT_PUBLIC_PRO_MONTHLY_PRODUCT_ID,
+)
+
+/** Dodo Payments checkout for HeyKiki Pro yearly (live). */
+export const PRO_YEARLY_CHECKOUT_URL = resolveCheckoutUrl(
+  null,
+  process.env.NEXT_PUBLIC_PRO_YEARLY_PRODUCT_ID || 'pdt_0Nthfy6Cny4S9YY1TIStk',
+)
+
+/** Alias used by pricing. Same as PRO_YEARLY_CHECKOUT_URL. */
+export const PRO_YEARLY = PRO_YEARLY_CHECKOUT_URL
+
+/** USD. Keep in sync with the Dodo product prices. */
+export const BASIC_PRICE = '9'
+export const BASIC_YEARLY_PRICE = '86'
+export const PRO_PRICE = '14.99'
+export const PRO_YEARLY_PRICE = '144'
 /** Support, cancellation and refund requests. Temporary personal address: change before launch. */
 export const CONTACT_EMAIL = 'misbaansari444@gmail.com'

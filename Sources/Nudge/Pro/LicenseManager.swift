@@ -44,10 +44,12 @@ final class LicenseManager: ObservableObject {
         switch await post("api/license/activate", LicenseAPI.activateBody(key: key, deviceName: name), parse: LicenseAPI.parseActivation) {
         case .success(let a):
             let now = Date()
-            record = LicenseRecord(key: key, instanceID: a.instanceID, activatedAt: now, lastValidAt: now, email: a.email)
+            let tier = PlanCatalog.resolve(productID: a.productID, metadataPlan: a.plan, entitlement: a.plan)
+            record = LicenseRecord(key: key, instanceID: a.instanceID, activatedAt: now, lastValidAt: now,
+                                   email: a.email, plan: tier.rawValue)
             Self.save(record)
             message = nil
-            Log.app.info("Pro license activated")
+            Log.app.info("License activated (\(tier.label, privacy: .public))")
             onChange?()
         case .failure(let f):
             message = f.description
@@ -80,11 +82,17 @@ final class LicenseManager: ObservableObject {
         guard let r = record else { return }
         guard force || LicensePolicy.needsRevalidation(r) else { return }
         switch await post("api/license/validate", LicenseAPI.validateBody(key: r.key, instanceID: r.instanceID), parse: LicenseAPI.parseValidation) {
-        case .success(true):
-            record?.lastValidAt = Date(); Self.save(record)
+        case .success(let v) where v.valid:
+            record?.lastValidAt = Date()
+            if let plan = v.plan, !plan.isEmpty {
+                let tier = PlanCatalog.resolve(productID: v.productID, metadataPlan: plan, entitlement: plan,
+                                               existing: record?.tier)
+                record?.plan = tier.rawValue
+            }
+            Self.save(record)
             message = nil
             onChange?()
-        case .success(false):
+        case .success:
             revoke("Your license is no longer active. If you just subscribed or renewed, try again in a minute.")
         case .failure(let f) where f.revokesAccess:
             revoke("Your license is no longer active.")

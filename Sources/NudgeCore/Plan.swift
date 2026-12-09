@@ -1,0 +1,101 @@
+import Foundation
+
+/// HeyKiki plan: none until a license is active, then Basic or Pro.
+/// Existing `license.json` records with no `plan` field stay Pro (the old $9.99 product).
+public enum PlanTier: String, Codable, Sendable, CaseIterable {
+    case none, basic, pro
+
+    public var isPaid: Bool { self == .basic || self == .pro }
+    public var isPro: Bool { self == .pro }
+    public var isBasic: Bool { self == .basic }
+
+    public var label: String {
+        switch self {
+        case .none: return "No plan"
+        case .basic: return "Basic"
+        case .pro: return "Pro"
+        }
+    }
+}
+
+/// Dodo product IDs and how a key becomes Basic or Pro.
+public enum PlanCatalog {
+    public static let basicMonthly = "pdt_0Ns1MTt5XGrsmK02e81s3"
+    public static let basicYearly = "pdt_0Nthf27v3iIZqCRtOWf8F"
+    public static let proMonthly = "pdt_0NthfeIYMGTVp3hghWQPH"
+    public static let proYearly = "pdt_0Nthfy6Cny4S9YY1TIStk"
+    /// Historical live Pro product id. That listing is now Basic monthly; old keys stay Pro via
+    /// the "HeyKiki Pro License Key" entitlement and `LicenseRecord.plan == nil`.
+    public static let legacyPro = "pdt_0Ns1MTt5XGrsmK02e81s3"
+
+    public static let basicIDs: Set<String> = [basicMonthly, basicYearly]
+    public static let proIDs: Set<String> = [proMonthly, proYearly]
+
+    public static let basicMonthlyPrice = "9"
+    public static let basicYearlyPrice = "86"
+    public static let proMonthlyPrice = "14.99"
+    public static let proYearlyPrice = "144"
+
+    public static let basicChatPerDay = 40
+    public static let proChatPerDay = 160
+
+    /// Resolve a tier from Dodo product id, metadata `plan`, entitlement name, and whether this Mac already had Pro.
+    public static func resolve(productID: String?, metadataPlan: String?, entitlement: String?,
+                               existing: PlanTier? = nil) -> PlanTier {
+        let meta = (metadataPlan ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if meta == "pro" { return .pro }
+        if meta == "basic" {
+            if looksLikeProEntitlement(entitlement) { return .pro }
+            return .basic
+        }
+        if looksLikeProEntitlement(entitlement) { return .pro }
+        if looksLikeBasicEntitlement(entitlement) { return .basic }
+        if let id = productID, proIDs.contains(id) { return .pro }
+        if let id = productID, basicIDs.contains(id) {
+            if existing == .pro { return .pro }
+            return .basic
+        }
+        if existing == .pro || existing == .basic { return existing! }
+        return .pro
+    }
+
+    public static func looksLikeProEntitlement(_ name: String?) -> Bool {
+        let n = (name ?? "").lowercased()
+        return n.contains("pro license") || n.contains("heykiki pro")
+    }
+
+    public static func looksLikeBasicEntitlement(_ name: String?) -> Bool {
+        let n = (name ?? "").lowercased()
+        return n.contains("basic license") || n.contains("heykiki basic")
+    }
+
+    /// Checkout URL on Dodo's live host.
+    public static func checkoutURL(productID: String, yearly: Bool = false) -> String {
+        "https://checkout.dodopayments.com/buy/\(productID)?quantity=1"
+    }
+}
+
+/// What each plan may do in the app. Pro keeps every current feature.
+public enum PlanGate: String, Sendable {
+    case commandPanel, typedChat, smartActions, musicControls, timers, savedNotes, browserTabs
+    case voiceIn, voiceOut, voiceChoice, spokenAlerts, higherLimits
+    case rules, rewrite, appControl, clipboardMemory, briefs
+
+    public var minTier: PlanTier {
+        switch self {
+        case .commandPanel, .typedChat, .smartActions, .musicControls, .timers, .savedNotes, .browserTabs:
+            return .basic
+        case .voiceIn, .voiceOut, .voiceChoice, .spokenAlerts, .higherLimits,
+             .rules, .rewrite, .appControl, .clipboardMemory, .briefs:
+            return .pro
+        }
+    }
+
+    public static func allows(_ gate: PlanGate, tier: PlanTier) -> Bool {
+        switch gate.minTier {
+        case .none: return true
+        case .basic: return tier.isPaid
+        case .pro: return tier.isPro
+        }
+    }
+}

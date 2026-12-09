@@ -49,6 +49,8 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -n "${HEYKIKI_BUILD:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $HEYKIKI_BUILD" "$APP/Contents/Info.plist"
 
 SPARKLE_KEY="$(sparkle_public_key)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP/Contents/Info.plist"
 if sparkle_key_is_usable "$SPARKLE_KEY"; then
   /usr/libexec/PlistBuddy -c "Delete :SUPublicEDKey" "$APP/Contents/Info.plist" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $SPARKLE_KEY" "$APP/Contents/Info.plist"
@@ -81,6 +83,11 @@ fi
 cp Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png Resources/MenuBarIcon@3x.png "$APP/Contents/Resources/" 2>/dev/null || true
 # Large ghost artwork for the welcome tour.
 cp Resources/MenuBarIcon-master.png "$APP/Contents/Resources/KikiGhost.png" 2>/dev/null || true
+# Bundled intro and voice-preview clips (generated locally; never commit API keys).
+mkdir -p "$APP/Contents/Resources"
+if [ -d Resources/Sounds ]; then
+  cp Resources/Sounds/*.wav "$APP/Contents/Resources/" 2>/dev/null || true
+fi
 if [ ! -f build/AppIcon.icns ] || [ scripts/make-icon.swift -nt build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || echo "warning: icon generation skipped"
 fi

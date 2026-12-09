@@ -1,10 +1,10 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
+import { chatPerDay, isPaidPlan } from './plan.ts'
 import {
   CHAT_DAY_MS,
   CHAT_MAX_PROMPT,
   CHAT_MINUTE_MS,
-  CHAT_PER_DAY,
   CHAT_PER_MINUTE,
   FREEAI_CHAT_URL,
   chatClientKey,
@@ -27,11 +27,12 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
 
   const ent = await deps.entitlementFor(req)
   if (!ent.ok) return json(ent.status, { error: ent.reason })
+  if (!isPaidPlan(ent.plan)) return json(402, { error: 'plan required' })
 
   const ip = deps.clientIp(req)
   const who = chatClientKey(ent, ip)
   if (deps.rateLimited('chat', who, CHAT_PER_MINUTE, CHAT_MINUTE_MS)) return json(429, { error: 'slow down' })
-  if (deps.rateLimited('chat-day', who, CHAT_PER_DAY, CHAT_DAY_MS)) return json(429, { error: 'daily limit' })
+  if (deps.rateLimited('chat-day', who, chatPerDay(ent.plan), CHAT_DAY_MS)) return json(429, { error: 'daily limit' })
 
   let prompt = ''
   let tools: unknown[] | undefined

@@ -18,7 +18,7 @@ check(!nn.hasNotch && nn.height == 25, "no notch on external display")
 let compact = IslandGeometry.layout(presentation: .compact, content: .idle, notch: n, style: .attached, floatingTopOffset: 0)
 check(compact.bodyWidth == 185 && compact.size.height == 32, "compact idle hugs the notch")
 for p in [IslandPresentation.compact, .hovered, .expanded] {
-    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice] {
+    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice, .commandPanel] {
         for s in IslandStyle.allCases {
             let l = IslandGeometry.layout(presentation: p, content: c, notch: n, style: s, floatingTopOffset: 39)
             let ws = IslandGeometry.windowSize(for: s)
@@ -341,11 +341,11 @@ do {
     check(!OnboardingPlan.shouldShow(completedVersion: 0, developerSkip: true), "onboarding: developer skip")
     let all = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: true, bluetooth: true))
     check(all == PermissionKind.allCases, "onboarding: everything on lists every permission in order")
-    let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false))
-    check(minimal.isEmpty, "onboarding: nothing chosen, nothing asked")
+    let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false, musicInstalled: false))
+    check(minimal == [.notifications], "onboarding: nothing chosen still offers notifications")
     let noBrave = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: false, bluetooth: false,
-                                                                     voice: false, spotifyInstalled: false, braveInstalled: false))
-    check(noBrave == [.accessibility], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
+                                                                     voice: false, spotifyInstalled: false, braveInstalled: false, musicInstalled: false))
+    check(noBrave == [.accessibility, .notifications], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
     check(!OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: false, calendar: false, bluetooth: false)).contains(.calendar), "onboarding: calendar only when chosen")
     check(OnboardingPlan.requiredGranted([.calendar: .granted, .microphone: .notDetermined], for: [.calendar, .microphone]), "onboarding: optional perms don't block")
     check(!OnboardingPlan.requiredGranted([.calendar: .denied], for: [.calendar]), "onboarding: denied required perm blocks")
@@ -524,8 +524,9 @@ do {
     check(LicenseAPI.parseActivation(status: 403, data: Data()) == .failure(.inactive), "licence: 403 inactive")
     check(LicenseAPI.parseActivation(status: 422, data: Data()) == .failure(.limitReached), "licence: 422 limit")
     check(LicenseAPI.parseActivation(status: 201, data: Data("junk".utf8)) == .failure(.server(201)), "licence: junk activation body")
-    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":true}"#.utf8)) == .success(true), "licence: valid true")
-    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":false}"#.utf8)) == .success(false), "licence: valid false")
+    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":true}"#.utf8)) == .success(.init(valid: true)), "licence: valid true")
+    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":false}"#.utf8)) == .success(.init(valid: false)), "licence: valid false")
+    check(LicenseAPI.parseValidation(status: 200, data: Data(#"{"valid":true,"plan":"basic"}"#.utf8)) == .success(.init(valid: true, plan: "basic")), "licence: valid plan")
     check(LicenseAPI.parseValidation(status: 502, data: Data()) == .failure(.server(502)), "licence: server error is not a verdict")
     let vb = try? JSONSerialization.jsonObject(with: LicenseAPI.validateBody(key: "K", instanceID: "lki_1")) as? [String: String]
     check(vb?["license_key"] == "K" && vb?["license_key_instance_id"] == "lki_1", "licence: validate body")
@@ -756,7 +757,7 @@ do {
     check(ProIntentRouter.route("run my morning setup shortcut", now: now, calendar: cal) == .control([.runShortcut("morning setup")]), "control: shortcut")
     check(ProIntentRouter.route("can you pause the music please", now: now, calendar: cal) == .control([.media(.pause)]), "control: polite")
     check(ProIntentRouter.route("tell me a joke", now: now, calendar: cal) == nil && ProIntentRouter.route("what is a shortcut", now: now, calendar: cal) == nil, "control: not triggered by chat")
-    check(ProIntent.control([.media(.pause)]).requiresPro == false && ProIntent.control([.openApp("Xcode")]).requiresPro == true, "control: music is free, opening apps is Pro")
+    check(ProIntent.control([.media(.pause)]).requiresPro == false && ProIntent.control([.openApp("Xcode")]).requiresPro == false, "control: music and open app are Basic")
     // Matching
     let ev: (Int, Int?, Bool, Bool?) -> RuleEvent = { RuleEvent.battery(percent: $0, previousPercent: $1, onAC: $2, previousOnAC: $3) }
     check(RuleMatcher.matches(.batteryBelow(30), ev(29, 31, false, false)) && !RuleMatcher.matches(.batteryBelow(30), ev(28, 29, false, false)) && !RuleMatcher.matches(.batteryBelow(30), ev(29, 31, true, true)), "match: battery fires once on the way down, never while charging")
@@ -783,7 +784,7 @@ do {
     check(KikiRule(trigger: .time(RuleSchedule(days: RuleSchedule.weekdays, hour: 18, minute: 0)), actions: [.notify("Stretch")]).description == "When it's 6:00 PM every weekday, show “Stretch” in the notch.", "describe: time rule")
     check(KikiRule(trigger: .bluetooth(connected: true, nameContains: "airpods"), actions: [.media(.play)]).description == "When your airpods connects, play music.", "describe: bluetooth rule")
     let enc = try? JSONEncoder().encode([r1]); check(enc.flatMap { try? JSONDecoder().decode([KikiRule].self, from: $0) } == [r1], "rules: store round-trips")
-    check(!RuleAction.notify("x").requiresPro && !RuleAction.media(.play).requiresPro && RuleAction.openApp("Xcode").requiresPro && RuleAction.runShortcut("x").leavesHeyKiki, "rules: free vs Pro actions")
+    check(!RuleAction.notify("x").requiresPro && !RuleAction.media(.play).requiresPro && !RuleAction.openApp("Xcode").requiresPro && RuleAction.runShortcut("x").leavesHeyKiki, "rules: free vs Pro actions")
 }
 
 // MARK: App names
@@ -839,8 +840,9 @@ do {
 
     // Entitlement: only a licence unlocks Pro (the 7-day free trial is Dodo's, at checkout)
     check(ProEntitlement.status(licenseActive: false) == .locked && ProEntitlement.status(licenseActive: true) == .active, "pro: licence decides")
-    check(!ProStatus.locked.isUnlocked && ProStatus.active.isUnlocked, "pro: unlocked states")
-    check(ProStatus.locked.label == "Free plan" && ProStatus.active.label == "Pro active", "pro: labels")
+    check(ProEntitlement.status(licenseActive: true, plan: .basic) == .basic && ProEntitlement.status(licenseActive: true, plan: .pro) == .active, "pro: basic vs pro")
+    check(!ProStatus.locked.isUnlocked && ProStatus.active.isUnlocked && ProStatus.basic.hasPlan && !ProStatus.basic.isUnlocked, "pro: unlocked states")
+    check(ProStatus.locked.label == "No plan" && ProStatus.basic.label == "Basic" && ProStatus.active.label == "Pro active", "pro: labels")
     check(ProFeature.allCases.count == 9 && ProFeature.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty }, "pro: 9 described features")
 
     // Voice text
@@ -1042,7 +1044,7 @@ do {
     check(ProIntentRouter.route("open a new tab and search for pomodoro timer to set") == .control(s("pomodoro timer to set")), "tab: a timer query is not a timer")
     check(ProIntentRouter.route("whenever I plug in, open a new tab") != .control([.newTab(site: nil, browser: nil)]), "tab: rule sentences stay rules")
     check(!AppCommandParser.needsApproval(s("cats")), "tab: no approval, nothing is typed")
-    check(RuleAction.webSearch("x", site: nil, browser: nil).requiresPro, "tab: pro like open app")
+    check(!RuleAction.webSearch("x", site: nil, browser: nil).requiresPro, "tab: search is Basic")
     check(WebSearch.url("c++ & swift #1")?.absoluteString == "https://www.google.com/search?q=c%2B%2B%20%26%20swift%20%231", "tab: query is encoded")
     check(WebSearch.url("lofi beats", site: "youtube")?.absoluteString == "https://www.youtube.com/results?search_query=lofi%20beats", "tab: youtube url")
 }
@@ -1155,6 +1157,8 @@ closedNotchTests()
 voiceTests()
 await chatRaceTests()
 kikiToolTests()
+planTests()
+themeAppearanceTests()
 sparklePublicKeyTests()
 placementTests()
 settingsTests()

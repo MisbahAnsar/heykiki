@@ -20,3 +20,10 @@ export function speakFormatFor(headers: Headers) {
     ? { output: SPEAK_OUTPUT_FORMAT, contentType: SPEAK_CONTENT_TYPE }
     : { output: WAV_OUTPUT_FORMAT, contentType: WAV_CONTENT_TYPE }
 }
+
+/** Cartesia id for Kiki. Unknown client-sent voice_id values are ignored. */
+export const KIKI_VOICE_ID = '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc'
+
+export function speakVoiceId(requested: unknown, fallback: string): string {
+  return typeof requested === 'string' && requested.trim() === KIKI_VOICE_ID ? KIKI_VOICE_ID : fallback
+}

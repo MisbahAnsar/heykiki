@@ -88,6 +88,8 @@ public enum IslandContentKind: Equatable, Sendable {
     case notice
     /// Idle while Kiki is shown in the closed notch: as wide as a compact live activity.
     case idleLive
+    /// Click-opened command panel (Commands, Music, Timer, Saved, Ask).
+    case commandPanel
 }
 
 public struct IslandLayout: Equatable, Sendable {
@@ -113,7 +115,7 @@ public struct IslandLayout: Equatable, Sendable {
 
 public enum IslandGeometry {
     /// Fixed, transparent panel size. Larger than any Island state; click-through outside the Island.
-    public static let windowSize = CGSize(width: 760, height: 320)
+    public static let windowSize = CGSize(width: 760, height: 420)
     public static let wing: CGFloat = 40
     /// Slightly narrower wings for the closed notch that shows Kiki.
     public static let liveWing: CGFloat = 34
@@ -156,6 +158,8 @@ public enum IslandGeometry {
             return make(max(nw + 210, 420), nh + 140, r: 32, ear: bigEar)
         case (.expanded, .assistant):
             return make(max(nw + 210, 420), nh + 116, r: 32, ear: bigEar)
+        case (.expanded, .commandPanel):
+            return make(max(nw + 400, 600), nh + 310, r: 26, ear: bigEar)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai { return make(max(nw + 190, ai.width), nh + AISizing.chrome + ai.contentHeight, r: 30, ear: bigEar) }
             return c == .aiSession ? make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar) : make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
@@ -188,6 +192,7 @@ public enum IslandGeometry {
         switch (p, c) {
         case (.expanded, .media): return make(400, 150, r: 34)
         case (.expanded, .assistant): return make(420, 132, r: 34)
+        case (.expanded, .commandPanel): return make(620, 340, r: 28)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai { return make(ai.width, AISizing.chrome + 20 + ai.contentHeight, r: 30) }
             return c == .aiSession ? make(470, 196, r: 32) : make(490, 278, r: 32)
@@ -224,6 +229,7 @@ public enum IslandGeometry {
         switch (p, c) {
         case (.expanded, .media): return make(228, 160, r: 26)
         case (.expanded, .assistant): return make(260, 150, r: 26)
+        case (.expanded, .commandPanel): return make(sideCardWidth, 340, r: 26)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai {
                 // Narrower than the horizontal card, so the body wraps onto more lines.
@@ -311,7 +317,7 @@ extension IslandGeometry {
     /// …or of its height (attached: measured below the notch).
     public static let maxHeightShare: CGFloat = 0.36
     /// Widest expanded Island on any screen (wide external displays included).
-    public static let maxExpandedWidth: CGFloat = 560
+    public static let maxExpandedWidth: CGFloat = 640
     /// Tallest side card (unchanged from the side layout's own cap).
     public static let maxSideHeight: CGFloat = 480
 

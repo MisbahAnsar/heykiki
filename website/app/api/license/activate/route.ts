@@ -1,5 +1,6 @@
 import { cleanKey, cleanText, dodoPost } from '@/lib/dodo'
 import { json } from '@/lib/http'
+import { resolvePlanFromDodo } from '@/lib/plan'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
 
 export const runtime = 'nodejs'
@@ -16,7 +17,14 @@ export async function POST(req: Request) {
   const r = await dodoPost('/licenses/activate', { license_key: key, name })
   if (!r) return json(502, { error: 'license service unreachable' })
   if (r.status === 201 || r.status === 200) {
-    return json(201, { instance_id: r.body?.id, email: r.body?.customer?.email ?? null, product: r.body?.product?.name ?? null })
+    const { plan, productId } = resolvePlanFromDodo(r.body)
+    return json(201, {
+      instance_id: r.body?.id,
+      email: r.body?.customer?.email ?? null,
+      product: r.body?.product?.name ?? null,
+      plan,
+      product_id: productId,
+    })
   }
   // 403 = key not active, 404 = no such key, 422 = activation limit reached.
   if ([403, 404, 422].includes(r.status)) return json(r.status, { error: 'rejected' })

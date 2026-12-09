@@ -13,7 +13,8 @@ enum NudgeMain {
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        let showDock = UserDefaults.standard.object(forKey: SettingsKeys.showInDock) as? Bool ?? true
+        app.setActivationPolicy(showDock ? .regular : .accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 

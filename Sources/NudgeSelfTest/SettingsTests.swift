@@ -67,6 +67,7 @@ private func settingsDefaultsTests() {
           "defaults: on-device model, remote off")
     check(d[SettingsKeys.volumeHUD] == .bool(false), "defaults: volume HUD off")
     check(d[SettingsKeys.theme] == .string("dark") && d[SettingsKeys.style] == .string("automatic"), "defaults: dark theme, automatic style")
+    check(d[SettingsKeys.showInDock] == .bool(true) && d[SettingsKeys.appleMusic] == .bool(true), "defaults: Dock on, Apple Music on")
     check(d[SettingsKeys.calendarLead]?.int.map(CalendarLogic.leadChoices.contains) == true, "defaults: calendar lead is a valid choice")
     check(d[SettingsKeys.autoAllowCopy] == .bool(false) && d[SettingsKeys.autoAllowReplace] == .bool(false)
           && d[SettingsKeys.autoAllowShortcut] == .bool(false) && d[SettingsKeys.autoAllowAppControl] == .bool(false),
@@ -186,17 +187,17 @@ private func settingsCopyTests() {
 
 private func onboardingStepTests() {
     let steps = OnboardingStep.allCases
-    check(steps.first == .welcome && steps.last == .done, "tour: welcome first, done last")
-    check(steps.firstIndex(of: .permissions)! < steps.firstIndex(of: .handsFree)! && steps.firstIndex(of: .handsFree)! < steps.firstIndex(of: .shortcut)!,
-          "tour: permissions, then hands-free, then the shortcut")
-    check(OnboardingStep.handsFree.isSkippable && !OnboardingStep.permissions.isSkippable, "tour: only hands-free can be skipped")
-    check(!OnboardingStep.welcome.showsBack && !OnboardingStep.done.showsBack && OnboardingStep.shortcut.showsBack, "tour: back button")
-    check(OnboardingStep.welcome.moved(-1) == nil && OnboardingStep.done.moved(1) == nil && OnboardingStep.welcome.moved(1) == .activities,
+    check(steps.first == .meet && steps.last == .plan, "tour: meet first, plan last")
+    check(steps.firstIndex(of: .voice)! < steps.firstIndex(of: .setup)! && steps.firstIndex(of: .setup)! < steps.firstIndex(of: .plan)!,
+          "tour: voice, then setup, then plan")
+    check(OnboardingStep.setup.isSkippable && OnboardingStep.voice.isSkippable && !OnboardingStep.meet.isSkippable, "tour: setup and voice can be skipped")
+    check(!OnboardingStep.meet.showsBack && OnboardingStep.plan.showsBack && OnboardingStep.ask.showsBack, "tour: back button")
+    check(OnboardingStep.meet.moved(-1) == nil && OnboardingStep.plan.moved(1) == nil && OnboardingStep.meet.moved(1) == .ask,
           "tour: moving stays in range")
-    check(OnboardingStep.welcome.primaryTitle == "Get started" && OnboardingStep.done.primaryTitle == "Start using HeyKiki"
-          && OnboardingStep.shortcut.primaryTitle == "Continue", "tour: button titles")
-    check(OnboardingStep.permissions.progressText == "3 of 6 \u{00B7} Permissions", "tour: progress text")
-    check(OnboardingPlan.version == 1, "tour: revision unchanged (existing users aren't shown the tour again)")
+    check(OnboardingStep.meet.primaryTitle == "Continue" && OnboardingStep.plan.primaryTitle == "Continue"
+          && OnboardingStep.setup.skipTitle == "Skip for now", "tour: button titles")
+    check(OnboardingStep.setup.progressText == "4 of 5 \u{00B7} Set up", "tour: progress text")
+    check(OnboardingPlan.version == 2, "tour: revision 2 so existing users see the new tour once")
 }
 
 private func notchIntroTests() {

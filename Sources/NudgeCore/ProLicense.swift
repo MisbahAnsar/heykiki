@@ -15,9 +15,20 @@ public struct LicenseRecord: Codable, Equatable, Sendable {
     /// Last time Dodo (via our server) said the key was valid.
     public var lastValidAt: Date
     public var email: String?
+    /// `basic` or `pro`. Missing on licenses activated before plans existed: those stay Pro.
+    public var plan: String?
 
-    public init(key: String, instanceID: String, activatedAt: Date, lastValidAt: Date, email: String? = nil) {
-        self.key = key; self.instanceID = instanceID; self.activatedAt = activatedAt; self.lastValidAt = lastValidAt; self.email = email
+    public init(key: String, instanceID: String, activatedAt: Date, lastValidAt: Date, email: String? = nil, plan: String? = nil) {
+        self.key = key; self.instanceID = instanceID; self.activatedAt = activatedAt; self.lastValidAt = lastValidAt
+        self.email = email; self.plan = plan
+    }
+
+    public var tier: PlanTier {
+        switch (plan ?? "").lowercased() {
+        case "basic": return .basic
+        case "pro": return .pro
+        default: return .pro
+        }
     }
 
     /// A short fingerprint of the key (so local records never store the key itself).
@@ -93,7 +104,20 @@ public enum LicenseAPI {
     public struct Activation: Equatable, Sendable {
         public var instanceID: String
         public var email: String?
-        public init(instanceID: String, email: String? = nil) { self.instanceID = instanceID; self.email = email }
+        public var plan: String?
+        public var productID: String?
+        public init(instanceID: String, email: String? = nil, plan: String? = nil, productID: String? = nil) {
+            self.instanceID = instanceID; self.email = email; self.plan = plan; self.productID = productID
+        }
+    }
+
+    public struct Validation: Equatable, Sendable {
+        public var valid: Bool
+        public var plan: String?
+        public var productID: String?
+        public init(valid: Bool, plan: String? = nil, productID: String? = nil) {
+            self.valid = valid; self.plan = plan; self.productID = productID
+        }
     }
 
     /// HeyKiki server reply to /api/license/activate.
@@ -101,14 +125,15 @@ public enum LicenseAPI {
         if let f = failure(forStatus: status) { return .failure(f) }
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = o["instance_id"] as? String, !id.isEmpty else { return .failure(.server(status)) }
-        return .success(Activation(instanceID: id, email: o["email"] as? String))
+        return .success(Activation(instanceID: id, email: o["email"] as? String,
+                                   plan: o["plan"] as? String, productID: o["product_id"] as? String))
     }
 
-    /// HeyKiki server reply to /api/license/validate. `.success(false)` means "answered: not valid".
-    public static func parseValidation(status: Int, data: Data) -> Result<Bool, LicenseFailure> {
+    /// HeyKiki server reply to /api/license/validate. `.success` with `valid == false` means "answered: not valid".
+    public static func parseValidation(status: Int, data: Data) -> Result<Validation, LicenseFailure> {
         if status == 200 {
             guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let v = o["valid"] as? Bool else { return .failure(.server(status)) }
-            return .success(v)
+            return .success(Validation(valid: v, plan: o["plan"] as? String, productID: o["product_id"] as? String))
         }
         if let f = failure(forStatus: status) { return .failure(f) }
         return .failure(.server(status))
