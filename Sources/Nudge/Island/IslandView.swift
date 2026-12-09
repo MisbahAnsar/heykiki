@@ -34,6 +34,11 @@ struct IslandRootView: View {
         let size = model.windowSize
         let surface = IslandSurface(model: model, layout: layout, actions: actions)
             .frame(width: layout.size.width, height: layout.size.height)
+            // Size must animate even if becoming key drops the withAnimation transaction.
+            .animation(model.opensPanel
+                       ? IslandMotion.panel(reduceMotion: model.reduceMotion)
+                       : IslandMotion.morph(reduceMotion: model.reduceMotion),
+                       value: layout.size)
         Group {
             switch model.style {
             case .attached, .floating:
@@ -91,6 +96,14 @@ private struct IslandSurface: View {
                 .transition(.islandContent(reduceMotion: model.reduceMotion, anchor: anchor))
         }
         .clipShape(shape)
+        .animation(model.opensPanel
+                   ? IslandMotion.panel(reduceMotion: model.reduceMotion)
+                   : IslandMotion.morph(reduceMotion: model.reduceMotion),
+                   value: layout.bottomRadius)
+        .animation(model.opensPanel
+                   ? IslandMotion.panel(reduceMotion: model.reduceMotion)
+                   : IslandMotion.morph(reduceMotion: model.reduceMotion),
+                   value: layout.earRadius)
         .shadow(color: .black.opacity(expanded ? 0.5 : (floating ? 0.25 : 0)),
                 radius: expanded ? 22 : 8, x: shadowOffset.width, y: shadowOffset.height)
         .scaleEffect(model.isPressed ? 0.975 : 1, anchor: anchor)

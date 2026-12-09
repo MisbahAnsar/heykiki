@@ -23,8 +23,8 @@ enum IslandMotion {
         reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.86, blendDuration: 0.06)
     }
 
-    /// Command panel open/close: under 250 ms.
+    /// Command panel open/close: a visible morph out of the notch, not a snap.
     static func panel(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.22, dampingFraction: 0.86, blendDuration: 0.04)
+        reduceMotion ? .easeInOut(duration: 0.22) : .spring(response: 0.48, dampingFraction: 0.84, blendDuration: 0.12)
     }
 }

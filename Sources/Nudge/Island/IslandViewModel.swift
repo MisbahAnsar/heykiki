@@ -303,16 +303,20 @@ final class IslandViewModel: ObservableObject {
         hoverTask?.cancel()
         guard !sessionBusy else { return }
         isPinned = isPinned || pinned
-        if panel {
-            opensPanel = true
-            panelThinking = false
+        let already = presentation == .expanded
+        let anim = panel ? IslandMotion.panel(reduceMotion: reduceMotion) : expandAnimation
+        withAnimation(anim) {
+            if panel {
+                opensPanel = true
+                panelThinking = false
+            }
+            if !already {
+                presentation = .expanded
+                showBump = false
+            }
         }
-        guard presentation != .expanded else { return }
-        withAnimation(panel ? IslandMotion.panel(reduceMotion: reduceMotion) : expandAnimation) {
-            presentation = .expanded
-            showBump = false
-        }
-        onExpandedChange?(true, wantsKeyFocus)
+        if !already { onExpandedChange?(true, wantsKeyFocus) }
+        else if wantsKeyFocus { onExpandedChange?(true, true) }
         refreshAnswerDismiss()
     }
 

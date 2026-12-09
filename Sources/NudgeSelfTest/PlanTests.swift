@@ -25,6 +25,7 @@ func planTests() {
     check(IslandDismiss.outsideClickCollapses(expanded: true) && !IslandDismiss.outsideClickCollapses(expanded: false),
           "dismiss: a click outside closes the expanded Island")
     check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Ask"], "panel: tabs")
+    check(CommandPanelKeys.openMs >= 400 && CommandPanelKeys.openMs <= 600, "panel: open/close is a morph, not a snap")
     check(CommandTile.matching("").count == CommandTile.allCases.count, "panel: all tiles")
     check(CommandTile.matching("search").contains(.searchWeb) && CommandTile.matching("zzz").isEmpty, "panel: tile search")
     check(CommandPanelTab.commands.next(1) == .music && CommandPanelTab.ask.next(1) == .commands, "panel: wrap tabs")

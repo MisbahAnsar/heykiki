@@ -260,16 +260,28 @@ final class IslandController {
             if wantsKey {
                 previousApp = NSWorkspace.shared.frontmostApplication
                 panel.allowsKey = true
-                panel.makeKey()
+                // Becoming key mid-morph cancels SwiftUI's size spring. Wait until it is underway.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    guard let self, self.model.presentation == .expanded, self.panel.allowsKey else { return }
+                    self.panel.makeKey()
+                }
             }
         } else {
             let hadKey = panel.isKeyWindow
             panel.allowsKey = false
             if hadKey {
-                panel.resignKey()
-                if let prev = previousApp, prev.bundleIdentifier != Bundle.main.bundleIdentifier { prev.activate() }
+                // Resign after the close spring has started so the shrink is not dropped.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.panel.resignKey()
+                    if let prev = self.previousApp, prev.bundleIdentifier != Bundle.main.bundleIdentifier {
+                        prev.activate()
+                    }
+                    self.previousApp = nil
+                }
+            } else {
+                previousApp = nil
             }
-            previousApp = nil
         }
         // Mouse may now be outside the (smaller/larger) Island.
         trackMouse()

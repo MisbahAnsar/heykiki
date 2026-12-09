@@ -73,9 +73,9 @@ extension AnyTransition {
         if reduceMotion { return .opacity.animation(.easeInOut(duration: 0.15)) }
         return .asymmetric(
             insertion: .modifier(active: BlurFade(amount: 1, anchor: anchor), identity: BlurFade(amount: 0, anchor: anchor))
-                .animation(.easeOut(duration: 0.3).delay(0.07)),
+                .animation(.easeOut(duration: 0.28).delay(0.14)),
             removal: .modifier(active: BlurFade(amount: 1, anchor: anchor), identity: BlurFade(amount: 0, anchor: anchor))
-                .animation(.easeIn(duration: 0.13)))
+                .animation(.easeIn(duration: 0.18)))
     }
 }
 
