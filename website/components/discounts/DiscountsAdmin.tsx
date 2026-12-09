@@ -6,6 +6,7 @@ import { GhostTile } from '../GhostMark'
 import { ErrorBox, Panel, Pill, Skeleton, Table, Td } from '../analytics/ui'
 import { formatDiscountAmount, isUnlimitedHundredPercent } from '@/lib/discounts/amount'
 import { MISSING_KEY_MESSAGE } from '@/lib/discounts/errors'
+import { labelDiscountProducts, type DiscountPlanOption } from '@/lib/plan'
 
 type Discount = {
   discount_id: string
@@ -31,7 +32,7 @@ type FormState = {
   usage_limit: string
   per_customer_usage_limit: string
   subscription_cycles: string
-  restricted_to: string
+  restricted_to: string[]
 }
 
 const emptyForm = (productId: string): FormState => ({
@@ -43,7 +44,7 @@ const emptyForm = (productId: string): FormState => ({
   usage_limit: '',
   per_customer_usage_limit: '',
   subscription_cycles: '',
-  restricted_to: productId,
+  restricted_to: [productId],
 })
 
 const field = 'h-10 w-full rounded-full border border-line bg-white px-3.5 text-[14px] text-ink outline-none focus:border-ink'
@@ -81,12 +82,13 @@ function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }
   )
 }
 
-export function DiscountsAdmin({ configured, mode, productId }: {
+export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
   configured: boolean
   mode: 'TEST' | 'LIVE'
-  productId: string
+  plans: DiscountPlanOption[]
+  defaultProductId: string
 }) {
-  const [form, setForm] = useState<FormState>(() => emptyForm(productId))
+  const [form, setForm] = useState<FormState>(() => emptyForm(defaultProductId))
   const [items, setItems] = useState<Discount[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -118,6 +120,10 @@ export function DiscountsAdmin({ configured, mode, productId }: {
   async function onCreate(e: React.FormEvent) {
     e.preventDefault()
     if (!configured || saving) return
+    if (form.restricted_to.length === 0) {
+      setFormError('pick at least one plan')
+      return
+    }
     setSaving(true)
     setFormError(null)
     setCreated(null)
@@ -144,7 +150,7 @@ export function DiscountsAdmin({ configured, mode, productId }: {
         return
       }
       setCreated(data as Discount)
-      setForm(emptyForm(productId))
+      setForm(emptyForm(defaultProductId))
       await load()
     } catch {
       setFormError('create failed')
@@ -213,7 +219,7 @@ export function DiscountsAdmin({ configured, mode, productId }: {
                   <code className="min-w-0 flex-1 break-all rounded-xl bg-wash px-4 py-3 font-mono text-[15px] text-ink">{created.code}</code>
                   <CopyButton value={created.code} label="Copy code" />
                 </div>
-                <p className="mt-2 text-[13px] text-ink-3">{formatDiscountAmount(created)} · {created.name || 'unnamed'}</p>
+                <p className="mt-2 text-[13px] text-ink-3">{formatDiscountAmount(created)} · {created.name || 'unnamed'} · {labelDiscountProducts(created.restricted_to)}</p>
               </Panel>
             )}
 
@@ -232,7 +238,7 @@ export function DiscountsAdmin({ configured, mode, productId }: {
                     usage_limit: '1',
                     per_customer_usage_limit: '1',
                     subscription_cycles: '',
-                    restricted_to: productId,
+                    restricted_to: [defaultProductId],
                   })}
                   className="inline-flex h-9 items-center rounded-full bg-wash px-3.5 text-[13px] font-medium text-ink transition hover:bg-line"
                 >
@@ -274,12 +280,59 @@ export function DiscountsAdmin({ configured, mode, productId }: {
                   <label className={labelCls}>Subscription cycle limit
                     <input className={field} type="number" min={1} step={1} value={form.subscription_cycles} onChange={(e) => set('subscription_cycles', e.target.value)} name="subscription_cycles" />
                   </label>
-                  <label className={`${labelCls} sm:col-span-2`}>Restrict to products
-                    <input className={field} value={form.restricted_to} onChange={(e) => set('restricted_to', e.target.value)} name="restricted_to" />
-                  </label>
+                  <fieldset className="sm:col-span-2">
+                    <legend className="text-[13px] font-medium text-ink-2">Applies to</legend>
+                    <p className="mt-1 text-[12.5px] text-ink-3">Pick one or more plans. The code only works at checkout for those products.</p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <button type="button" onClick={() => setForm((f) => ({ ...f, restricted_to: plans.map((p) => p.productId) }))} className="inline-flex h-8 items-center rounded-full bg-wash px-3 text-[12.5px] font-medium text-ink hover:bg-line">
+                        All plans
+                      </button>
+                      <button type="button" onClick={() => setForm((f) => ({ ...f, restricted_to: plans.filter((p) => p.key.startsWith('basic')).map((p) => p.productId) }))} className="inline-flex h-8 items-center rounded-full bg-wash px-3 text-[12.5px] font-medium text-ink hover:bg-line">
+                        Basic
+                      </button>
+                      <button type="button" onClick={() => setForm((f) => ({ ...f, restricted_to: plans.filter((p) => p.key.startsWith('pro')).map((p) => p.productId) }))} className="inline-flex h-8 items-center rounded-full bg-wash px-3 text-[12.5px] font-medium text-ink hover:bg-line">
+                        Pro
+                      </button>
+                    </div>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {plans.map((p) => {
+                        const on = form.restricted_to.includes(p.productId)
+                        return (
+                          <label
+                            key={p.key}
+                            className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-[14px] ${on ? 'border-ink bg-wash' : 'border-line bg-white'}`}
+                          >
+                            <span>
+                              <span className="block font-medium text-ink">{p.label}</span>
+                              <span className="mt-0.5 block text-[12.5px] text-ink-3">{p.price}</span>
+                            </span>
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-ink"
+                              name="restricted_to"
+                              value={p.productId}
+                              checked={on}
+                              onChange={() => {
+                                setForm((f) => {
+                                  const has = f.restricted_to.includes(p.productId)
+                                  const next = has
+                                    ? f.restricted_to.filter((id) => id !== p.productId)
+                                    : [...f.restricted_to, p.productId]
+                                  return { ...f, restricted_to: next }
+                                })
+                              }}
+                            />
+                          </label>
+                        )
+                      })}
+                    </div>
+                    {form.restricted_to.length === 0 && (
+                      <p className="mt-2 text-[12.5px] text-coral">Pick at least one plan.</p>
+                    )}
+                  </fieldset>
                 </div>
                 <div className="flex justify-end">
-                  <button type="submit" disabled={saving} className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-white transition hover:bg-black disabled:opacity-60">
+                  <button type="submit" disabled={saving || form.restricted_to.length === 0} className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-white transition hover:bg-black disabled:opacity-60">
                     {saving ? 'Creating…' : 'Create discount'}
                   </button>
                 </div>
@@ -324,7 +377,7 @@ export function DiscountsAdmin({ configured, mode, productId }: {
                         <p className="text-[12px] text-ink-3">per customer {d.per_customer_usage_limit ?? '∞'}{d.subscription_cycles != null ? ` · ${d.subscription_cycles} cycles` : ''}</p>
                       </Td>
                       <Td>{fmtWhen(d.expires_at)}</Td>
-                      <Td className="max-w-[160px] truncate" mono>{d.restricted_to?.length ? d.restricted_to.join(', ') : 'all'}</Td>
+                      <Td className="max-w-[220px] text-[12.5px]">{labelDiscountProducts(d.restricted_to)}</Td>
                       <Td>
                         {confirmId === d.discount_id ? (
                           <div className="flex flex-wrap gap-1.5">

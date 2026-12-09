@@ -96,6 +96,39 @@ test('create body: rejects a short code and a per-customer limit above the usage
   }, 'pdt_abc123').ok, false)
 })
 
+const catalog = ['pdt_basicM', 'pdt_basicY', 'pdt_proM', 'pdt_proY']
+
+test('create body: several catalog plans are kept in restricted_to', () => {
+  const r = parseCreateBody({
+    name: 'spring',
+    type: 'percentage',
+    amount: 20,
+    restricted_to: ['pdt_basicM', 'pdt_proY'],
+  }, 'pdt_proM', catalog)
+  assert.equal(r.ok, true)
+  if (!r.ok) return
+  assert.deepEqual(r.payload.restricted_to, ['pdt_basicM', 'pdt_proY'])
+})
+
+test('create body: allowed list rejects a product that is not a catalog plan', () => {
+  const r = parseCreateBody({
+    name: 'nope',
+    type: 'percentage',
+    amount: 10,
+    restricted_to: 'pdt_stranger',
+  }, 'pdt_proM', catalog)
+  assert.equal(r.ok, false)
+  if (r.ok) return
+  assert.match(r.error, /unknown plan product/)
+})
+
+test('create body: empty restrict-to falls back to the default catalog plan', () => {
+  const r = parseCreateBody({ name: 'auto', type: 'percentage', amount: 10, restricted_to: [] }, 'pdt_proM', catalog)
+  assert.equal(r.ok, true)
+  if (!r.ok) return
+  assert.deepEqual(r.payload.restricted_to, ['pdt_proM'])
+})
+
 test('Dodo 401/403 is a fixed permission sentence; other errors stay plain; keys are scrubbed', () => {
   assert.equal(dodoErrorMessage(401, { message: 'nope' }), INVALID_KEY_MESSAGE)
   assert.equal(dodoErrorMessage(403, { message: 'nope' }), INVALID_KEY_MESSAGE)

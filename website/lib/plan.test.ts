@@ -4,9 +4,12 @@ import { DODO_CATALOG, liveCheckoutUrl } from './site.ts'
 import {
   CHAT_PER_DAY_BASIC,
   CHAT_PER_DAY_PRO,
+  DISCOUNT_PLAN_OPTIONS,
   PRODUCT_IDS,
   chatPerDay,
+  discountAllowedProductIds,
   dodoPlanFields,
+  labelDiscountProducts,
   planCheckoutUrl,
   resolvePlan,
   resolvePlanFromDodo,
@@ -29,6 +32,21 @@ test('product id fallbacks match the live Dodo catalog', () => {
   assert.notEqual(PRODUCT_IDS.proMonthly, PRODUCT_IDS.basicMonthly)
   assert.equal(PRODUCT_IDS.basicMonthly, DODO_CATALOG.basicMonthly)
   assert.equal(PRODUCT_IDS.proMonthly, DODO_CATALOG.proMonthly)
+})
+
+test('discount plan options cover all four live products', () => {
+  assert.deepEqual(
+    DISCOUNT_PLAN_OPTIONS.map((p) => p.key),
+    ['basicMonthly', 'basicYearly', 'proMonthly', 'proYearly'],
+  )
+  assert.deepEqual(discountAllowedProductIds().sort(), [
+    PRODUCT_IDS.basicMonthly,
+    PRODUCT_IDS.basicYearly,
+    PRODUCT_IDS.proMonthly,
+    PRODUCT_IDS.proYearly,
+  ].sort())
+  assert.equal(labelDiscountProducts([PRODUCT_IDS.proMonthly, PRODUCT_IDS.basicYearly]), 'Pro monthly, Basic yearly')
+  assert.equal(labelDiscountProducts([]), 'all')
 })
 
 test('checkout URLs go through liveCheckoutUrl', () => {

@@ -42,20 +42,35 @@ function optionalInt(v: unknown, label: string): { ok: true; value: number | und
   return { ok: true, value: n }
 }
 
-function products(v: unknown, fallback: string): string[] | null | { error: string } {
+function products(
+  v: unknown,
+  fallback: string,
+  allowed?: readonly string[],
+): string[] | null | { error: string } {
+  let ids: string[] | null
   if (v === null || v === undefined || v === '') {
-    return fallback ? [fallback] : null
+    ids = fallback ? [fallback] : null
+  } else {
+    const parts = Array.isArray(v)
+      ? v.map((p) => (typeof p === 'string' ? p.trim() : ''))
+      : typeof v === 'string'
+        ? v.split(/[\s,]+/).map((p) => p.trim())
+        : null
+    if (!parts) return { error: 'restrict to products must be a product id or a list of ids' }
+    ids = [...new Set(parts.filter(Boolean))]
+    if (ids.length === 0) ids = fallback ? [fallback] : null
+    else {
+      for (const id of ids) {
+        if (!PRODUCT_RE.test(id)) return { error: `invalid product id: ${id}` }
+      }
+    }
   }
-  const parts = Array.isArray(v)
-    ? v.map((p) => (typeof p === 'string' ? p.trim() : ''))
-    : typeof v === 'string'
-      ? v.split(/[\s,]+/).map((p) => p.trim())
-      : null
-  if (!parts) return { error: 'restrict to products must be a product id or a list of ids' }
-  const ids = [...new Set(parts.filter(Boolean))]
-  if (ids.length === 0) return null
-  for (const id of ids) {
-    if (!PRODUCT_RE.test(id)) return { error: `invalid product id: ${id}` }
+  if (allowed && allowed.length > 0) {
+    if (!ids?.length) return { error: 'pick at least one plan' }
+    const allow = new Set(allowed)
+    for (const id of ids) {
+      if (!allow.has(id)) return { error: `unknown plan product: ${id}` }
+    }
   }
   return ids
 }
@@ -74,7 +89,11 @@ function expiresAt(v: unknown): { ok: true; value: string | undefined } | { ok: 
   return { ok: true, value: iso.toISOString() }
 }
 
-export function parseCreateBody(body: unknown, defaultProductId: string): ParsedCreate {
+export function parseCreateBody(
+  body: unknown,
+  defaultProductId: string,
+  allowedProductIds?: readonly string[],
+): ParsedCreate {
   if (!body || typeof body !== 'object') return { ok: false, error: 'invalid request' }
   const b = body as Record<string, unknown>
 
@@ -105,7 +124,7 @@ export function parseCreateBody(body: unknown, defaultProductId: string): Parsed
   const expiry = expiresAt(b.expires_at)
   if (!expiry.ok) return expiry
 
-  const restricted = products(b.restricted_to, defaultProductId)
+  const restricted = products(b.restricted_to, defaultProductId, allowedProductIds)
   if (restricted && 'error' in restricted) return { ok: false, error: restricted.error }
 
   const payload: CreateDiscountPayload = { type, amount: 0, name }

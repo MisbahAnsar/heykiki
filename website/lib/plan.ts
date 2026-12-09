@@ -1,4 +1,4 @@
-import { liveCheckoutUrl } from './site.ts'
+import { BASIC_PRICE, BASIC_YEARLY_PRICE, PRO_PRICE, PRO_YEARLY_PRICE, liveCheckoutUrl } from './site.ts'
 
 export type PlanTier = 'none' | 'basic' | 'pro'
 
@@ -24,6 +24,31 @@ export const PRODUCT_IDS = {
   /** The original $9.99 Pro product. Same id as Basic monthly after the split. */
   legacyPro: FALLBACK_IDS.basicMonthly,
 } as const
+
+export type DiscountPlanOption = {
+  key: 'basicMonthly' | 'basicYearly' | 'proMonthly' | 'proYearly'
+  label: string
+  price: string
+  productId: string
+}
+
+/** Plans a discount code can be restricted to. Ids follow PRODUCT_IDS (env overrides included). */
+export const DISCOUNT_PLAN_OPTIONS: DiscountPlanOption[] = [
+  { key: 'basicMonthly', label: 'Basic monthly', price: `$${BASIC_PRICE}/mo`, productId: PRODUCT_IDS.basicMonthly },
+  { key: 'basicYearly', label: 'Basic yearly', price: `$${BASIC_YEARLY_PRICE}/yr`, productId: PRODUCT_IDS.basicYearly },
+  { key: 'proMonthly', label: 'Pro monthly', price: `$${PRO_PRICE}/mo`, productId: PRODUCT_IDS.proMonthly },
+  { key: 'proYearly', label: 'Pro yearly', price: `$${PRO_YEARLY_PRICE}/yr`, productId: PRODUCT_IDS.proYearly },
+]
+
+export function discountAllowedProductIds(): string[] {
+  return [...new Set(DISCOUNT_PLAN_OPTIONS.map((p) => p.productId))]
+}
+
+export function labelDiscountProducts(ids: string[] | null | undefined): string {
+  if (!ids?.length) return 'all'
+  const byId = new Map(DISCOUNT_PLAN_OPTIONS.map((p) => [p.productId, p.label]))
+  return ids.map((id) => byId.get(id) ?? id).join(', ')
+}
 
 const BASIC_IDS = new Set<string>([
   PRODUCT_IDS.basicMonthly,
