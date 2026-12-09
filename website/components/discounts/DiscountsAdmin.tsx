@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { GhostTile } from '../GhostMark'
 import { ErrorBox, Panel, Pill, Skeleton, Table, Td } from '../analytics/ui'
@@ -49,6 +49,25 @@ const emptyForm = (productId: string): FormState => ({
 
 const field = 'h-10 w-full rounded-full border border-line bg-white px-3.5 text-[14px] text-ink outline-none focus:border-ink'
 const labelCls = 'grid gap-1.5 text-[13px] font-medium text-ink-2'
+const hintCls = 'font-normal leading-[1.45] text-ink-3'
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: ReactNode
+  hint: string
+  children: ReactNode
+}) {
+  return (
+    <label className={labelCls}>
+      {label}
+      {children}
+      <span className={hintCls}>{hint}</span>
+    </label>
+  )
+}
 
 function ymdInDays(days: number) {
   const d = new Date()
@@ -117,7 +136,7 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
 
   const warn100 = isUnlimitedHundredPercent(form.type, form.amount, form.usage_limit)
 
-  async function onCreate(e: React.FormEvent) {
+  async function onCreate(e: FormEvent) {
     e.preventDefault()
     if (!configured || saving) return
     if (form.restricted_to.length === 0) {
@@ -225,7 +244,7 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
 
             <Panel
               title="Create a code"
-              hint="Amount is a percent for percentage codes (100 = 100%, sent as 10000 basis points) or dollars for a flat amount."
+              hint="People type the code at Dodo checkout. Each field below is only for this code — pick the plan it should work on, then create."
               action={
                 <button
                   type="button"
@@ -253,36 +272,41 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
                   </p>
                 )}
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={labelCls}>Name
-                    <input className={field} value={form.name} onChange={(e) => set('name', e.target.value)} required maxLength={80} name="name" />
-                  </label>
-                  <label className={labelCls}>Code <span className="font-normal text-ink-3">(blank = Dodo generates one)</span>
-                    <input className={`${field} uppercase`} value={form.code} onChange={(e) => set('code', e.target.value.toUpperCase())} maxLength={16} name="code" autoCapitalize="characters" />
-                  </label>
-                  <label className={labelCls}>Type
+                  <Field label="Name" hint="A note for you in this list (for example “launch week”). Shoppers never type this.">
+                    <input className={field} value={form.name} onChange={(e) => set('name', e.target.value)} required maxLength={80} name="name" placeholder="launch week" />
+                  </Field>
+                  <Field label="Code" hint="What people type at checkout. 3–16 letters or numbers. Leave blank and Dodo will invent one you can copy after create.">
+                    <input className={`${field} uppercase`} value={form.code} onChange={(e) => set('code', e.target.value.toUpperCase())} maxLength={16} name="code" autoCapitalize="characters" placeholder="HEYKIKI20" />
+                  </Field>
+                  <Field label="Type" hint="Percentage takes off a share of the price. Flat takes off a set dollar amount, in USD.">
                     <select className={field} value={form.type} onChange={(e) => set('type', e.target.value === 'flat' ? 'flat' : 'percentage')} name="type">
-                      <option value="percentage">Percentage</option>
+                      <option value="percentage">Percentage off</option>
                       <option value="flat">Flat amount (USD)</option>
                     </select>
-                  </label>
-                  <label className={labelCls}>{form.type === 'percentage' ? 'Amount (100 = 100%)' : 'Amount (dollars)'}
-                    <input className={field} type="number" min={form.type === 'percentage' ? '0.01' : '0.01'} max={form.type === 'percentage' ? '100' : undefined} step="any" value={form.amount} onChange={(e) => set('amount', e.target.value)} required name="amount" />
-                  </label>
-                  <label className={labelCls}>Expiry date
+                  </Field>
+                  <Field
+                    label={form.type === 'percentage' ? 'Amount (percent)' : 'Amount (dollars)'}
+                    hint={form.type === 'percentage'
+                      ? '20 means 20% off. 100 means the checkout is free. Don’t put 100 unless you also set a usage limit.'
+                      : '5 means $5 off the price. Use a number, not a $ sign.'}
+                  >
+                    <input className={field} type="number" min="0.01" max={form.type === 'percentage' ? '100' : undefined} step="any" value={form.amount} onChange={(e) => set('amount', e.target.value)} required name="amount" placeholder={form.type === 'percentage' ? '20' : '5'} />
+                  </Field>
+                  <Field label="Expiry date" hint="Last day the code still works. Leave blank if it should not expire.">
                     <input className={field} type="date" value={form.expires_at} onChange={(e) => set('expires_at', e.target.value)} name="expires_at" />
-                  </label>
-                  <label className={labelCls}>Usage limit
-                    <input className={field} type="number" min={1} step={1} value={form.usage_limit} onChange={(e) => set('usage_limit', e.target.value)} name="usage_limit" />
-                  </label>
-                  <label className={labelCls}>Per-customer usage limit
-                    <input className={field} type="number" min={1} step={1} value={form.per_customer_usage_limit} onChange={(e) => set('per_customer_usage_limit', e.target.value)} name="per_customer_usage_limit" />
-                  </label>
-                  <label className={labelCls}>Subscription cycle limit
-                    <input className={field} type="number" min={1} step={1} value={form.subscription_cycles} onChange={(e) => set('subscription_cycles', e.target.value)} name="subscription_cycles" />
-                  </label>
+                  </Field>
+                  <Field label="Usage limit" hint="How many times this code can be used in total, across everyone. 10 means ten checkouts, then it stops. Leave blank for no cap.">
+                    <input className={field} type="number" min={1} step={1} value={form.usage_limit} onChange={(e) => set('usage_limit', e.target.value)} name="usage_limit" placeholder="10" />
+                  </Field>
+                  <Field label="Per-customer usage limit" hint="How many times one person can reuse the code. Use 1 so each email only gets it once. Cannot be higher than the usage limit. Leave blank for no per-person cap.">
+                    <input className={field} type="number" min={1} step={1} value={form.per_customer_usage_limit} onChange={(e) => set('per_customer_usage_limit', e.target.value)} name="per_customer_usage_limit" placeholder="1" />
+                  </Field>
+                  <Field label="Subscription cycle limit" hint="How many bills the discount lasts. 1 = first month or year only. Leave blank to keep discounting every renewal until the code expires or runs out.">
+                    <input className={field} type="number" min={1} step={1} value={form.subscription_cycles} onChange={(e) => set('subscription_cycles', e.target.value)} name="subscription_cycles" placeholder="1" />
+                  </Field>
                   <fieldset className="sm:col-span-2">
                     <legend className="text-[13px] font-medium text-ink-2">Applies to</legend>
-                    <p className="mt-1 text-[12.5px] text-ink-3">Pick one or more plans. The code only works at checkout for those products.</p>
+                    <p className={`mt-1 ${hintCls}`}>Tick the plan(s) this code should work on. A Basic-only code will not apply on Pro checkout, and the other way around. Use All / Basic / Pro to fill the boxes quickly.</p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       <button type="button" onClick={() => setForm((f) => ({ ...f, restricted_to: plans.map((p) => p.productId) }))} className="inline-flex h-8 items-center rounded-full bg-wash px-3 text-[12.5px] font-medium text-ink hover:bg-line">
                         All plans
