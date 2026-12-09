@@ -17,7 +17,7 @@ function Chip({ dot, children }: { dot: string; children: React.ReactNode }) {
 
 export function Hero() {
   return (
-    <section className="relative pt-14 sm:pt-20" aria-labelledby="hero-title">
+    <section className="relative pt-28 sm:pt-32" aria-labelledby="hero-title">
       <div className="wrap flex flex-col items-center text-center">
         <p className="inline-flex items-center gap-2 rounded-full border border-line bg-wash/80 px-3 py-1 text-[13px] font-medium text-ink-2">
           available on

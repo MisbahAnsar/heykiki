@@ -110,3 +110,103 @@
 .analytics-ui [data-chart] {
   cursor: crosshair !important;
 }
+
+/* Floating glass nav — thin tint so the page still shows through, blur does the work. */
+:root {
+  --bg: var(--color-bg);
+  --lg-blur: 16px;
+  --lg-sat: 1.85;
+  --lg-bright: 1.04;
+  --lg-tint-clear: rgb(255 255 255 / 0.28);
+  --lg-tint-regular: rgb(255 255 255 / 0.5);
+  --lg-rim-hi: rgb(255 255 255 / 0.95);
+  --lg-rim-lo: rgb(255 255 255 / 0.32);
+  --lg-edge: rgb(10 10 20 / 0.07);
+  --lg-glow: rgb(255 255 255 / 0.45);
+  --lg-shadow: 0 1px 1px rgb(20 50 90 / 0.04), 0 10px 32px -12px rgb(20 50 90 / 0.22);
+}
+
+@layer components {
+  .liquid-glass {
+    --lg-tint: var(--lg-tint-regular);
+    position: relative;
+    isolation: isolate;
+    box-shadow: var(--lg-shadow);
+    transition: box-shadow 0.4s ease;
+  }
+  .liquid-glass[data-material='clear'] { --lg-tint: var(--lg-tint-clear); }
+
+  .liquid-glass > .lg-backdrop,
+  .liquid-glass > .lg-tint,
+  .liquid-glass > .lg-rim {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .liquid-glass > .lg-backdrop {
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
+  }
+  .liquid-glass > .lg-tint {
+    background: var(--lg-tint);
+    transition: background-color 0.4s ease;
+  }
+  .liquid-glass > .lg-rim {
+    box-shadow:
+      inset 0 0 0 0.5px var(--lg-edge),
+      inset 0 1px 0.5px -0.5px var(--lg-rim-hi),
+      inset 0 0 14px -4px var(--lg-glow);
+  }
+  .liquid-glass > .lg-rim::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      var(--lg-rim-hi) 0%,
+      var(--lg-rim-lo) 22%,
+      transparent 45%,
+      transparent 62%,
+      var(--lg-rim-lo) 84%,
+      var(--lg-rim-hi) 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    opacity: 0.9;
+  }
+
+  .scroll-edge > .scroll-edge-layer,
+  .scroll-edge > .scroll-edge-tint {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .scroll-edge > .scroll-edge-layer {
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    mask-image: linear-gradient(to bottom, #000 40%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  }
+  .scroll-edge > .scroll-edge-tint {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--bg) 40%, transparent),
+      color-mix(in oklab, var(--bg) 20%, transparent) 60%,
+      transparent
+    );
+  }
+  .scroll-edge[data-active='true'] > .scroll-edge-layer,
+  .scroll-edge[data-active='true'] > .scroll-edge-tint {
+    opacity: 1;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass { --lg-tint-clear: color-mix(in oklab, var(--bg) 88%, transparent); --lg-tint-regular: color-mix(in oklab, var(--bg) 92%, transparent); }
+}
