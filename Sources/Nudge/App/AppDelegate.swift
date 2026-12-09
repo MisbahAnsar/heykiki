@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pro.licenseRecord = { [weak self] in self?.license.record }
         license.onChange = { [weak self] in
             self?.pro.licenseActive = self?.license.isActive ?? false
-            self?.island?.model.setPlanActive(self?.pro.hasPlan ?? false)
+            self?.syncIslandPlan()
         }
         pro.voice.extraHeaders = { [weak self] in
             guard let self else { return [:] }
@@ -267,9 +267,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return "Basic · up to \(PlanCatalog.basicChatPerDay) AI chats a day"
                 }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
-        model.setPlanActive(pro.hasPlan)
-        pro.$status.map(\.hasPlan).removeDuplicates()
-            .sink { [weak self] on in self?.island.model.setPlanActive(on) }
+        syncIslandPlan()
+        pro.$status.removeDuplicates()
+            .sink { [weak self] _ in self?.syncIslandPlan() }
             .store(in: &cancellables)
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
         island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
@@ -399,6 +399,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey?.invalidate()
         media.stopAll()
         island?.teardown()
+    }
+
+    private func syncIslandPlan() {
+        island?.model.setPlan(active: PlanChrome.showsIsland(pro.planTier),
+                              isPro: PlanChrome.showsVoiceAsk(pro.planTier))
     }
 
     private func applySourcePreferences() {

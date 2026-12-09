@@ -50,6 +50,7 @@ struct AISessionView: View {
     let s: AISnapshot
     let topInset: CGFloat
     let ai: AIControls
+    var voiceEnabled = false
     /// A very long answer is showing in full ("Show more" pressed).
     var showAll = false
     var reduceMotion = false
@@ -265,7 +266,9 @@ struct AISessionView: View {
         HStack(spacing: 8) {
             switch s.stage {
             case .listening where s.typing:
-                PillButton(title: "Speak", symbol: "mic.fill", action: ai.startVoice)
+                if voiceEnabled {
+                    PillButton(title: "Speak", symbol: "mic.fill", action: ai.startVoice)
+                }
                 Spacer()
             case .listening, .transcribing:
                 PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)

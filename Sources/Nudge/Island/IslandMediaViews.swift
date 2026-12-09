@@ -78,6 +78,7 @@ struct ExpandedMediaView: View {
     let item: NowPlaying
     let topInset: CGFloat
     let actions: IslandActions
+    var voiceEnabled = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -96,12 +97,14 @@ struct ExpandedMediaView: View {
                 .truncationMode(.tail)
                 .contentTransition(.opacity)
                 Spacer(minLength: 6)
-                Button(action: actions.ai.startVoice) {
-                    Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold))
+                if voiceEnabled {
+                    Button(action: actions.ai.startVoice) {
+                        Image(systemName: "mic.fill").font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(IslandButtonStyle(diameter: 28))
+                    .help("Ask Kiki (hold ⌃Space to talk, let go to send)")
+                    .accessibilityLabel("Ask Kiki")
                 }
-                .buttonStyle(IslandButtonStyle(diameter: 28))
-                .help("Ask Kiki (hold ⌃Space to talk, let go to send)")
-                .accessibilityLabel("Ask Kiki")
                 VStack(alignment: .trailing, spacing: 8) {
                     Image(systemName: item.source.symbolName)
                         .font(.system(size: 11, weight: .semibold))

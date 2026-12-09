@@ -4,6 +4,7 @@ import NudgeCore
 struct ExpandedIdleView: View {
     let topInset: CGFloat
     let actions: IslandActions
+    var voiceEnabled = false
     @Binding var choosingTimer: Bool
     @LocalState private var custom: Int? = nil
 
@@ -45,9 +46,11 @@ struct ExpandedIdleView: View {
                             .help("Join \(m.title) (\(m.service ?? "link"))")
                             .accessibilityLabel("Join \(m.title)")
                     }
-                    PillButton(title: "Ask Kiki", symbol: "mic.fill", prominent: true, action: actions.ai.startVoice)
-                        .fixedSize()
-                        .help("Hold ⌃Space to talk, let go to send")
+                    if voiceEnabled {
+                        PillButton(title: "Ask Kiki", symbol: "mic.fill", prominent: true, action: actions.ai.startVoice)
+                            .fixedSize()
+                            .help("Hold ⌃Space to talk, let go to send")
+                    }
                     if actions.timerAvailable() {
                         Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
                             Image(systemName: "timer").font(.system(size: 13, weight: .semibold))

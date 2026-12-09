@@ -99,3 +99,11 @@ public enum PlanGate: String, Sendable {
         }
     }
 }
+
+/// What the notch itself shows for a plan. Voice chrome is Pro-only; Basic is typed.
+public enum PlanChrome {
+    /// Ghost and Island in the notch (any paid plan). No plan: Kiki stays out.
+    public static func showsIsland(_ tier: PlanTier) -> Bool { tier.isPaid }
+    /// “Ask Kiki” mic, Speak, menu-bar voice. Basic never sees these.
+    public static func showsVoiceAsk(_ tier: PlanTier) -> Bool { PlanGate.allows(.voiceIn, tier: tier) }
+}

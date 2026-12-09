@@ -380,3 +380,10 @@ extension IslandGeometry {
         return l
     }
 }
+
+/// How an open Island closes. Same for every plan: click outside, not hover-leave, not a click on it.
+public enum IslandDismiss {
+    public static func hoverLeaveCollapses(expanded: Bool) -> Bool { !expanded }
+    public static func islandClickCollapsesExpanded() -> Bool { false }
+    public static func outsideClickCollapses(expanded: Bool) -> Bool { expanded }
+}

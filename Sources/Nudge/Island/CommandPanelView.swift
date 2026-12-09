@@ -153,19 +153,6 @@ struct CommandPanelView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Talk to Kiki")
-        } else {
-            Button(action: actions.openPlan) {
-                HStack(spacing: 4) {
-                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold))
-                    Text("Voice is in Pro").font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                }
-                .foregroundStyle(Color.white.opacity(0.7))
-                .padding(.horizontal, 10).frame(height: 36)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Voice is in Pro")
-            .accessibilityHint("Opens the plan screen")
         }
     }
 

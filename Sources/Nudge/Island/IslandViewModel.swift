@@ -24,6 +24,8 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var showsKiki: Bool
     /// Paid plan (Basic or Pro). Without one, Kiki stays out of the notch.
     @Published private(set) var planActive = false
+    /// Pro voice in/out. Basic never shows Ask Kiki / the mic.
+    @Published private(set) var isPro = false
     /// The Glass theme: free-standing Island styles are frosted glass instead of black (attached stays black to match the notch).
     @Published private(set) var glass: Bool
     let closed: ClosedNotchModel
@@ -142,11 +144,12 @@ final class IslandViewModel: ObservableObject {
     var subtleAnimation: Animation { IslandMotion.content(reduceMotion: reduceMotion) }
 
     /// Call whenever the licence / plan changes. Kiki only appears in the notch on an active plan.
-    func setPlanActive(_ on: Bool) {
-        guard planActive != on else { return }
-        planActive = on
+    func setPlan(active: Bool, isPro pro: Bool) {
+        guard planActive != active || isPro != pro else { return }
+        planActive = active
+        isPro = pro
         refreshShowsKiki()
-        if !on, opensPanel { collapse() }
+        if !active, opensPanel { collapse() }
     }
 
     private func refreshShowsKiki() {
@@ -255,10 +258,13 @@ final class IslandViewModel: ObservableObject {
             suppressHoverExpandUntilExit = false
             isPressed = false
             refreshAnswerDismiss()
+            // An open Island stays until an outside click (or Esc). Cursor leaving does not close it.
+            guard IslandDismiss.hoverLeaveCollapses(expanded: presentation == .expanded) else { return }
             guard !isPinned else { return }
             hoverTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 220_000_000)
                 guard !Task.isCancelled, let self, !self.isHovering, !self.isPinned else { return }
+                guard IslandDismiss.hoverLeaveCollapses(expanded: self.presentation == .expanded) else { return }
                 self.collapse()
             }
         }
@@ -266,15 +272,14 @@ final class IslandViewModel: ObservableObject {
 
     func click() {
         if presentation == .expanded {
-            if isPinned {
-                suppressHoverExpandUntilExit = true
-                collapse()
-            } else {
-                // Expanded by hover; a click "pins" it open.
+            // Clicking the open Island never closes it. Click outside (or Esc) does.
+            if !isPinned {
                 isPinned = true
                 onExpandedChange?(true, true)
             }
-        } else if hasPlan() {
+            return
+        }
+        if hasPlan() {
             if case .timer = activity { panelTab = .timer }
             else if case .media = activity { panelTab = .music }
             else { panelTab = .ask }
@@ -285,7 +290,13 @@ final class IslandViewModel: ObservableObject {
     }
 
     func toggleFromHotKey() {
-        if presentation == .expanded { collapse() } else { expand(pinned: true, wantsKeyFocus: true) }
+        if presentation == .expanded { collapse(); return }
+        if hasPlan() {
+            panelTab = .ask
+            expand(pinned: true, wantsKeyFocus: true, panel: true)
+        } else {
+            onNeedsPlan()
+        }
     }
 
     func expand(pinned: Bool, wantsKeyFocus: Bool, panel: Bool = false) {
@@ -321,7 +332,7 @@ final class IslandViewModel: ObservableObject {
 
     /// Called when the user clicks anywhere outside the Island.
     func outsideClick() {
-        if presentation == .expanded { collapse() }
+        if IslandDismiss.outsideClickCollapses(expanded: presentation == .expanded) { collapse() }
     }
 
     // MARK: Answers: Show more and auto-dismiss (contract 5.5)

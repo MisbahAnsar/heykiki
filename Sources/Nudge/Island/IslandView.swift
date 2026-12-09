@@ -96,17 +96,7 @@ private struct IslandSurface: View {
         .scaleEffect(model.isPressed ? 0.975 : 1, anchor: anchor)
         .animation(.easeOut(duration: 0.12), value: model.isPressed)
         .contentShape(shape)
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in if !model.isPressed { model.isPressed = true } }
-            .onEnded { v in
-                model.isPressed = false
-                guard abs(v.translation.width) < 8 && abs(v.translation.height) < 8 else { return }
-                if case .notice(let n)? = model.activity, n.action != nil, n.buttonTitle == nil {
-                    actions.noticeAction(n)
-                } else {
-                    model.click()
-                }
-            })
+        .modifier(IslandPressModifier(model: model, actions: actions))
         .contextMenu {
             Button("Preferences…", action: actions.openPreferences)
             Divider()
@@ -115,7 +105,9 @@ private struct IslandSurface: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: expanded ? "Collapse" : "Expand") { model.click() }
+        .accessibilityAction(named: expanded ? "Close" : "Expand") {
+            if expanded { model.collapse() } else { model.click() }
+        }
     }
 
     /// Changes only when the kind of content changes (never on progress ticks).
@@ -144,6 +136,31 @@ private struct IslandSurface: View {
     }
 }
 
+/// Compact / hovered: a click opens the Island. Expanded: the press gesture is off so clicks
+/// on the panel (Ask field, tabs, empty chrome) never collapse it.
+private struct IslandPressModifier: ViewModifier {
+    @ObservedObject var model: IslandViewModel
+    let actions: IslandActions
+
+    func body(content: Content) -> some View {
+        if model.presentation == .expanded {
+            content
+        } else {
+            content.gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !model.isPressed { model.isPressed = true } }
+                .onEnded { v in
+                    model.isPressed = false
+                    guard abs(v.translation.width) < 8 && abs(v.translation.height) < 8 else { return }
+                    if case .notice(let n)? = model.activity, n.action != nil, n.buttonTitle == nil {
+                        actions.noticeAction(n)
+                    } else {
+                        model.click()
+                    }
+                })
+        }
+    }
+}
+
 private struct IslandContent: View {
     @ObservedObject var model: IslandViewModel
     let layout: IslandLayout
@@ -163,9 +180,11 @@ private struct IslandContent: View {
             } else {
                 switch (model.presentation, model.activity) {
                 case (.expanded, .media(let m)?):
-                    ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions)
+                    ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions,
+                                      voiceEnabled: model.isPro)
                 case (.expanded, .assistant(.session(let s))?):
                     AISessionView(s: s, topInset: attached ? layout.notchInset : 0, ai: actions.ai,
+                                  voiceEnabled: model.isPro,
                                   showAll: model.expandedAnswerID == s.id, reduceMotion: model.reduceMotion,
                                   toggleShowMore: { model.toggleShowMore(s.id) },
                                   answerScrolled: { model.answerScrolled() })
@@ -178,7 +197,8 @@ private struct IslandContent: View {
                 case (_, .timer(let t)?):
                     CompactTimerView(timer: t, layout: layout, attached: attached)
                 case (.expanded, .none):
-                    ExpandedIdleView(topInset: attached ? layout.notchInset : 0, actions: actions, choosingTimer: $model.timerPicker)
+                    ExpandedIdleView(topInset: attached ? layout.notchInset : 0, actions: actions,
+                                     voiceEnabled: model.isPro, choosingTimer: $model.timerPicker)
                 case (_, .media(let m)?):
                     if model.contentKind == .mediaBump {
                         MediaBumpView(item: m, layout: layout, attached: attached)

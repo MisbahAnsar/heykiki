@@ -95,10 +95,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
         toggle.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(toggle)
-        let ask = make("Ask Kiki (voice)", #selector(askVoice), key: " ")
-        ask.keyEquivalentModifierMask = [.control, .option]
-        menu.addItem(ask)
-        menu.addItem(make("Type to Kiki…", #selector(askType)))
+        if app.pro.isUnlocked {
+            let ask = make("Ask Kiki (voice)", #selector(askVoice), key: " ")
+            ask.keyEquivalentModifierMask = [.control, .option]
+            menu.addItem(ask)
+        }
+        if app.pro.hasPlan {
+            menu.addItem(make("Type to Kiki…", #selector(askType)))
+        }
         menu.addItem(make("Settings…", #selector(openSettings), key: ","))
         menu.addItem(supportItem("Report a bug", #selector(reportBug), help: "Copies a short diagnostic and opens an X direct message"))
         menu.addItem(supportItem("Suggest a feature", #selector(suggestFeature), help: "Opens an X direct message"))

@@ -200,13 +200,16 @@ final class IslandController {
             MainActor.assumeIsolated { self?.trackMouse() }
             return e
         }) { monitors.append(l) }
-        // Clicks elsewhere collapse an open Island (global monitors only see other apps' events).
-        if let c = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if !self.islandScreenRect.contains(NSEvent.mouseLocation) { self.model.outsideClick() }
-            }
+        // Click outside the Island closes it. Hover-leave does not. Clicks on the Island itself do not.
+        // Global: other apps. Local: Settings, the menu extra, transparent panel chrome around the Island.
+        let clickMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        if let c = NSEvent.addGlobalMonitorForEvents(matching: clickMask, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.dismissIfClickOutside() }
         }) { monitors.append(c) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clickMask, handler: { [weak self] e in
+            MainActor.assumeIsolated { self?.dismissIfClickOutside() }
+            return e
+        }) { monitors.append(local) }
         if let k = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
             MainActor.assumeIsolated { (self?.handleKey(e) ?? false) } ? nil : e
         }) { monitors.append(k) }
@@ -227,6 +230,11 @@ final class IslandController {
 
     /// Developer hook: re-evaluate hover against the cursor where it is now (synthetic mouse moves don't reach the monitors).
     func devTrackMouse() { trackMouse() }
+
+    private func dismissIfClickOutside() {
+        let hit = islandScreenRect.insetBy(dx: -4, dy: -4)
+        if !hit.contains(NSEvent.mouseLocation) { model.outsideClick() }
+    }
 
     private func trackMouse() {
         let p = NSEvent.mouseLocation

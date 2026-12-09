@@ -15,6 +15,15 @@ func planTests() {
     check(PlanGate.allows(.commandPanel, tier: .basic) && PlanGate.allows(.typedChat, tier: .basic), "plan: basic has panel and chat")
     check(!PlanGate.allows(.voiceIn, tier: .basic) && PlanGate.allows(.voiceIn, tier: .pro), "plan: voice is Pro")
     check(!PlanGate.allows(.commandPanel, tier: .none), "plan: no plan has no panel")
+    check(PlanChrome.showsIsland(.basic) && PlanChrome.showsIsland(.pro) && !PlanChrome.showsIsland(.none),
+          "chrome: island needs a plan")
+    check(!PlanChrome.showsVoiceAsk(.basic) && !PlanChrome.showsVoiceAsk(.none) && PlanChrome.showsVoiceAsk(.pro),
+          "chrome: voice Ask Kiki is Pro")
+    check(!IslandDismiss.hoverLeaveCollapses(expanded: true) && IslandDismiss.hoverLeaveCollapses(expanded: false),
+          "dismiss: leaving the cursor open keeps the Island")
+    check(!IslandDismiss.islandClickCollapsesExpanded(), "dismiss: a click on the Island stays open")
+    check(IslandDismiss.outsideClickCollapses(expanded: true) && !IslandDismiss.outsideClickCollapses(expanded: false),
+          "dismiss: a click outside closes the expanded Island")
     check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Ask"], "panel: tabs")
     check(CommandTile.matching("").count == CommandTile.allCases.count, "panel: all tiles")
     check(CommandTile.matching("search").contains(.searchWeb) && CommandTile.matching("zzz").isEmpty, "panel: tile search")

@@ -15,7 +15,8 @@ struct SideExpandedContent: View {
         case .media(let m)?:
             SideMediaView(item: m, actions: actions)
         case .assistant(.session(let s))?:
-            AISessionView(s: s, topInset: 0, ai: actions.ai, showAll: model.expandedAnswerID == s.id,
+            AISessionView(s: s, topInset: 0, ai: actions.ai, voiceEnabled: model.isPro,
+                          showAll: model.expandedAnswerID == s.id,
                           reduceMotion: model.reduceMotion, toggleShowMore: { model.toggleShowMore(s.id) },
                           answerScrolled: { model.answerScrolled() })
         case .assistant(let a)?:
@@ -23,7 +24,7 @@ struct SideExpandedContent: View {
         case .timer(let t)?:
             SideTimerView(timer: t, actions: actions)
         case .none:
-            SideIdleView(actions: actions, choosingTimer: $model.timerPicker)
+            SideIdleView(actions: actions, voiceEnabled: model.isPro, choosingTimer: $model.timerPicker)
         }
     }
 }
@@ -174,6 +175,7 @@ struct SideTimerView: View {
 
 struct SideIdleView: View {
     let actions: IslandActions
+    var voiceEnabled = false
     @Binding var choosingTimer: Bool
     @LocalState private var custom: Int? = nil
 
@@ -208,8 +210,10 @@ struct SideIdleView: View {
                 detail(ctx.date, meeting: meeting).padding(.top, 5)
                 Spacer(minLength: 8)
                 HStack(spacing: 6) {
-                    SideActionButton(title: "Ask Kiki", symbol: "mic.fill", prominent: true, action: actions.ai.startVoice)
-                        .help("Hold ⌃Space to talk, let go to send")
+                    if voiceEnabled {
+                        SideActionButton(title: "Ask Kiki", symbol: "mic.fill", prominent: true, action: actions.ai.startVoice)
+                            .help("Hold ⌃Space to talk, let go to send")
+                    }
                     if let m = meeting, let link = m.link, m.start.timeIntervalSince(ctx.date) <= 15 * 60 {
                         Button { actions.openURL(link) } label: { Image(systemName: "video.fill").font(.system(size: 12, weight: .semibold)) }
                             .buttonStyle(SideSquareButton())
