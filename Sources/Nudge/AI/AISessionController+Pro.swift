@@ -142,6 +142,7 @@ extension AISessionController {
                 }
                 if !missing.isEmpty { results.append("I couldn't find \(missing.joined(separator: " or ")).") }
                 if opened.isEmpty && results.count == missing.count && !missing.isEmpty { throw StepFailure(message: results.joined(separator: " "), recoverable: false) }
+                s.data.startedMusic = actions.contains(where: \.startsMusic)
                 s.data.result = AIResult(title: "Done", body: results.joined(separator: " "))
                 s.data.spoken = results.count == 1 ? results[0] : (opened.count > 1 && results.count == 1 + missing.count ? results.joined(separator: " ") : "Done.")
                 return "Done"

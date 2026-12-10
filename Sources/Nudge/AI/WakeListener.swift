@@ -9,6 +9,9 @@ import NudgeCore
 /// opens when the level stands clearly above the room's noise and is given the moment before it, so "Hey Kiki" isn't
 /// clipped. After the wake phrase the same stream carries on as the command, so words said in the same breath are kept.
 /// Nothing is stored and nothing leaves the Mac. Pauses while Kiki is in use.
+///
+/// While music plays on the speakers the recogniser would only hear the music, so the Mac's own sound is cancelled out
+/// of the microphone first (`wantsEchoCancellation`).
 @MainActor
 final class WakeListener {
     /// The wake phrase was heard: show that Kiki is listening.
@@ -26,6 +29,12 @@ final class WakeListener {
     private(set) var isCapturing = false
     private(set) var lastHeard = ""
     private(set) var starts = 0
+    /// Cancel the Mac's own sound out of the microphone. Takes effect at the next start (see `needsRestart`).
+    var wantsEchoCancellation = false
+    /// Echo cancellation is on in the running microphone.
+    private(set) var cancelsEcho = false
+    var needsRestart: Bool { isRunning && wantsEchoCancellation != startedForEcho }
+    private var startedForEcho = false
 
     /// How long to wait for a command after just "Hey Kiki".
     private static let waitForCommand: TimeInterval = 7
@@ -56,7 +65,7 @@ final class WakeListener {
         func clear() { lock.lock(); items = []; request = nil; lock.unlock() }
     }
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let ring = Ring()
     /// Where the current stretch of speech began (a pause of 0.4 s starts a new one).
     private var utteranceStart: TimeInterval = 0
@@ -91,13 +100,14 @@ final class WakeListener {
         guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return false }
         recognizer = r
         ListenMic.holdMacMicrophone()
-        let input = engine.inputNode
-        VoiceCapture.leaveOtherAudioAlone(engine)
-        let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0 else { return false }
-        installTap(format)
-        engine.prepare()
-        do { try engine.start() } catch { input.removeTap(onBus: 0); return false }
+        if wantsEchoCancellation != startedForEcho {
+            // A fresh engine: voice processing changes its format, and the observer below is tied to the engine.
+            if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
+            engine = AVAudioEngine()
+        }
+        startedForEcho = wantsEchoCancellation
+        // If the microphone won't start with echo cancellation, listen without it rather than not at all.
+        guard openMicrophone(cancellingEcho: wantsEchoCancellation) || (wantsEchoCancellation && openMicrophone(cancellingEcho: false)) else { return false }
         isRunning = true
         starts += 1
         noiseFloor = 0.01
@@ -113,6 +123,18 @@ final class WakeListener {
                 }
             }
         }
+        return true
+    }
+
+    private func openMicrophone(cancellingEcho: Bool) -> Bool {
+        let input = engine.inputNode
+        VoiceCapture.leaveOtherAudioAlone(engine)
+        cancelsEcho = cancellingEcho && VoiceCapture.cancelEcho(engine)
+        let format = input.outputFormat(forBus: 0)
+        guard format.channelCount > 0 else { return false }
+        installTap(format)
+        engine.prepare()
+        do { try engine.start() } catch { input.removeTap(onBus: 0); return false }
         return true
     }
 
@@ -151,7 +173,10 @@ final class WakeListener {
         let input = engine.inputNode
         input.removeTap(onBus: 0)
         let ring = self.ring
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        let processed = cancelsEcho
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] raw, _ in
+            // With echo cancellation the microphone delivers several channels; the first is the cleaned-up voice.
+            let buffer = processed ? raw.firstChannel() ?? raw : raw
             ring.append(buffer)
             let level = VoiceCapture.rms(buffer)
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.heard(level: level) } }
@@ -170,10 +195,12 @@ final class WakeListener {
         }
         if request == nil {
             if loud, Date() >= cooldownUntil { openRequest() }
-        } else if !isCapturing, now - lastLoud > 1.5 || Date().timeIntervalSince(requestStarted) > 20 {
+        } else if !isCapturing, now - lastLoud > 1.5 || Date().timeIntervalSince(requestStarted) > HandsFreePolicy.wakeWindow {
             // Whatever was said had no wake phrase and is over (or is long background talk): drop it, so the next
             // "Hey Kiki" starts a request of its own instead of being buried in, or overwritten by, old text.
-            consumedUntil = now
+            // While the sound carries on (music, a long chat) the next request hears the last moment again, so a
+            // "Hey Kiki" on the boundary isn't cut in half.
+            consumedUntil = now - (now - lastLoud > 1.5 ? 0 : HandsFreePolicy.wakeWindowOverlap)
             closeRequest()
         }
         if isCapturing, Date().timeIntervalSince(lastLevelSent) > 1.0 / 15.0 {

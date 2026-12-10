@@ -124,6 +124,19 @@ final class VoiceCapture {
         }
     }
 
+    /// Takes the Mac's own sound (music, video) out of what the microphone hears, using Apple's voice processing,
+    /// and asks macOS to turn other apps down as little as it can. Call before the engine starts.
+    static func cancelEcho(_ engine: AVAudioEngine) -> Bool {
+        let input = engine.inputNode
+        do { try input.setVoiceProcessingEnabled(true) } catch {
+            Log.app.error("Echo cancellation unavailable: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(
+            enableAdvancedDucking: false, duckingLevel: .min)
+        return true
+    }
+
     private var starting = false
     private var stopWhenStarted = false
     private var cancelledWhileStarting = false
@@ -347,6 +360,16 @@ final class VoiceCapture {
 
 
 extension AVAudioPCMBuffer {
+    /// The first channel on its own, copied.
+    func firstChannel() -> AVAudioPCMBuffer? {
+        guard !format.isInterleaved, let source = floatChannelData,
+              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false),
+              let out = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: frameLength), let target = out.floatChannelData else { return nil }
+        out.frameLength = frameLength
+        memcpy(target[0], source[0], Int(frameLength) * MemoryLayout<Float>.size)
+        return out
+    }
+
     /// A copy that stays valid after the microphone reuses its buffer.
     func copyBuffer() -> AVAudioPCMBuffer? {
         guard let c = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameLength) else { return nil }

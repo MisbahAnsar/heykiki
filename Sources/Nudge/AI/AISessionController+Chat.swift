@@ -137,7 +137,10 @@ extension AISessionController {
         case .actions(let acts):
             guard let runner else { return nil }
             do {
-                for a in acts { _ = try await runner.perform(a) }
+                for a in acts {
+                    _ = try await runner.perform(a)
+                    if a.startsMusic { data.startedMusic = true }
+                }
                 return KikiTool.spoken(v)
             } catch {
                 Log.app.error("action failed: \(Redactor.redact(String(describing: error)), privacy: .public)")

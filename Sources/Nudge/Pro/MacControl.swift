@@ -158,8 +158,10 @@ final class ActionRunner {
         // Kiki paused the music while you were talking; "pause" is already done, and anything else is yours to decide.
         if let d = ducker, d.isActive {
             let names = d.pausedNames
+            let withKey = d.pausedWithKey
             d.cancelResume()
             if m == .pause { return "Paused \(names)." }
+            if m == .play, withKey, MediaKeys.send(MediaKeys.play) { return "Playing." }   // a browser video
         }
         let running = Self.players.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundle).isEmpty }
         let verb = m == .play ? "play" : (m == .pause ? "pause" : (m == .next ? "next track" : "previous track"))

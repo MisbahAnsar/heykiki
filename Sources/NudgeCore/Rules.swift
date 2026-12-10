@@ -89,6 +89,16 @@ public enum RuleAction: Codable, Equatable, Sendable {
         }
     }
 
+    /// Starts music, or carries it on. Kiki doesn't keep listening for a follow-up after one of these: opening the
+    /// microphone again would pause the music you just asked for.
+    public var startsMusic: Bool {
+        switch self {
+        case .media(let m): return m != .pause
+        case .playMusic: return true
+        default: return false
+        }
+    }
+
     /// Anything that can launch something outside HeyKiki: shown prominently when a rule is saved.
     public var leavesHeyKiki: Bool {
         switch self { case .openApp, .openURL, .runShortcut, .typeText, .pressKey, .playMusic, .openSite, .webSearch, .newTab: return true; default: return false }

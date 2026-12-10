@@ -59,6 +59,8 @@ final class HandsFreeCoordinator {
     }
 
     let listener = WakeListener()
+    /// Says when music on the speakers has to be cancelled out of the microphone.
+    private let echo = EchoMonitor()
     private let status = HandsFreeStatus.shared
     private weak var app: AppDelegate?
     private var cancellables = Set<AnyCancellable>()
@@ -131,6 +133,8 @@ final class HandsFreeCoordinator {
         // Permissions granted in System Settings take effect when you come back to HeyKiki.
         watch(.default, NSApplication.didBecomeActiveNotification) { $0.status.permissionsVersion += 1 }
         watchDefaultInput()
+        echo.onChange = { [weak self] in self?.evaluate() }
+        echo.start()
         evaluate()
     }
 
@@ -256,12 +260,15 @@ final class HandsFreeCoordinator {
             inMeeting: inMeeting(),
             backingOff: retryTimer != nil && failures > 0)
         let pause = HandsFreePolicy.pause(inputs)
+        listener.wantsEchoCancellation = echo.needed
         if pause == nil {
+            // Music started or stopped: reopen the microphone with or without echo cancellation (never mid-command).
+            if listener.needsRestart, !listener.isCapturing { listener.stop() }
             if !listener.isRunning {
                 if listener.start() {
                     failures = 0
                     status.problem = nil
-                    Log.app.info("Hands-free listening (start \(self.listener.starts))")
+                    Log.app.info("Hands-free listening (start \(self.listener.starts)\(self.listener.cancelsEcho ? ", cancelling echo" : "", privacy: .public))")
                 } else {
                     failedToStart("The microphone couldn't be opened (another app may be using it).")
                     return
@@ -314,7 +321,7 @@ final class HandsFreeCoordinator {
     }
 
     var debug: [String: Any] {
-        ["running": listener.isRunning, "capturing": listener.isCapturing, "starts": listener.starts,
+        ["running": listener.isRunning, "capturing": listener.isCapturing, "starts": listener.starts, "cancellingEcho": listener.cancelsEcho,
          "pause": status.pause?.rawValue ?? "none", "voice": status.voice.rawValue, "failures": failures,
          "problem": status.problem ?? "", "locked": screenLocked, "asleep": asleep,
          "followUpPending": followUpPending]

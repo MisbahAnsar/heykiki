@@ -124,6 +124,11 @@ public enum HandsFreePolicy {
 
     public static func shouldListen(_ i: Inputs) -> Bool { pause(i) == nil }
 
+    /// While sound carries on without the wake phrase, a recognition request is replaced after this long, and the new
+    /// one is given the last `wakeWindowOverlap` seconds again.
+    public static let wakeWindow: TimeInterval = 20
+    public static let wakeWindowOverlap: TimeInterval = 1.5
+
     /// Quiet time after Kiki stops speaking before the microphone reopens, so the tail of her voice can't wake her.
     public static let speakingCooldown: TimeInterval = 0.8
 

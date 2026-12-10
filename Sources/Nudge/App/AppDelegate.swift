@@ -107,11 +107,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.ducker.notchIsPlaying = { [weak self] in self?.media.nowPlaying?.isPlaying ?? false }
         ai.ducker.notchCommand = { [weak self] c in self?.media.perform(c) }
         // While Kiki's reply plays, pause Spotify and YouTube. YouTube is paused with the system
-        // media key (the same event as the keyboard play button), never by controlling Brave.
+        // media key (the same event as the keyboard play button), never by controlling the browser.
         pro.voice.onSpeakStarted = { [weak self] in
             guard let self, self.prefs.pauseMusicWhileTalking else { return }
             self.ai.ducker.pause()
-            self.ai.ducker.pauseBrowser()
+            self.ai.ducker.pauseOtherApps()
         }
         let voiceFailed = pro.voice.onFailure
         pro.voice.onFailure = { [weak self] why in

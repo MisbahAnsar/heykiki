@@ -73,6 +73,8 @@ final class AISessionController: ObservableObject {
         /// Text this request produced, remembered for "that" follow-ups.
         var output: String?
         var keepLast = false
+        /// This request started or resumed music, so her reply ends the conversation.
+        var startedMusic = false
         /// The text to transform was selected in the front app (so it can be replaced in place).
         var fromSelection = false
         var provider: LLMProvider = AppleOnDeviceProvider()
@@ -484,13 +486,13 @@ final class AISessionController: ObservableObject {
             HandsFreeCoordinator.shared?.holdMicForReply()
             try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
             guard !Task.isCancelled, snapshot.stage == .completed else { return }
-            speak(toSay)
+            speak(toSay, thenListen: !data.startedMusic)
         }
     }
 
-    private func speak(_ text: String) {
+    private func speak(_ text: String, thenListen: Bool) {
         // Kiki's replies use her own voice and no other (limits are applied in ProController.say).
-        followUpListenArmed = true
+        followUpListenArmed = thenListen
         pro?.say(text)
     }
 
