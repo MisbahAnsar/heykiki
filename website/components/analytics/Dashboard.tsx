@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { GhostMark } from '../GhostMark'
+import { AppCanvas, AppHeader, KpiIcon } from '@/components/app/chrome'
 import { clickLabel, flag, fmtDuration, fmtInt, fmtRate, plural } from '@/lib/analytics/format'
 import { rangeForPreset, TZ_COOKIE, validTimeZone, ymdInZone, type RangePreset } from '@/lib/analytics/range'
 import type { Overview, SeriesPoint } from '@/lib/analytics/types'
@@ -47,16 +47,15 @@ function seriesOf(o: Overview | null, key: Exclude<keyof SeriesPoint, 't'>): num
   return o.series.map((s) => s[key])
 }
 
-/** Last bucket vs the one before it, for KPI subcopy. */
-function vsPrevious(values: number[] | undefined, unit: string): string | undefined {
+/** Last bucket vs the one before it — chip on KPI tiles. */
+function periodDelta(values: number[] | undefined): { dir: 'up' | 'down' | 'flat'; text: string } | undefined {
   if (!values || values.length < 2) return undefined
   const last = values[values.length - 1] ?? 0
   const prev = values[values.length - 2] ?? 0
-  if (prev === 0) return `${fmtInt(last)} last ${unit}`
+  if (prev === 0) return last === 0 ? { dir: 'flat', text: '0' } : { dir: 'up', text: fmtInt(last) }
   const pct = ((last - prev) / prev) * 100
   const n = Math.abs(pct) >= 10 ? Math.round(pct) : Number(pct.toFixed(1))
-  const sign = n > 0 ? '+' : ''
-  return `${sign}${n}% vs previous ${unit}`
+  return { dir: n > 0 ? 'up' : n < 0 ? 'down' : 'flat', text: `${n > 0 ? '+' : ''}${n}%` }
 }
 
 export function Dashboard({ storeKind, initialOverview = null, initialQs = '', initialTz = '' }: {
@@ -122,17 +121,14 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
   const siSpark = seriesOf(o, 'signins')
 
   return (
-    <div className="analytics-ui min-h-dvh bg-[#f3f3f0]">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#131316]/95 text-white backdrop-blur-md">
-        <div className={`${shell} flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2`}>
-          <div className="flex min-w-0 items-center gap-4">
-            <Link href="/" className="flex min-w-0 cursor-pointer items-center gap-2.5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
-              <span className="inline-grid size-8 shrink-0 place-items-center rounded-[28%] bg-white text-ink">
-                <GhostMark className="w-[64%]" />
-              </span>
-              <span className="truncate">HeyKiki <span className="font-normal text-white/50">Analytics</span></span>
-            </Link>
-            <nav aria-label="Sections" className="flex cursor-pointer gap-0.5 rounded-lg bg-white/10 p-0.5 text-[13px] font-medium">
+    <AppCanvas>
+      <div className="analytics-ui">
+      <AppHeader
+        wide
+        product="Analytics"
+        trailing={
+          <>
+            <nav aria-label="Sections" className="flex cursor-pointer gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
               {([
                 { key: 'overview' as const, label: 'Overview' },
                 { key: 'users' as const, label: 'Users' },
@@ -142,24 +138,21 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
                   type="button"
                   aria-pressed={tab === k.key}
                   onClick={() => setTab(k.key)}
-                  className={`${btn} !cursor-pointer h-8 rounded-md px-3.5 transition ${tab === k.key ? 'bg-white text-ink shadow-sm' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+                  className={`${btn} !cursor-pointer h-8 rounded-full px-3.5 transition ${tab === k.key ? 'bg-ink text-white shadow-sm' : 'text-ink-2 hover:bg-white/70 hover:text-ink'}`}
                 >
                   {k.label}
                 </button>
               ))}
             </nav>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
             {tab === 'overview' && (
-              <div role="group" aria-label="Date range" className="flex cursor-pointer gap-0.5 rounded-lg bg-white/10 p-0.5 text-[13px] font-medium">
+              <div role="group" aria-label="Date range" className="flex cursor-pointer gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
                 {PRESETS.map((p) => (
                   <button
                     key={p.key}
                     type="button"
                     aria-pressed={preset === p.key}
                     onClick={() => setPreset(p.key)}
-                    className={`${btn} !cursor-pointer h-8 rounded-md px-3 transition ${preset === p.key ? 'bg-white text-ink shadow-sm' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+                    className={`${btn} !cursor-pointer h-8 rounded-full px-3 transition ${preset === p.key ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                   >
                     {p.label}
                   </button>
@@ -167,7 +160,8 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
               </div>
             )}
             {updated && tab === 'overview' && (
-              <p className="hidden text-[12px] text-white/45 sm:block" aria-live="polite">
+              <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex" aria-live="polite">
+                <span className="size-1.5 rounded-full bg-leaf" aria-hidden="true" />
                 {updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
               </p>
             )}
@@ -176,15 +170,15 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
                 type="button"
                 onClick={() => setRefreshKey((k) => k + 1)}
                 disabled={api.loading}
-                className={`${btn} inline-flex h-8 items-center gap-1.5 rounded-md bg-white/10 px-3 text-[13px] font-medium text-white transition hover:bg-white/15 disabled:opacity-60`}
+                className={`${btn} inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium text-white transition hover:bg-black disabled:opacity-60`}
               >
                 <svg viewBox="0 0 20 20" className={`size-3.5 ${api.loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3h-3" /></svg>
                 Refresh
               </button>
             )}
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main id="main" className={`${shell} py-6 pb-16`}>
         {storeKind === 'memory' && (
@@ -228,19 +222,19 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
             ) : (
               <div className="grid gap-5">
                 <section aria-label="Traffic" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                  <Stat loading={!t} label="Visitors" value={fmtInt(t?.visitors)} sub={vsPrevious(visitorsSpark, unit) ?? 'Unique visitors per day'} accent="#2f7bf2" spark={visitorsSpark} />
-                  <Stat loading={!t} label="Sessions" value={fmtInt(t?.sessions)} sub={vsPrevious(sessionsSpark, unit)} accent="#8d5cf0" spark={sessionsSpark} />
-                  <Stat loading={!t} label="Page views" value={fmtInt(t?.pageviews)} sub={vsPrevious(viewsSpark, unit)} accent="#ff7d1f" spark={viewsSpark} />
-                  <Stat loading={!t} label="Pages / session" value={pps === null ? '–' : pps.toFixed(1)} sub={t ? `${fmtInt(t.pageviews)} views · ${fmtInt(t.sessions)} sessions` : undefined} accent="#17b3a6" />
-                  <Stat loading={!t} label="Avg time on page" value={fmtDuration(t?.avg_seconds)} sub="Until leave or tab switch" accent="#6b6b74" />
+                  <Stat loading={!t} label="Visitors" value={fmtInt(t?.visitors)} tick={t?.visitors} sub={`Unique per ${unit}`} accent="#2f7bf2" spark={visitorsSpark} delta={periodDelta(visitorsSpark)} icon={<KpiIcon.users />} />
+                  <Stat loading={!t} label="Sessions" value={fmtInt(t?.sessions)} tick={t?.sessions} accent="#8d5cf0" spark={sessionsSpark} delta={periodDelta(sessionsSpark)} icon={<KpiIcon.sessions />} />
+                  <Stat loading={!t} label="Page views" value={fmtInt(t?.pageviews)} tick={t?.pageviews} accent="#ff7d1f" spark={viewsSpark} delta={periodDelta(viewsSpark)} icon={<KpiIcon.views />} />
+                  <Stat loading={!t} label="Pages / session" value={pps === null ? '–' : pps.toFixed(1)} sub={t ? `${fmtInt(t.pageviews)} views · ${fmtInt(t.sessions)} sessions` : undefined} accent="#17b3a6" icon={<KpiIcon.pages />} />
+                  <Stat loading={!t} label="Avg time on page" value={fmtDuration(t?.avg_seconds)} sub="Until leave or tab switch" accent="#6b6b74" icon={<KpiIcon.time />} />
                 </section>
 
                 <section aria-label="Conversion" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                  <Stat loading={!t} label="Downloads" value={fmtInt(t?.downloads)} sub={t ? `${plural(t.download_sessions, 'session')} · ${fmtRate(t.download_sessions, t.sessions)} of sessions` : vsPrevious(dlSpark, unit)} accent="#1fb866" spark={dlSpark} />
-                  <Stat loading={!t} label="Get Pro" value={fmtInt(t?.checkouts)} sub={t ? `${plural(t.checkout_sessions, 'session')} · ${fmtRate(t.checkout_sessions, t.sessions)} of sessions` : vsPrevious(coSpark, unit)} accent="#ff5c9d" spark={coSpark} />
-                  <Stat loading={!t} label="Sign-ins" value={fmtInt(t?.signins)} sub={t ? `${fmtRate(t.signin_sessions, t.sessions)} of sessions` : vsPrevious(siSpark, unit)} accent="#17b3a6" spark={siSpark} />
-                  <Stat loading={!t} label="Signed-in users" value={fmtInt(t?.signed_in_users)} sub="Google accounts in this range" accent="#8d5cf0" />
-                  <Stat loading={!t} label="Errors" value={fmtInt(t?.errors)} sub="JavaScript errors on the site" accent="#ff5c5c" />
+                  <Stat loading={!t} label="Downloads" value={fmtInt(t?.downloads)} tick={t?.downloads} sub={t ? `${plural(t.download_sessions, 'session')} · ${fmtRate(t.download_sessions, t.sessions)}` : undefined} accent="#1fb866" spark={dlSpark} delta={periodDelta(dlSpark)} icon={<KpiIcon.download />} />
+                  <Stat loading={!t} label="Get Pro" value={fmtInt(t?.checkouts)} tick={t?.checkouts} sub={t ? `${plural(t.checkout_sessions, 'session')} · ${fmtRate(t.checkout_sessions, t.sessions)}` : undefined} accent="#ff5c9d" spark={coSpark} delta={periodDelta(coSpark)} icon={<KpiIcon.pro />} />
+                  <Stat loading={!t} label="Sign-ins" value={fmtInt(t?.signins)} tick={t?.signins} sub={t ? `${fmtRate(t.signin_sessions, t.sessions)} of sessions` : undefined} accent="#17b3a6" spark={siSpark} delta={periodDelta(siSpark)} icon={<KpiIcon.signin />} />
+                  <Stat loading={!t} label="Signed-in users" value={fmtInt(t?.signed_in_users)} tick={t?.signed_in_users} sub="Google accounts in this range" accent="#8d5cf0" icon={<KpiIcon.users />} />
+                  <Stat loading={!t} label="Errors" value={fmtInt(t?.errors)} tick={t?.errors} sub="JavaScript errors on the site" accent="#ff5c5c" icon={<KpiIcon.errors />} />
                 </section>
 
                 {empty && (
@@ -385,7 +379,8 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
           </>
         )}
       </main>
-    </div>
+      </div>
+    </AppCanvas>
   )
 }
 
@@ -406,8 +401,8 @@ function Funnel({ steps }: { steps: Overview['funnel'] }) {
         return (
           <li key={s.key}>
             <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13.5px]">
-              <span className="min-w-0 text-ink">
-                <span className="mr-2 font-mono text-[11.5px] text-ink-3">{String(i + 1).padStart(2, '0')}</span>
+              <span className="flex min-w-0 items-center gap-2.5 text-ink">
+                <span className="inline-grid size-6 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-semibold text-white">{i + 1}</span>
                 {FUNNEL_LABEL[s.key] ?? s.label}
               </span>
               <span className="shrink-0 font-mono tabular-nums text-ink-2">
@@ -415,8 +410,8 @@ function Funnel({ steps }: { steps: Overview['funnel'] }) {
                 <span className="ml-2 text-ink-3">{i === 0 ? '100%' : fmtRate(s.sessions, base)}</span>
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-wash" aria-hidden="true">
-              <div className="h-full rounded-full bg-gradient-to-r from-[#ff9a2e] to-[#ff5c5c]" style={{ width: `${Math.max(ofAll * 100, s.sessions > 0 ? 2 : 0)}%` }} />
+            <div className="h-3 overflow-hidden rounded-full bg-wash" aria-hidden="true">
+              <div className="h-full rounded-full bg-gradient-to-r from-[#ff9a2e] via-[#ff7d1f] to-[#ff5c5c]" style={{ width: `${Math.max(ofAll * 100, s.sessions > 0 ? 2 : 0)}%` }} />
             </div>
             {i > 0 && (
               <p className="mt-1 text-[11.5px] text-ink-3">

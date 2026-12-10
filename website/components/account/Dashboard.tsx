@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { GhostTile } from '@/components/GhostMark'
+import { AppCanvas, AppHeader, KpiIcon, ShineFrame } from '@/components/app/chrome'
 import { Footer } from '@/components/Footer'
 import { AppleLogo, IconCheck, IconLaptop, IconLock, IconWave } from '@/components/Icons'
 import { BarList, Empty, Pill, Stat } from '@/components/analytics/ui'
@@ -62,7 +62,7 @@ function Card({ title, hint, action, children, className = '' }: {
   className?: string
 }) {
   return (
-    <section className={`min-w-0 rounded-2xl border border-line bg-white p-5 shadow-[0_1px_0_rgb(0_0_0/0.02)] ${className}`}>
+    <section className={`app-surface min-w-0 rounded-[24px] p-5 ${className}`}>
       {(title || action) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -107,32 +107,30 @@ export function AccountDashboard({ account }: { account: AccountView }) {
   const lastVisit = relative(site?.lastVisit ?? null)
 
   return (
-    <div className="min-h-dvh bg-[#f3f3f0]">
-      <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-md">
-        <div className={`${shell} flex h-14 items-center justify-between gap-3`}>
-          <Link href="/" className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
-            <GhostTile className="size-8" />
-            HeyKiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">Account</span>
-          </Link>
+    <AppCanvas>
+      <AppHeader
+        product="Account"
+        trailing={
           <nav aria-label="Account" className="flex items-center gap-1 text-[13.5px] font-medium">
             {account.isOwner && (
-              <Link href="/analytics" className="hidden rounded-lg px-3 py-1.5 text-ink-2 transition hover:bg-wash hover:text-ink sm:block">Analytics</Link>
+              <Link href="/analytics" className="hidden rounded-full px-3 py-1.5 text-ink-2 transition hover:bg-white/70 hover:text-ink sm:block">Analytics</Link>
             )}
-            <Link href="/" className="rounded-lg px-3 py-1.5 text-ink-2 transition hover:bg-wash hover:text-ink">Home</Link>
+            <Link href="/" className="rounded-full px-3 py-1.5 text-ink-2 transition hover:bg-white/70 hover:text-ink">Home</Link>
             <form action="/auth/signout" method="post">
-              <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-lg bg-wash px-3 text-ink transition hover:bg-[#ededea]">
+              <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-white transition hover:bg-black">
                 Sign out
               </button>
             </form>
           </nav>
-        </div>
-      </header>
+        }
+      />
 
       <main id="main" className={`${shell} py-8 sm:py-10`}>
-        <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_rgb(0_0_0/0.02)]">
-          <div className="h-16 bg-gradient-to-r from-[#ffd9b8] via-[#ffe8c8] to-[#f6f6f3] sm:h-20" aria-hidden="true" />
-          <div className="px-5 pb-5 sm:px-6 sm:pb-6">
-            <div className="-mt-8 flex flex-col gap-4 sm:-mt-10 sm:flex-row sm:items-end sm:justify-between">
+        <ShineFrame>
+          <div className="relative overflow-hidden">
+            <div className="h-24 bg-[linear-gradient(120deg,#ffb26a_0%,#ffd9b8_38%,#c9ddff_100%)] sm:h-28" aria-hidden="true" />
+            <div className="px-5 pb-5 sm:px-6 sm:pb-6">
+            <div className="-mt-10 flex flex-col gap-4 sm:-mt-12 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex min-w-0 items-end gap-4">
                 {account.avatar ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
@@ -140,15 +138,15 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                     src={account.avatar}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="size-[72px] rounded-2xl border-4 border-white object-cover shadow-sm sm:size-20"
+                    className="size-[80px] rounded-[22px] border-4 border-white object-cover shadow-[0_12px_28px_-10px_rgb(255_125_31/0.55)] sm:size-[88px]"
                   />
                 ) : (
-                  <span className="inline-grid size-[72px] place-items-center rounded-2xl border-4 border-white bg-ink text-[22px] font-semibold text-white shadow-sm sm:size-20 sm:text-[24px]" aria-hidden="true">
+                  <span className="inline-grid size-[80px] place-items-center rounded-[22px] border-4 border-white bg-ink text-[22px] font-semibold text-white shadow-[0_12px_28px_-10px_rgb(19_19_22/0.4)] sm:size-[88px] sm:text-[24px]" aria-hidden="true">
                     {initials(account.name, account.email)}
                   </span>
                 )}
                 <div className="min-w-0 pb-0.5">
-                  <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">
+                  <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[32px]">
                     {account.name || 'Your account'}
                   </h1>
                   <p className="mt-0.5 truncate text-[14.5px] text-ink-2">{account.email || 'Signed in'}</p>
@@ -173,7 +171,8 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               </div>
             </dl>
           </div>
-        </section>
+          </div>
+        </ShineFrame>
 
         <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <aside className="grid gap-5 lg:sticky lg:top-[4.75rem]">
@@ -182,9 +181,10 @@ export function AccountDashboard({ account }: { account: AccountView }) {
               hint={pro ? 'Pro is a license key, emailed after checkout. Paste it in HeyKiki → Settings.' : 'This Google account does not log you into the Mac app. Buy a key, then paste it in HeyKiki → Settings.'}
             >
               {pro ? (
-                <div className="rounded-xl bg-ink p-4 text-white">
-                  <p className="text-[15px] font-semibold">You’re on Pro. Thank you.</p>
-                  <p className="mt-1.5 text-[13.5px] leading-[1.55] text-white/70">
+                <div className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white">
+                  <span className="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-[radial-gradient(circle,#ff7d1f88,transparent_70%)]" aria-hidden="true" />
+                  <p className="relative text-[15px] font-semibold">You’re on Pro. Thank you.</p>
+                  <p className="relative mt-1.5 text-[13.5px] leading-[1.55] text-white/70">
                     Your license key was emailed when you subscribed. It works on up to {PRO_MACS} Macs. Voice in and out is unlimited.
                   </p>
                 </div>
@@ -272,14 +272,15 @@ export function AccountDashboard({ account }: { account: AccountView }) {
 
           <div className="grid gap-5">
             <section className="grid gap-3 sm:grid-cols-2" aria-label="Website usage">
-              <Stat label="Page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '–'} sub="On heykiki.lol while signed in" accent="#ff7d1f" />
-              <Stat label="Sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '–'} sub="Separate visits from this account" accent="#8d5cf0" />
-              <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} sub="Days you opened the site" accent="#2f7bf2" />
+              <Stat label="Page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '–'} tick={account.siteLoaded ? (site?.pageviews ?? 0) : undefined} sub="On heykiki.lol while signed in" accent="#ff7d1f" icon={<KpiIcon.views />} />
+              <Stat label="Sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '–'} tick={account.siteLoaded ? (site?.sessions ?? 0) : undefined} sub="Separate visits from this account" accent="#8d5cf0" icon={<KpiIcon.sessions />} />
+              <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} tick={account.siteLoaded ? (site?.daysActive ?? 0) : undefined} sub="Days you opened the site" accent="#2f7bf2" icon={<KpiIcon.users />} />
               <Stat
                 label="Kiki’s voice"
                 value={pro ? 'Unlimited' : 'Pro'}
                 sub={pro ? 'No monthly cap on Pro' : 'Voice in and out is Pro'}
                 accent={pro ? '#1fb866' : '#ff5c5c'}
+                icon={<KpiIcon.voice />}
               />
             </section>
 
@@ -392,6 +393,6 @@ export function AccountDashboard({ account }: { account: AccountView }) {
         </div>
       </main>
       <Footer />
-    </div>
+    </AppCanvas>
   )
 }

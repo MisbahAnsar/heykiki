@@ -20,7 +20,7 @@ export function UsersPanel({ selected, onSelect }: { selected: string | null; on
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-      <section className={`min-w-0 rounded-2xl border border-line bg-white p-5 shadow-[0_1px_0_rgb(0_0_0/0.02)] ${selected ? 'hidden lg:block' : ''}`} aria-label="Signed-in users">
+      <section className={`app-surface min-w-0 rounded-[24px] p-5 ${selected ? 'hidden lg:block' : ''}`} aria-label="Signed-in users">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-ink-3">Directory</h2>
           {list.data && <p className="text-[12.5px] text-ink-3">{fmtInt(list.data.total)} accounts</p>}
@@ -83,7 +83,7 @@ function Timeline({ id, onBack }: { id: string; onBack: () => void }) {
   const u = first.data?.user
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-5 shadow-[0_1px_0_rgb(0_0_0/0.02)]">
+    <div className="app-surface rounded-[24px] p-5">
       <button type="button" onClick={onBack} className="mb-3 cursor-pointer rounded text-[13px] font-medium text-ink-3 underline decoration-line underline-offset-4 hover:text-ink lg:hidden">← All users</button>
       {first.loading ? <Skeleton rows={8} /> : first.error || !first.data ? (
         <ErrorBox title="Couldn’t load this timeline" onRetry={first.reload}>Try again in a moment.</ErrorBox>

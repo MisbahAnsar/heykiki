@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { DeltaChip } from '@/components/app/chrome'
+import { NumberTick } from '@/components/app/NumberTick'
 
 export function Panel({ title, hint, action, children, className = '', eyebrow = false }: {
   title: string
@@ -10,7 +12,7 @@ export function Panel({ title, hint, action, children, className = '', eyebrow =
   eyebrow?: boolean
 }) {
   return (
-    <section className={`min-w-0 rounded-2xl border border-line bg-white p-5 shadow-[0_1px_0_rgb(0_0_0/0.02)] ${className}`} aria-label={title}>
+    <section className={`app-surface min-w-0 rounded-[24px] p-5 ${className}`} aria-label={title}>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <h2 className={eyebrow ? 'text-[13px] font-semibold tracking-[0.04em] text-ink-3 uppercase' : 'text-[15px] font-semibold tracking-[-0.01em] text-ink'}>{title}</h2>
@@ -42,23 +44,42 @@ export function Spark({ values, color = '#ff7d1f' }: { values: number[]; color?:
   )
 }
 
-export function Stat({ label, value, sub, loading, accent, spark }: {
+export function Stat({ label, value, sub, loading, accent, spark, icon, delta, tick }: {
   label: string
   value: string
   sub?: string
   loading?: boolean
   accent?: string
   spark?: number[]
+  icon?: ReactNode
+  delta?: { dir: 'up' | 'down' | 'flat'; text: string }
+  tick?: number | null
 }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-line bg-white p-4 shadow-[0_1px_0_rgb(0_0_0/0.02)]">
-      {accent && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: accent }} aria-hidden="true" />}
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">{label}</p>
+    <div className="app-surface app-kpi relative overflow-hidden rounded-[22px] p-4">
+      <span className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full opacity-40" style={{ background: `radial-gradient(circle, ${accent ?? '#ff7d1f'}33, transparent 68%)` }} aria-hidden="true" />
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {icon && (
+            <span className="inline-grid size-9 shrink-0 place-items-center rounded-xl" style={{ background: `${accent ?? '#ff7d1f'}18`, color: accent ?? '#ff7d1f' }}>
+              {icon}
+            </span>
+          )}
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">{label}</p>
+        </div>
+        {delta && <DeltaChip dir={delta.dir} text={delta.text} />}
+      </div>
+      {loading ? (
+        <div className="relative mt-3 h-8 w-20 animate-pulse rounded-lg bg-line" aria-hidden="true" />
+      ) : (
+        <p className="relative mt-3 font-mono text-[28px] font-medium leading-[1.05] tracking-[-0.04em] text-ink">
+          {tick !== undefined ? <NumberTick value={tick} formatted={value} /> : value}
+        </p>
+      )}
+      <div className="relative mt-1 flex items-end justify-between gap-3">
+        {sub && !loading && <p className="min-w-0 text-[12px] leading-[1.4] text-ink-3">{sub}</p>}
         {spark && spark.length > 1 && !loading && <Spark values={spark} color={accent ?? '#ff7d1f'} />}
       </div>
-      {loading ? <div className="mt-2 h-8 w-20 animate-pulse rounded-lg bg-line" aria-hidden="true" /> : <p className="mt-1.5 font-mono text-[26px] font-medium leading-[1.1] tracking-[-0.03em] text-ink tabular-nums">{value}</p>}
-      {sub && !loading && <p className="mt-1 text-[12px] leading-[1.4] text-ink-3">{sub}</p>}
     </div>
   )
 }
