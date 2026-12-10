@@ -104,13 +104,13 @@ export function summariseSite(rows: RawAccountEvent[], now = new Date(), windowD
 }
 
 export const ACCOUNT_FEATURES: { id: string; label: string; hint: string; free: boolean; voice?: boolean }[] = [
-  { id: 'island', label: 'the island & closed notch', hint: 'music, timers, battery, downloads, clipboard — needs a basic or pro key', free: true },
-  { id: 'talk', label: 'talk with ⌃space or “hey kiki”', hint: 'pro. speech stays on your mac', free: false },
-  { id: 'voice', label: 'kiki’s natural voice', hint: 'pro. no monthly cap', free: false, voice: true },
-  { id: 'ask', label: 'typed chat in the command panel', hint: 'basic. answers on the island', free: true },
-  { id: 'apps', label: 'open apps, type, send & shortcuts', hint: 'kiki asks first', free: false },
-  { id: 'rewrite', label: 'rewrite, translate & draft replies', hint: 'from anything on screen', free: false },
-  { id: 'rules', label: 'rules that keep working', hint: 'say it once', free: false },
-  { id: 'brief', label: 'morning brief, recap & spoken alerts', hint: 'kiki talks you through the day', free: false },
-  { id: 'remind', label: 'reminders, notes & clipboard memory', hint: 'plus deep work and wind down', free: false },
+  { id: 'island', label: 'Island & closed notch', hint: 'Music, timers, battery, downloads, clipboard — needs a Basic or Pro key', free: true },
+  { id: 'talk', label: 'Talk with ⌃space or “Hey Kiki”', hint: 'Pro. Speech stays on your Mac', free: false },
+  { id: 'voice', label: 'Kiki’s natural voice', hint: 'Pro. No monthly cap', free: false, voice: true },
+  { id: 'ask', label: 'Typed chat in the command panel', hint: 'Basic. Answers on the island', free: true },
+  { id: 'apps', label: 'Open apps, type, send & shortcuts', hint: 'Kiki asks first', free: false },
+  { id: 'rewrite', label: 'Rewrite, translate & draft replies', hint: 'From anything on screen', free: false },
+  { id: 'rules', label: 'Rules that keep working', hint: 'Say it once', free: false },
+  { id: 'brief', label: 'Morning brief, recap & spoken alerts', hint: 'Kiki talks you through the day', free: false },
+  { id: 'remind', label: 'Reminders, notes & clipboard memory', hint: 'Plus deep work and wind down', free: false },
 ]

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { AccountDashboard } from '@/components/account/Dashboard'
 import { loadAccount, withPreviewStats } from '@/lib/account/data'
 
-export const metadata: Metadata = { title: 'Your dashboard', robots: { index: false, follow: false } }
+export const metadata: Metadata = { title: 'Account', robots: { index: false, follow: false } }
 export const dynamic = 'force-dynamic'
 
 export default async function Account({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {

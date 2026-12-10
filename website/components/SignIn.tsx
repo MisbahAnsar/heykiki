@@ -110,7 +110,7 @@ function SignInModal({ error, onClose }: { error: boolean; onClose: () => void }
         <GhostTile className="size-11" />
         <h2 id={titleId} className="mt-5 text-[32px] font-medium leading-[1.05] tracking-[-0.04em]">sign in.</h2>
         <p className="mt-3 text-[15.5px] leading-[1.55] text-ink-2">
-          google only. you’ll land on your dashboard — plan and website activity. the mac app uses a license key, not this google account.
+          google only. you’ll land on your account — plan and website activity. the mac app uses a license key, not this google account.
         </p>
         {error && (
           <p className="mt-4 rounded-2xl bg-wash px-4 py-3 text-[14.5px] text-ink">sign-in didn’t finish. please try again.</p>

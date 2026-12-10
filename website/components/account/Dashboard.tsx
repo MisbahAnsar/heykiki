@@ -1,37 +1,44 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { GhostTile } from '@/components/GhostMark'
 import { Footer } from '@/components/Footer'
 import { AppleLogo, IconCheck, IconLaptop, IconLock, IconWave } from '@/components/Icons'
-import { BarList, Empty, Panel, Pill, Stat } from '@/components/analytics/ui'
-import { describe, flag, fmtAgo, fmtInt, plural } from '@/lib/analytics/format'
+import { BarList, Empty, Pill, Stat } from '@/components/analytics/ui'
+import { describe, flag, fmtAgo, fmtInt } from '@/lib/analytics/format'
 import type { ActivityRow } from '@/lib/analytics/types'
 import type { AccountView } from '@/lib/account/data'
 import { PRO_MACS } from '@/lib/account/stats'
 import { DownloadNote } from '@/components/DownloadNote'
-import { CONTACT_EMAIL, DOWNLOAD_URL, PRO_CHECKOUT_URL, PRO_PRICE } from '@/lib/site'
+import {
+  BASIC_CHECKOUT_URL,
+  BASIC_PRICE,
+  CONTACT_EMAIL,
+  DOWNLOAD_URL,
+  PRO_CHECKOUT_URL,
+  PRO_PRICE,
+} from '@/lib/site'
+
+const shell = 'mx-auto w-full max-w-[1120px] px-4 sm:px-6'
 
 const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
 function countryName(code: string): string {
-  if (code === 'unknown') return 'unknown'
+  if (code === 'unknown') return 'Unknown'
   try { return regionNames?.of(code) ?? code } catch { return code }
 }
 
-function when(iso: string | null): string {
-  if (!iso) return '-'
-  const ago = fmtAgo(iso)
-  const abs = new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  return ago ? `${ago} · ${abs}` : abs
+function absWhen(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function since(iso: string | null): string {
-  if (!iso) return '-'
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return '-'
-  const days = Math.max(0, Math.floor((Date.now() - t) / 86_400_000))
-  const date = new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-  if (days <= 0) return `today · ${date}`
-  if (days < 30) return `${plural(days, 'day')} · ${date}`
-  return date
+function memberDate(iso: string | null): string {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function relative(iso: string | null): { label: string; title: string } {
+  if (!iso) return { label: '—', title: '' }
+  const abs = absWhen(iso)
+  return { label: fmtAgo(iso) || abs, title: abs }
 }
 
 function activityLine(e: { type: string; name: string | null; path: string | null }): string {
@@ -39,22 +46,50 @@ function activityLine(e: { type: string; name: string | null; path: string | nul
   return text || e.type
 }
 
+function initials(name: string, email: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase()
+  if (parts[0] && parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase()
+  const ch = (email.trim()[0] ?? 'K')
+  return ch.toUpperCase()
+}
+
+function Card({ title, hint, action, children, className = '' }: {
+  title?: string
+  hint?: string
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section className={`min-w-0 rounded-2xl border border-line bg-white p-5 shadow-[0_1px_0_rgb(0_0_0/0.02)] ${className}`}>
+      {(title || action) && (
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {title && <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">{title}</h2>}
+            {hint && <p className="mt-0.5 text-[13px] leading-[1.5] text-pretty text-ink-3">{hint}</p>}
+          </div>
+          {action}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
 function Spark({ series }: { series: { day: string; views: number }[] }) {
   const max = Math.max(...series.map((s) => s.views), 1)
-  const track = 108
+  const track = 96
   return (
-    <div className="flex h-[108px] items-end gap-[3px]" role="img" aria-label="page views over the last 30 days">
+    <div className="flex h-[96px] items-end gap-[3px]" role="img" aria-label="Page views over the last 30 days">
       {series.map((s) => {
-        const px = s.views === 0 ? 4 : Math.max(10, Math.round((s.views / max) * track))
+        const px = s.views === 0 ? 3 : Math.max(8, Math.round((s.views / max) * track))
         return (
           <div key={s.day} className="group relative flex h-full min-w-0 flex-1 items-end" title={`${s.day}: ${s.views}`}>
             <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-1.5 py-0.5 text-[11px] text-white group-hover:block">
               {s.day.slice(5)} · {s.views}
             </span>
-            <div
-              className={`w-full rounded-t-[3px] ${s.views ? 'bg-sun/80' : 'bg-line'}`}
-              style={{ height: px }}
-            />
+            <div className={`w-full rounded-t-[3px] ${s.views ? 'bg-sun/80' : 'bg-line'}`} style={{ height: px }} />
           </div>
         )
       })}
@@ -65,215 +100,264 @@ function Spark({ series }: { series: { day: string; views: number }[] }) {
 export function AccountDashboard({ account }: { account: AccountView }) {
   const pro = account.plan === 'pro'
   const site = account.site
-  const voiceUnlocked = account.features.filter((f) => f.free || pro)
-  const voiceLocked = account.features.filter((f) => !f.free && !pro)
+  const included = account.features.filter((f) => f.free || pro)
+  const locked = account.features.filter((f) => !f.free && !pro)
+  const lastSignIn = relative(account.lastSignIn)
+  const lastSeen = relative(account.lastSeen)
+  const lastVisit = relative(site?.lastVisit ?? null)
 
   return (
-    <div className="min-h-dvh bg-[#fbfbf9]">
-      <header className="border-b border-line bg-white">
-        <div className="wrap flex h-16 items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
+    <div className="min-h-dvh bg-[#f3f3f0]">
+      <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-md">
+        <div className={`${shell} flex h-14 items-center justify-between gap-3`}>
+          <Link href="/" className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
             <GhostTile className="size-8" />
-            heykiki
+            HeyKiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">Account</span>
           </Link>
-          <div className="flex items-center gap-2 text-[14px] font-medium">
-            {account.isOwner && <Link href="/analytics" className="hidden rounded-full px-3 py-2 text-ink-2 transition hover:text-ink sm:block">site analytics</Link>}
-            <Link href="/" className="rounded-full px-3 py-2 text-ink-2 transition hover:text-ink">home</Link>
+          <nav aria-label="Account" className="flex items-center gap-1 text-[13.5px] font-medium">
+            {account.isOwner && (
+              <Link href="/analytics" className="hidden rounded-lg px-3 py-1.5 text-ink-2 transition hover:bg-wash hover:text-ink sm:block">Analytics</Link>
+            )}
+            <Link href="/" className="rounded-lg px-3 py-1.5 text-ink-2 transition hover:bg-wash hover:text-ink">Home</Link>
             <form action="/auth/signout" method="post">
-              <button type="submit" data-track="signout:account" className="inline-flex h-9 items-center rounded-full bg-wash px-4 text-ink transition hover:bg-[#ededea]">sign out</button>
+              <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-lg bg-wash px-3 text-ink transition hover:bg-[#ededea]">
+                Sign out
+              </button>
             </form>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main id="main" className="wrap py-8 sm:py-12">
-        <p className="text-[13px] font-medium uppercase tracking-[0.14em] text-ink-3">your dashboard</p>
-        <div className="mt-3 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            {account.avatar ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={account.avatar} alt="" referrerPolicy="no-referrer" className="size-16 rounded-full border border-line sm:size-[72px]" />
-            ) : (
-              <GhostTile className="size-16 sm:size-[72px]" />
-            )}
-            <div className="min-w-0">
-              <h1 className="truncate text-[clamp(28px,4vw,42px)] font-medium leading-[1.05] tracking-[-0.04em] text-ink">{account.name || 'you'}</h1>
-              <p className="mt-1 truncate text-[15px] text-ink-2">{account.email || 'signed in'}</p>
+      <main id="main" className={`${shell} py-8 sm:py-10`}>
+        <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_rgb(0_0_0/0.02)]">
+          <div className="h-16 bg-gradient-to-r from-[#ffd9b8] via-[#ffe8c8] to-[#f6f6f3] sm:h-20" aria-hidden="true" />
+          <div className="px-5 pb-5 sm:px-6 sm:pb-6">
+            <div className="-mt-8 flex flex-col gap-4 sm:-mt-10 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex min-w-0 items-end gap-4">
+                {account.avatar ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={account.avatar}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="size-[72px] rounded-2xl border-4 border-white object-cover shadow-sm sm:size-20"
+                  />
+                ) : (
+                  <span className="inline-grid size-[72px] place-items-center rounded-2xl border-4 border-white bg-ink text-[22px] font-semibold text-white shadow-sm sm:size-20 sm:text-[24px]" aria-hidden="true">
+                    {initials(account.name, account.email)}
+                  </span>
+                )}
+                <div className="min-w-0 pb-0.5">
+                  <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[30px]">
+                    {account.name || 'Your account'}
+                  </h1>
+                  <p className="mt-0.5 truncate text-[14.5px] text-ink-2">{account.email || 'Signed in'}</p>
+                  <p className="mt-1 text-[12.5px] text-ink-3">Signed in with Google · website only</p>
+                </div>
+              </div>
+              <Pill tone={pro ? 'sun' : 'wash'}>{pro ? 'HeyKiki Pro' : 'No Mac license'}</Pill>
             </div>
-          </div>
-          <span className="self-start"><Pill tone={pro ? 'sun' : 'wash'}>{pro ? 'heykiki pro' : 'free plan'}</Pill></span>
-        </div>
 
-        <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <dt className="text-[12.5px] text-ink-3">member since</dt>
-            <dd className="mt-1 text-[14.5px] font-medium text-ink">{since(account.memberSince)}</dd>
+            <dl className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">Member since</dt>
+                <dd className="mt-1 text-[14.5px] font-medium text-ink">{memberDate(account.memberSince)}</dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">Last sign-in</dt>
+                <dd className="mt-1 text-[14.5px] font-medium text-ink" title={lastSignIn.title}>{lastSignIn.label}</dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">Last seen here</dt>
+                <dd className="mt-1 text-[14.5px] font-medium text-ink" title={lastSeen.title}>{lastSeen.label}</dd>
+              </div>
+            </dl>
           </div>
-          <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <dt className="text-[12.5px] text-ink-3">last sign-in</dt>
-            <dd className="mt-1 text-[14.5px] font-medium text-ink">{when(account.lastSignIn)}</dd>
-          </div>
-          <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <dt className="text-[12.5px] text-ink-3">last seen here</dt>
-            <dd className="mt-1 text-[14.5px] font-medium text-ink">{when(account.lastSeen)}</dd>
-          </div>
-          <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <dt className="text-[12.5px] text-ink-3">website last visit</dt>
-            <dd className="mt-1 text-[14.5px] font-medium text-ink">{site?.lastVisit ? when(site.lastVisit) : '-'}</dd>
-          </div>
-        </dl>
-
-        <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="usage snapshot">
-          <Stat label="page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '-'} sub="on heykiki.lol while signed in" />
-          <Stat label="sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '-'} sub="separate visits from this account" />
-          <Stat label="days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '-'} sub="days you opened the site" />
-          <Stat
-            label="kiki’s voice this month"
-            value={pro ? '∞' : 'pro'}
-            sub={pro ? 'no monthly cap on pro' : 'voice in and out is pro'}
-          />
         </section>
 
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-          <Panel
-            title="kiki’s natural voice"
-            hint={pro ? 'unlimited on this account. paste your license key in heykiki on your mac.' : 'voice is a pro feature. basic and no-key installs have no spoken voice.'}
-            action={<IconWave className="size-5 text-sun" />}
-          >
-            <div className="rounded-[18px] bg-wash p-4">
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <p className="text-[12.5px] font-medium text-ink-3">monthly allowance</p>
-                  <p className="mt-1 font-mono text-[32px] font-medium leading-none tracking-[-0.04em] text-ink tabular-nums">
-                    {pro ? 'unlimited' : 'pro'}
+        <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          <aside className="grid gap-5 lg:sticky lg:top-[4.75rem]">
+            <Card
+              title="Plan"
+              hint={pro ? 'Pro is a license key, emailed after checkout. Paste it in HeyKiki → Settings.' : 'This Google account does not log you into the Mac app. Buy a key, then paste it in HeyKiki → Settings.'}
+            >
+              {pro ? (
+                <div className="rounded-xl bg-ink p-4 text-white">
+                  <p className="text-[15px] font-semibold">You’re on Pro. Thank you.</p>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.55] text-white/70">
+                    Your license key was emailed when you subscribed. It works on up to {PRO_MACS} Macs. Voice in and out is unlimited.
                   </p>
                 </div>
-                <p className="text-right text-[12.5px] leading-[1.45] text-ink-3">
-                  used characters live in<br />heykiki on your mac
-                </p>
-              </div>
-              <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
-                {pro ? (
-                  <div className="h-full w-full rounded-full bg-sun" />
-                ) : (
-                  <div className="h-full w-full rounded-full bg-[repeating-linear-gradient(90deg,#ffd9b8_0_10px,#f6f6f3_10px_18px)]" />
-                )}
-              </div>
-              <p className="mt-3 text-[13px] leading-[1.55] text-ink-2">
-                {pro
-                  ? `your license works on up to ${PRO_MACS} macs. remaining voice is not capped, so this bar stays full.`
-                  : 'talking and kiki’s spoken voice wait on pro. this website cannot read usage from your mac — it never leaves your computer.'}
-              </p>
-            </div>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div>
-                <p className="text-[12.5px] font-medium uppercase tracking-[0.08em] text-ink-3">uses characters</p>
-                <ul className="mt-2 grid gap-1.5 text-[13.5px] text-ink-2">
-                  <li>every sentence kiki speaks in her natural voice</li>
-                  <li>spoken alerts, briefs and recap on pro</li>
-                  <li>the “hear kiki” preview and her introduction</li>
-                </ul>
-              </div>
-              <div>
-                <p className="text-[12.5px] font-medium uppercase tracking-[0.08em] text-ink-3">does not use characters</p>
-                <ul className="mt-2 grid gap-1.5 text-[13.5px] text-ink-2">
-                  <li>the island, music, timers, battery, clipboard</li>
-                  <li>your speech-to-text - that stays on the mac</li>
-                  <li>typing, shortcuts and app control on pro</li>
-                </ul>
-              </div>
-            </div>
-
-            {!pro && (
-              <p className="mt-4 text-[13.5px] leading-[1.55] text-ink-2">
-                need more voice, briefs and rewrites?{' '}
-                <a href={PRO_CHECKOUT_URL} data-track="checkout:account-voice" className="font-medium text-ink underline decoration-line underline-offset-4">
-                  start a 7-day trial · ${PRO_PRICE}/month
-                </a>
-                <span className="mt-1 block text-[12.5px] text-ink-3">card required. you won’t be charged until day 8. cancel anytime before then.</span>
-              </p>
-            )}
-          </Panel>
-
-          <Panel title="your plan" hint={pro ? 'pro is a license key, emailed after checkout.' : 'basic or pro is a license key you paste into the mac app. the island stays hidden until then.'}>
-            {pro ? (
-              <div className="rounded-[18px] bg-ink p-4 text-white">
-                <p className="text-[15px] font-semibold">you’re on pro. thank you.</p>
-                <p className="mt-1.5 text-[13.5px] leading-[1.55] text-white/70">
-                  your license key was emailed when you subscribed. open heykiki → settings → pro to paste it. up to {PRO_MACS} macs.
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-[18px] bg-wash p-4">
-                <p className="text-[15px] font-semibold text-ink">no mac key on this account yet</p>
-                <p className="mt-1.5 text-[13.5px] leading-[1.55] text-ink-2">
-                  pick basic for the command panel, or pro when you want kiki to talk. paste the emailed key in heykiki › settings.
-                </p>
-                <a
-                  href={PRO_CHECKOUT_URL}
-                  data-track="checkout:account-plan"
-                  className="mt-4 inline-flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-medium text-white transition hover:bg-black"
-                >
-                  start free trial
-                </a>
-                <p className="mt-2 text-[12.5px] leading-[1.5] text-ink-3">7-day free trial. card required, you won’t be charged until day 8. cancel anytime before then.</p>
-              </div>
-            )}
-            <ul className="mt-4 grid gap-2">
-              {voiceUnlocked.map((f) => (
-                <li key={f.id} className="flex items-start gap-2.5 text-[13.5px] text-ink">
-                  <IconCheck className="mt-0.5 size-4 shrink-0 text-leaf" />
-                  <span><span className="font-medium">{f.label}</span><span className="text-ink-3"> · {f.hint}</span></span>
-                </li>
-              ))}
-              {voiceLocked.map((f) => (
-                <li key={f.id} className="flex items-start gap-2.5 text-[13.5px] text-ink-3">
-                  <IconLock className="mt-0.5 size-4 shrink-0" />
-                  <span><span className="font-medium text-ink-2">{f.label}</span> · {f.hint}</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Panel title="website activity" hint="signed-in visits on heykiki.lol · last 30 days. anonymous visits stay off this page.">
-            {!account.siteLoaded ? (
-              <Empty>website activity could not be loaded just now. try refresh in a minute.</Empty>
-            ) : !site || site.pageviews === 0 ? (
-              <Empty>no signed-in page views in the last 30 days. browse the site while signed in and they will land here.</Empty>
-            ) : (
-              <>
-                <Spark series={site.series} />
-                <p className="mt-2 text-[12px] text-ink-3">
-                  {site.series[0]?.day} → {site.series[site.series.length - 1]?.day}
-                </p>
-                <h3 className="mt-5 text-[13px] font-medium text-ink">pages</h3>
-                <div className="mt-2">
-                  <BarList
-                    rows={site.pages.map((p) => ({ key: p.path, label: p.path, value: p.views }))}
-                    empty="no pages yet."
-                  />
+              ) : (
+                <div className="rounded-xl bg-wash p-4">
+                  <p className="text-[15px] font-semibold text-ink">No key on this account yet</p>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.55] text-ink-2">
+                    Basic is the island and command panel. Pro adds Kiki’s voice. The island stays hidden until a key is pasted.
+                  </p>
+                  <div className="mt-4 grid gap-2">
+                    <a
+                      href={BASIC_CHECKOUT_URL}
+                      data-track="checkout:account-basic"
+                      className="inline-flex h-10 items-center justify-center rounded-lg border border-line bg-white px-4 text-[14px] font-medium text-ink transition hover:bg-wash"
+                    >
+                      Get Basic · ${BASIC_PRICE}/month
+                    </a>
+                    <a
+                      href={PRO_CHECKOUT_URL}
+                      data-track="checkout:account-plan"
+                      className="inline-flex h-10 items-center justify-center rounded-lg bg-ink px-4 text-[14px] font-medium text-white transition hover:bg-black"
+                    >
+                      Try Pro · ${PRO_PRICE}/month
+                    </a>
+                  </div>
+                  <p className="mt-2 text-[12.5px] leading-[1.5] text-ink-3">Pro includes a 7-day trial. Card required; you won’t be charged until day 8. Cancel anytime before then.</p>
                 </div>
-              </>
-            )}
-          </Panel>
+              )}
+              <ul className="mt-4 grid gap-2">
+                {included.map((f) => (
+                  <li key={f.id} className="flex items-start gap-2.5 text-[13.5px] text-ink">
+                    <IconCheck className="mt-0.5 size-4 shrink-0 text-leaf" />
+                    <span><span className="font-medium">{f.label}</span><span className="text-ink-3"> · {f.hint}</span></span>
+                  </li>
+                ))}
+                {locked.map((f) => (
+                  <li key={f.id} className="flex items-start gap-2.5 text-[13.5px] text-ink-3">
+                    <IconLock className="mt-0.5 size-4 shrink-0" />
+                    <span><span className="font-medium text-ink-2">{f.label}</span> · {f.hint}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
 
-          <Panel title="where you browse from" hint="device and country from this account’s signed-in visits.">
-            {!account.siteLoaded || !site || site.pageviews === 0 ? (
-              <Empty>nothing to map yet - this fills in after you use the site signed in.</Empty>
-            ) : (
-              <div className="grid gap-5">
-                <div>
-                  <h3 className="mb-2 text-[13px] font-medium text-ink">devices</h3>
+            <Card title="HeyKiki on your Mac" hint="The app is local. This website account does not sign you into it." action={<IconLaptop className="size-5 text-ink-2" />}>
+              <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
+                <li>Download the signed .dmg, open HeyKiki, and pin Kiki to the notch.</li>
+                <li>Voice remaining, music, timers and rules live on that Mac — not here.</li>
+                {pro
+                  ? <li>Paste your emailed license key in Settings → Pro. Up to {PRO_MACS} Macs.</li>
+                  : <li>Sign-in here is only for this website. The Mac app uses a license key, not this Google account.</li>}
+              </ul>
+              <a
+                href={DOWNLOAD_URL}
+                data-track="download:account"
+                className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[14.5px] font-medium text-white transition hover:bg-black"
+              >
+                <AppleLogo className="size-4" /> Download for Mac
+              </a>
+              <DownloadNote className="mt-3" />
+            </Card>
+
+            <Card title="Account" hint="Questions, billing and sign-out.">
+              <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
+                <li>This Google sign-in is for the website. Anyone can make an account.</li>
+                <li>
+                  Cancel, refunds or a lost license key:{' '}
+                  <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+                </li>
+                <li>
+                  <Link href="/privacy" className="font-medium text-ink underline decoration-line underline-offset-4">Privacy</Link>
+                  {' · '}
+                  <Link href="/terms" className="font-medium text-ink underline decoration-line underline-offset-4">Terms</Link>
+                  {' · '}
+                  <Link href="/refunds" className="font-medium text-ink underline decoration-line underline-offset-4">Refunds</Link>
+                </li>
+              </ul>
+              <form action="/auth/signout" method="post" className="mt-5">
+                <button type="submit" data-track="signout:account-footer" className="inline-flex h-10 items-center rounded-lg bg-wash px-4 text-[14px] font-medium text-ink transition hover:bg-[#ededea]">
+                  Sign out
+                </button>
+              </form>
+            </Card>
+          </aside>
+
+          <div className="grid gap-5">
+            <section className="grid gap-3 sm:grid-cols-2" aria-label="Website usage">
+              <Stat label="Page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '–'} sub="On heykiki.lol while signed in" accent="#ff7d1f" />
+              <Stat label="Sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '–'} sub="Separate visits from this account" accent="#8d5cf0" />
+              <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} sub="Days you opened the site" accent="#2f7bf2" />
+              <Stat
+                label="Kiki’s voice"
+                value={pro ? 'Unlimited' : 'Pro'}
+                sub={pro ? 'No monthly cap on Pro' : 'Voice in and out is Pro'}
+                accent={pro ? '#1fb866' : '#ff5c5c'}
+              />
+            </section>
+
+            <Card
+              title="Kiki’s voice"
+              hint={pro ? `Unlimited on this account. Paste your license key in HeyKiki on your Mac.` : 'Voice is a Pro feature. Basic and no-key installs have no spoken voice.'}
+              action={<IconWave className="size-5 text-sun" />}
+            >
+              <div className="rounded-xl bg-wash p-4">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">This month</p>
+                    <p className="mt-1 font-mono text-[28px] font-medium leading-none tracking-[-0.04em] text-ink tabular-nums">
+                      {pro ? 'Unlimited' : 'Locked'}
+                    </p>
+                  </div>
+                  <p className="max-w-[220px] text-right text-[12.5px] leading-[1.45] text-ink-3">
+                    Used characters live in HeyKiki on your Mac. This website cannot read them.
+                  </p>
+                </div>
+                <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
+                  {pro ? (
+                    <div className="h-full w-full rounded-full bg-sun" />
+                  ) : (
+                    <div className="h-full w-full rounded-full bg-[repeating-linear-gradient(90deg,#ffd9b8_0_10px,#f6f6f3_10px_18px)]" />
+                  )}
+                </div>
+              </div>
+              {!pro && (
+                <p className="mt-4 text-[13.5px] leading-[1.55] text-ink-2">
+                  Need spoken voice, briefs and rewrites?{' '}
+                  <a href={PRO_CHECKOUT_URL} data-track="checkout:account-voice" className="font-medium text-ink underline decoration-line underline-offset-4">
+                    Start a 7-day Pro trial · ${PRO_PRICE}/month
+                  </a>
+                </p>
+              )}
+            </Card>
+
+            <Card
+              title="Website activity"
+              hint={`Signed-in visits on heykiki.lol · last 30 days${lastVisit.label !== '—' ? ` · last visit ${lastVisit.label}` : ''}. Anonymous visits stay off this page.`}
+            >
+              {!account.siteLoaded ? (
+                <Empty>Website activity could not be loaded just now. Try refresh in a minute.</Empty>
+              ) : !site || site.pageviews === 0 ? (
+                <Empty>No signed-in page views in the last 30 days. Browse the site while signed in and they will land here.</Empty>
+              ) : (
+                <>
+                  <Spark series={site.series} />
+                  <p className="mt-2 text-[12px] text-ink-3">
+                    {site.series[0]?.day} → {site.series[site.series.length - 1]?.day}
+                  </p>
+                  <h3 className="mt-5 text-[13px] font-semibold text-ink">Pages</h3>
+                  <div className="mt-2">
+                    <BarList
+                      rows={site.pages.map((p) => ({ key: p.path, label: p.path, value: p.views }))}
+                      empty="No pages yet."
+                    />
+                  </div>
+                </>
+              )}
+            </Card>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Card title="Devices" hint="From this account’s signed-in visits.">
+                {!account.siteLoaded || !site || site.pageviews === 0 ? (
+                  <Empty>Nothing to show yet.</Empty>
+                ) : (
                   <BarList
                     color="bg-sky/20"
-                    rows={site.devices.map((d) => ({ key: d.label, label: d.label, value: d.count }))}
+                    rows={site.devices.map((d) => ({ key: d.label, label: d.label.replace(/\b\w/g, (c) => c.toUpperCase()), value: d.count }))}
                   />
-                </div>
-                <div>
-                  <h3 className="mb-2 text-[13px] font-medium text-ink">countries</h3>
+                )}
+              </Card>
+              <Card title="Countries" hint="Country header only. The address is never stored.">
+                {!account.siteLoaded || !site || site.pageviews === 0 ? (
+                  <Empty>Nothing to map yet.</Empty>
+                ) : (
                   <BarList
                     color="bg-grape/20"
                     rows={site.countries.map((c) => ({
@@ -282,69 +366,29 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                       value: c.count,
                     }))}
                   />
-                </div>
-              </div>
-            )}
-          </Panel>
-        </div>
+                )}
+              </Card>
+            </div>
 
-        <Panel className="mt-4" title="recent activity" hint="latest signed-in events on this website. scroll depth is hidden to keep the list readable.">
-          {!account.siteLoaded ? (
-            <Empty>activity is unavailable until the server can read your events.</Empty>
-          ) : !site || site.recent.length === 0 ? (
-            <Empty>no recent events yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-line/70">
-              {site.recent.map((e, i) => (
-                <li key={e.id ?? `${e.created_at}-${i}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                  <p className="min-w-0 text-[13.5px] text-ink">{activityLine(e)}</p>
-                  <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3">{fmtAgo(e.created_at)} · {e.path ?? '-'}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Panel title="heykiki on your mac" hint="the app is local. this website account does not log you into the mac app." action={<IconLaptop className="size-5 text-ink-2" />}>
-            <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
-              <li>download the .dmg (signed and notarized; it opens normally), open heykiki, and pin kiki to the notch.</li>
-              <li>voice remaining, music, timers and rules live on that mac - not in this dashboard.</li>
-              {pro
-                ? <li>paste your emailed license key in settings → pro. it works on up to {PRO_MACS} macs.</li>
-                : <li>sign-in here is only for this website. the mac app uses a license key, not this google account.</li>}
-            </ul>
-            <a
-              href={DOWNLOAD_URL}
-              data-track="download:account"
-              className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14.5px] font-medium text-white transition hover:bg-black"
-            >
-              <AppleLogo className="size-4" /> download for mac
-            </a>
-            <DownloadNote className="mt-3" />
-          </Panel>
-
-          <Panel title="account" hint="questions, billing and sign-out.">
-            <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
-              <li>this google sign-in is for the website. anyone can make an account.</li>
-              <li>
-                cancel, refunds or a lost license key:{' '}
-                <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-              </li>
-              <li>
-                <Link href="/privacy" className="font-medium text-ink underline decoration-line underline-offset-4">privacy</Link>
-                {' · '}
-                <Link href="/terms" className="font-medium text-ink underline decoration-line underline-offset-4">terms</Link>
-                {' · '}
-                <Link href="/refunds" className="font-medium text-ink underline decoration-line underline-offset-4">refunds</Link>
-              </li>
-            </ul>
-            <form action="/auth/signout" method="post" className="mt-5">
-              <button type="submit" data-track="signout:account-footer" className="inline-flex h-11 items-center rounded-full bg-wash px-5 text-[14.5px] font-medium text-ink transition hover:bg-[#ededea]">
-                sign out
-              </button>
-            </form>
-          </Panel>
+            <Card title="Recent activity" hint="Latest signed-in events on this website. Scroll depth is hidden to keep the list readable.">
+              {!account.siteLoaded ? (
+                <Empty>Activity is unavailable until the server can read your events.</Empty>
+              ) : !site || site.recent.length === 0 ? (
+                <Empty>No recent events yet.</Empty>
+              ) : (
+                <ul className="divide-y divide-line/70">
+                  {site.recent.map((e, i) => (
+                    <li key={e.id ?? `${e.created_at}-${i}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                      <p className="min-w-0 text-[13.5px] text-ink">{activityLine(e)}</p>
+                      <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3" title={absWhen(e.created_at)}>
+                        {fmtAgo(e.created_at)} · {e.path ?? '—'}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
         </div>
       </main>
       <Footer />

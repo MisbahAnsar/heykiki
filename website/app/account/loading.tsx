@@ -2,22 +2,20 @@ import { GhostTile } from '@/components/GhostMark'
 
 export default function AccountLoading() {
   return (
-    <div className="min-h-dvh bg-[#fbfbf9]">
+    <div className="min-h-dvh bg-[#f3f3f0]">
       <header className="border-b border-line bg-white">
-        <div className="wrap flex h-16 items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]">
+        <div className="mx-auto flex h-14 w-full max-w-[1120px] items-center gap-2.5 px-4 text-[15px] font-semibold tracking-[-0.02em] sm:px-6">
           <GhostTile className="size-8" />
-          heykiki
+          HeyKiki <span className="font-normal text-ink-3">Account</span>
         </div>
       </header>
-      <main className="wrap py-12" aria-busy="true">
-        <div className="h-3 w-28 animate-pulse rounded bg-line" />
-        <div className="mt-4 h-10 w-64 animate-pulse rounded-lg bg-line" />
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-24 animate-pulse rounded-[20px] bg-white" />)}
-        </div>
-        <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          <div className="h-72 animate-pulse rounded-[22px] bg-white" />
-          <div className="h-72 animate-pulse rounded-[22px] bg-white" />
+      <main className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-6" aria-busy="true">
+        <div className="h-36 animate-pulse rounded-2xl border border-line bg-white" />
+        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          <div className="h-80 animate-pulse rounded-2xl border border-line bg-white" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl border border-line bg-white" />)}
+          </div>
         </div>
       </main>
     </div>
