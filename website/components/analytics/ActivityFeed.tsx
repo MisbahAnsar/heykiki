@@ -3,10 +3,20 @@
 import { useEffect, useState } from 'react'
 import { describe, flag, fmtAgo } from '@/lib/analytics/format'
 import type { ActivityPage, ActivityRow } from '@/lib/analytics/types'
-import { Empty, ErrorBox, Skeleton } from './ui'
+import { Empty, ErrorBox, Pill, Skeleton, Table, Td } from './ui'
 
 export function who(r: Pick<ActivityRow, 'email' | 'user_id' | 'sid'>): string {
   return r.email ?? (r.user_id ? `user ${r.user_id.slice(0, 8)}` : `visitor ${r.sid.slice(0, 4)}`)
+}
+
+const TYPE_TONE: Record<string, 'sky' | 'sun' | 'leaf' | 'grape' | 'coral' | 'wash'> = {
+  pageview: 'sky',
+  click: 'sun',
+  section: 'leaf',
+  signin_start: 'grape',
+  signin_complete: 'leaf',
+  signout: 'wash',
+  error: 'coral',
 }
 
 /** Recent activity, newest first, 25 at a time ("show older" pages with a keyset cursor). */
@@ -31,37 +41,44 @@ export function ActivityFeed({ range, refreshKey, onUser }: { range: string; ref
   }, [range, refreshKey])
 
   if (state === 'loading') return <Skeleton rows={6} />
-  if (state === 'error') return <ErrorBox title="couldn’t load activity">check your connection and try refreshing.</ErrorBox>
-  if (rows.length === 0) return <Empty>no activity in this range.</Empty>
+  if (state === 'error') return <ErrorBox title="Couldn’t load activity">Check your connection and try refreshing.</ErrorBox>
+  if (rows.length === 0) return <Empty>No activity in this range.</Empty>
   return (
     <div>
-      <ol className="divide-y divide-line/70">
+      <Table caption="Recent activity" className="min-w-0" head={[{ label: 'When' }, { label: 'Type' }, { label: 'Who' }, { label: 'Event' }, { label: 'Where' }]}>
         {rows.map((r) => (
-          <li key={r.id} className="flex items-start gap-3 py-2.5 text-[13.5px]">
-            <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: dot(r.type) }} aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-ink">
-                {r.user_id ? (
-                  <button type="button" onClick={() => onUser(r.user_id as string)} className="cursor-pointer rounded font-medium underline decoration-line underline-offset-4 hover:decoration-ink">{who(r)}</button>
-                ) : <span className="font-medium">{who(r)}</span>}{' '}
-                <span className="text-ink-2">{describe(r)}</span>
-              </p>
-              <p className="mt-0.5 text-[12px] text-ink-3">
-                <time dateTime={r.created_at} title={new Date(r.created_at).toLocaleString()}>{fmtAgo(r.created_at)}</time>
-                {r.country && <> · {flag(r.country)} {r.country}</>}{r.device && <> · {r.device}</>}
-              </p>
-            </div>
-          </li>
+          <tr key={r.id}>
+            <Td className="whitespace-nowrap text-ink-3">
+              <time dateTime={r.created_at} title={new Date(r.created_at).toLocaleString()}>{fmtAgo(r.created_at)}</time>
+            </Td>
+            <Td>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot(r.type) }} aria-hidden="true" />
+                <Pill tone={TYPE_TONE[r.type] ?? 'wash'}>{r.type.replace(/_/g, ' ')}</Pill>
+              </span>
+            </Td>
+            <Td className="max-w-[180px] truncate">
+              {r.user_id ? (
+                <button type="button" onClick={() => onUser(r.user_id as string)} className="cursor-pointer rounded font-medium underline decoration-line underline-offset-4 hover:decoration-ink">{who(r)}</button>
+              ) : <span className="text-ink-2">{who(r)}</span>}
+            </Td>
+            <Td className="max-w-[360px] break-words text-ink-2">{describe(r)}</Td>
+            <Td className="whitespace-nowrap text-ink-3">
+              {r.country && <>{flag(r.country)} {r.country}</>}
+              {r.device && <>{r.country ? ' · ' : ''}{r.device}</>}
+              {!r.country && !r.device && '–'}
+            </Td>
+          </tr>
         ))}
-      </ol>
+      </Table>
       {next !== null && (
         <button
           type="button"
           disabled={more}
           onClick={() => { setMore(true); load(next).then((p) => { setRows((x) => [...x, ...p.rows]); setNext(p.next) }).catch(() => setState('error')).finally(() => setMore(false)) }}
-          className="mt-3 inline-flex h-9 cursor-pointer items-center rounded-full bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-3 inline-flex h-9 cursor-pointer items-center rounded-lg bg-wash px-4 text-[13.5px] font-medium text-ink transition hover:bg-[#ededea] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {more ? 'loading…' : 'show older'}
+          {more ? 'Loading…' : 'Show older'}
         </button>
       )}
     </div>

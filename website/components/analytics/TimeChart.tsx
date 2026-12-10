@@ -7,15 +7,15 @@ export type ChartPoint = { t: string; v: number }
 
 /**
  * Hand-built SVG area chart (no chart library). Hover or use ← → / Home / End to read a value; the same numbers are also
- * available as a table (see "view as a table" under the chart) for screen readers.
+ * available as a table (see "View as a table" under the chart) for screen readers.
  */
 export function TimeChart({ points, bucket, label, color = '#ff7d1f' }: { points: ChartPoint[]; bucket: 'hour' | 'day'; label: string; color?: string }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(640)
   const [active, setActive] = useState<number | null>(null)
   const gid = useId().replace(/:/g, '')
-  const H = 240
-  const pad = { l: 44, r: 26, t: 12, b: 28 }
+  const H = 288
+  const pad = { l: 48, r: 16, t: 16, b: 32 }
 
   useEffect(() => {
     const el = wrap.current
@@ -44,9 +44,24 @@ export function TimeChart({ points, bucket, label, color = '#ff7d1f' }: { points
     setActive(Math.min(points.length - 1, Math.max(0, Math.round(rel * (points.length - 1)))))
   }
   const ap = active !== null ? points[active] : null
+  const total = points.reduce((s, p) => s + p.v, 0)
+  const latest = points.at(-1)
 
   return (
     <div>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+        <p className="font-mono text-[22px] font-medium tabular-nums tracking-[-0.03em] text-ink">
+          {fmtInt(ap ? ap.v : total)}
+          <span className="ml-2 text-[12.5px] font-sans font-medium tracking-normal text-ink-3">
+            {ap ? `${bucketLabel(ap.t, bucket, true)}` : `total ${label.toLowerCase()}`}
+          </span>
+        </p>
+        {latest && !ap && (
+          <p className="font-mono text-[12.5px] tabular-nums text-ink-3">
+            Latest {bucketLabel(latest.t, bucket)} · {fmtInt(latest.v)}
+          </p>
+        )}
+      </div>
       <div
         ref={wrap}
         data-chart
@@ -74,13 +89,13 @@ export function TimeChart({ points, bucket, label, color = '#ff7d1f' }: { points
         <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} className="block" aria-hidden="true">
           <defs>
             <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+              <stop offset="0%" stopColor={color} stopOpacity="0.34" />
+              <stop offset="100%" stopColor={color} stopOpacity="0" />
             </linearGradient>
           </defs>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={pad.l} x2={w - pad.r} y1={y(t)} y2={y(t)} stroke="#e9e9e5" strokeWidth="1" />
+              <line x1={pad.l} x2={w - pad.r} y1={y(t)} y2={y(t)} stroke="#ecece8" strokeWidth="1" />
               <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b6b74" fontFamily="var(--font-geist-mono), monospace">{fmtInt(t)}</text>
             </g>
           ))}
@@ -103,17 +118,17 @@ export function TimeChart({ points, bucket, label, color = '#ff7d1f' }: { points
             style={{ left: Math.min(Math.max(x(active), 70), w - 70), top: Math.max(y(ap.v) - 62, 0) }}
           >
             <span className="block text-white/70">{bucketLabel(ap.t, bucket, true)}</span>
-            <span className="font-mono tabular-nums">{fmtInt(ap.v)}</span> {label.toLowerCase()}
+            <span className="font-mono tabular-nums">{fmtInt(ap.v)}</span> {label}
           </div>
         )}
         <p className="sr-only" aria-live="polite">{ap ? `${bucketLabel(ap.t, bucket, true)}: ${ap.v} ${label.toLowerCase()}` : ''}</p>
       </div>
       <details className="mt-3 text-[13px] text-ink-2">
-        <summary className="inline cursor-pointer rounded-md font-medium text-ink underline decoration-line underline-offset-4">view as a table</summary>
+        <summary className="inline cursor-pointer rounded-md font-medium text-ink underline decoration-line underline-offset-4">View as a table</summary>
         <div className="mt-2 max-h-64 overflow-auto rounded-xl border border-line">
           <table className="w-full text-left text-[13px]">
             <caption className="sr-only">{label} over time</caption>
-            <thead className="sticky top-0 bg-wash text-[12px] text-ink-3"><tr><th scope="col" className="px-3 py-1.5 font-medium">{bucket === 'hour' ? 'hour' : 'day'}</th><th scope="col" className="px-3 py-1.5 text-right font-medium">{label.toLowerCase()}</th></tr></thead>
+            <thead className="sticky top-0 bg-wash text-[12px] text-ink-3"><tr><th scope="col" className="px-3 py-1.5 font-medium">{bucket === 'hour' ? 'Hour' : 'Day'}</th><th scope="col" className="px-3 py-1.5 text-right font-medium">{label}</th></tr></thead>
             <tbody className="divide-y divide-line/70">
               {points.map((p) => <tr key={p.t}><td className="px-3 py-1">{bucketLabel(p.t, bucket, true)}</td><td className="px-3 py-1 text-right font-mono tabular-nums">{fmtInt(p.v)}</td></tr>)}
             </tbody>
