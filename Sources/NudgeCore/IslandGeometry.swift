@@ -104,6 +104,9 @@ public struct IslandLayout: Equatable, Sendable {
     /// Width of each "wing" beside the notch in compact live-activity mode.
     public var wingWidth: CGFloat
 
+    /// Corner radius along the top: square where the Island is flush with the screen edge, otherwise the same as the bottom.
+    public var topRadius: CGFloat { notchInset > 0 ? 0 : bottomRadius }
+
     /// The body width excluding the ears.
     public var bodyWidth: CGFloat { size.width - 2 * earRadius }
 

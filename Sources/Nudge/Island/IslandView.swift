@@ -32,13 +32,18 @@ struct IslandRootView: View {
     var body: some View {
         let layout = model.layout
         let size = model.windowSize
-        let surface = IslandSurface(model: model, layout: layout, actions: actions)
-            .frame(width: layout.size.width, height: layout.size.height)
-            // Size must animate even if becoming key drops the withAnimation transaction.
-            .animation(model.opensPanel
-                       ? IslandMotion.panel(reduceMotion: model.reduceMotion)
-                       : IslandMotion.morph(reduceMotion: model.reduceMotion),
-                       value: layout.size)
+        let expanded = model.presentation == .expanded
+        let edge = model.style.anchorEdge
+        // The one place the silhouette is animated: width, height and corners change together, on one curve.
+        // Under Reduce Motion nothing moves; the closed and open Island cross-fade instead.
+        let morph: Animation? = model.reduceMotion ? nil
+            : (expanded ? IslandMotion.morph(reduceMotion: false) : IslandMotion.settle(reduceMotion: false))
+        let surface = ZStack(alignment: edge.alignment) {
+            IslandSurface(model: model, scene: IslandScene(model), layout: layout, actions: actions)
+                .animation(morph, value: layout)
+                .id(model.reduceMotion && expanded)
+                .transition(.opacity)
+        }
         Group {
             switch model.style {
             case .attached, .floating:
@@ -57,13 +62,30 @@ struct IslandRootView: View {
     }
 }
 
+/// What one Island surface is showing, captured when it is built. A surface that is fading out (Reduce Motion) keeps
+/// showing this instead of drawing the new state's content at its old size.
+private struct IslandScene {
+    let presentation: IslandPresentation
+    let contentKind: IslandContentKind
+    let usesLiveView: Bool
+    let activity: IslandActivity?
+
+    @MainActor init(_ model: IslandViewModel) {
+        presentation = model.presentation
+        contentKind = model.contentKind
+        usesLiveView = model.usesLiveView
+        activity = model.activity
+    }
+}
+
 private struct IslandSurface: View {
     @ObservedObject var model: IslandViewModel
+    let scene: IslandScene
     let layout: IslandLayout
     let actions: IslandActions
 
-    private var shape: IslandShape { IslandShape(bottomRadius: layout.bottomRadius, earRadius: layout.earRadius) }
-    private var expanded: Bool { model.presentation == .expanded }
+    private var shape: IslandShape { IslandShape(layout) }
+    private var expanded: Bool { scene.presentation == .expanded }
     private var floating: Bool { model.style.isFree }
     private var anchor: UnitPoint { model.style.anchorEdge.unitPoint }
     /// Shadow falls away from the screen edge the capsule hangs off.
@@ -78,36 +100,57 @@ private struct IslandSurface: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Pitch black - must match the hardware notch / bezel exactly when attached.
+        let edge = model.style.anchorEdge
+        let window = model.windowSize
+        ZStack {
+            // One fill, then a single clip — two animated IslandShapes (fill + clip) draw a double edge.
             if floating && model.glass {
                 KikiVisualEffect(material: .hudWindow)
-                shape.fill(Color.black.opacity(0.30))
+                Color.black.opacity(0.30)
             } else {
-                shape.fill(Color.black)
+                // Pitch black - must match the hardware notch / bezel exactly when attached.
+                Color.black
             }
             if floating {
-                shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center))
-                shape.stroke(Color.white.opacity(model.glass ? 0.22 : (model.style.isSide || model.style == .dock ? 0.13 : 0.08)), lineWidth: 0.75)
+                LinearGradient(colors: [Color.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)
             }
-            IslandContent(model: model, layout: layout, actions: actions)
-                .padding(.horizontal, layout.earRadius)
-                .id(contentID)
-                .transition(.islandContent(reduceMotion: model.reduceMotion, anchor: anchor))
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+        // The content is an overlay, so its (final) size never stretches the animating shape; the clip below cuts it
+        // to the shape. It sits in a container the size of the panel, and `geometryGroup` positions incoming and
+        // outgoing content inside that container, so it stays still while the shape moves around it.
+        .overlay(alignment: edge.alignment) {
+            ZStack(alignment: edge.alignment) {
+                IslandContent(model: model, scene: scene, layout: layout, actions: actions)
+                    .padding(.horizontal, layout.earRadius)
+                    .id(contentID)
+                    .transition(.islandContent(reduceMotion: model.reduceMotion))
+            }
+            .frame(width: window.width, height: window.height, alignment: edge.alignment)
+            .geometryGroup()
         }
         .clipShape(shape)
-        .animation(model.opensPanel
-                   ? IslandMotion.panel(reduceMotion: model.reduceMotion)
-                   : IslandMotion.morph(reduceMotion: model.reduceMotion),
-                   value: layout.bottomRadius)
-        .animation(model.opensPanel
-                   ? IslandMotion.panel(reduceMotion: model.reduceMotion)
-                   : IslandMotion.morph(reduceMotion: model.reduceMotion),
-                   value: layout.earRadius)
-        .shadow(color: .black.opacity(expanded ? 0.5 : (floating ? 0.25 : 0)),
-                radius: expanded ? 22 : 8, x: shadowOffset.width, y: shadowOffset.height)
-        .scaleEffect(model.isPressed ? 0.975 : 1, anchor: anchor)
-        .animation(.easeOut(duration: 0.12), value: model.isPressed)
+        .overlay {
+            if floating {
+                shape.stroke(Color.white.opacity(model.glass ? 0.22 : (model.style.isSide || model.style == .dock ? 0.13 : 0.08)), lineWidth: 0.75)
+            }
+        }
+        // The shadow comes from the silhouette alone, cut out where the Island itself is. `.shadow` on the content
+        // would be computed layer by layer, which leaves dark stripes inside the frosted glass.
+        .background {
+            shape.fill(Color.black)
+                .shadow(color: .black.opacity(expanded ? 0.5 : (floating ? 0.25 : 0)), radius: expanded ? 22 : 8,
+                        x: shadowOffset.width, y: shadowOffset.height)
+                .mask {
+                    ZStack {
+                        Rectangle().padding(-60)
+                        shape.blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+        }
+        // Scoped to the press scale: a plain `.animation(_:value:)` here would also retime the morph on a click.
+        .animation(.easeOut(duration: 0.12)) { $0.scaleEffect(model.isPressed ? 0.975 : 1, anchor: anchor) }
         .contentShape(shape)
         .modifier(IslandPressModifier(model: model, actions: actions))
         .contextMenu {
@@ -126,15 +169,15 @@ private struct IslandSurface: View {
     /// Changes only when the kind of content changes (never on progress ticks).
     private var contentID: String {
         let p: String
-        switch model.presentation {
+        switch scene.presentation {
         case .expanded: p = "x"
         default: p = "c"
         }
         // The closed ghost layout keeps one identity, so the ghost stays put while only the right wing changes.
-        if model.usesLiveView { return "c.live" }
+        if scene.usesLiveView { return "c.live" }
         // AI session and its approval step share one identity so the Island morphs instead of cross-fading.
-        let kind = model.contentKind == .aiApproval ? IslandContentKind.aiSession : model.contentKind
-        return "\(p).\(kind).\(model.activity?.transitionKey ?? "idle")"
+        let kind = scene.contentKind == .aiApproval ? IslandContentKind.aiSession : scene.contentKind
+        return "\(p).\(kind).\(scene.activity?.transitionKey ?? "idle")"
     }
 
     private var accessibilityLabel: String {
@@ -151,31 +194,31 @@ private struct IslandSurface: View {
 
 /// Compact / hovered: a click opens the Island. Expanded: the press gesture is off so clicks
 /// on the panel (Ask field, tabs, empty chrome) never collapse it.
+///
+/// It must be switched off with a gesture mask, never with `if`/`else` around `content`: two branches are two
+/// different views to SwiftUI, so opening cross-faded two whole Islands at different sizes instead of morphing one.
 private struct IslandPressModifier: ViewModifier {
     @ObservedObject var model: IslandViewModel
     let actions: IslandActions
 
     func body(content: Content) -> some View {
-        if model.presentation == .expanded {
-            content
-        } else {
-            content.gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !model.isPressed { model.isPressed = true } }
-                .onEnded { v in
-                    model.isPressed = false
-                    guard abs(v.translation.width) < 8 && abs(v.translation.height) < 8 else { return }
-                    if case .notice(let n)? = model.activity, n.action != nil, n.buttonTitle == nil {
-                        actions.noticeAction(n)
-                    } else {
-                        model.click()
-                    }
-                })
-        }
+        content.gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in if !model.isPressed { model.isPressed = true } }
+            .onEnded { v in
+                model.isPressed = false
+                guard abs(v.translation.width) < 8 && abs(v.translation.height) < 8 else { return }
+                if case .notice(let n)? = model.activity, n.action != nil, n.buttonTitle == nil {
+                    actions.noticeAction(n)
+                } else {
+                    model.click()
+                }
+            }, including: model.presentation == .expanded ? .subviews : .all)
     }
 }
 
 private struct IslandContent: View {
     @ObservedObject var model: IslandViewModel
+    let scene: IslandScene
     let layout: IslandLayout
     let actions: IslandActions
 
@@ -183,15 +226,15 @@ private struct IslandContent: View {
         let attached = model.style == .attached
         let side = model.style.isSide
         Group {
-            if model.usesLiveView {
-                ClosedIslandView(activity: model.activity, closed: model.closed, layout: layout, attached: attached,
+            if scene.usesLiveView {
+                ClosedIslandView(activity: scene.activity, closed: model.closed, layout: layout, attached: attached,
                                  reduceMotion: model.reduceMotion, vertical: side, showGhost: !side || model.showsKiki)
-            } else if model.contentKind == .commandPanel {
+            } else if scene.contentKind == .commandPanel {
                 CommandPanelView(model: model, actions: actions.commandPanel, topInset: attached ? layout.notchInset : (side ? 12 : 0))
-            } else if side, model.presentation == .expanded || model.contentKind == .notice {
+            } else if side, scene.presentation == .expanded || scene.contentKind == .notice {
                 SideExpandedContent(model: model, actions: actions)
             } else {
-                switch (model.presentation, model.activity) {
+                switch (scene.presentation, scene.activity) {
                 case (.expanded, .media(let m)?):
                     ExpandedMediaView(item: m, topInset: attached ? layout.notchInset : 0, actions: actions,
                                       voiceEnabled: model.isPro)
@@ -213,7 +256,7 @@ private struct IslandContent: View {
                     ExpandedIdleView(topInset: attached ? layout.notchInset : 0, actions: actions,
                                      voiceEnabled: model.isPro, choosingTimer: $model.timerPicker)
                 case (_, .media(let m)?):
-                    if model.contentKind == .mediaBump {
+                    if scene.contentKind == .mediaBump {
                         MediaBumpView(item: m, layout: layout, attached: attached)
                     } else {
                         CompactMediaView(item: m, layout: layout, attached: attached)

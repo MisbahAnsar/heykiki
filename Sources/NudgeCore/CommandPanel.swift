@@ -103,8 +103,8 @@ public enum CommandTile: String, CaseIterable, Sendable, Identifiable {
 }
 
 public enum CommandPanelKeys {
-    /// Open/close morph (~480 ms). The old 220 ms snap read as instant.
-    public static let openMs = 480
+    /// Open morph (spring response). Closing is a little quicker (`IslandMorphTiming`).
+    public static let openMs = 400
     public static let hints = "\u{2190}\u{2192} select  \u{21B5} run  \u{2318}\u{21E7}[ ] tabs  esc close"
     public static let timerPresets = [5, 15, 25, 50]
 }

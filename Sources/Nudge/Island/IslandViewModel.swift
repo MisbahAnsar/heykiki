@@ -304,8 +304,7 @@ final class IslandViewModel: ObservableObject {
         guard !sessionBusy else { return }
         isPinned = isPinned || pinned
         let already = presentation == .expanded
-        let anim = panel ? IslandMotion.panel(reduceMotion: reduceMotion) : expandAnimation
-        withAnimation(anim) {
+        withAnimation(expandAnimation) {
             if panel {
                 opensPanel = true
                 panelThinking = false
@@ -326,8 +325,7 @@ final class IslandViewModel: ObservableObject {
         guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }
         let target: IslandPresentation = isHovering ? .hovered : .compact
         let wasExpanded = presentation == .expanded
-        let panelAnim = opensPanel
-        withAnimation(panelAnim ? IslandMotion.panel(reduceMotion: reduceMotion) : collapseAnimation) {
+        withAnimation(collapseAnimation) {
             presentation = target; timerPicker = false; opensPanel = false
         }
         if wasExpanded { onExpandedChange?(false, false) }
