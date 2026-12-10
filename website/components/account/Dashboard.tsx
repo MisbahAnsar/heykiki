@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { AppCanvas, AppHeader, KpiIcon, ShineFrame } from '@/components/app/chrome'
-import { Footer } from '@/components/Footer'
+import { AppShell, KpiIcon, ShineFrame } from '@/components/app/chrome'
 import { AppleLogo, IconCheck, IconLaptop, IconLock, IconWave } from '@/components/Icons'
 import { BarList, Empty, Pill, Stat } from '@/components/analytics/ui'
 import { describe, flag, fmtAgo, fmtInt } from '@/lib/analytics/format'
@@ -18,7 +17,7 @@ import {
   PRO_PRICE,
 } from '@/lib/site'
 
-const shell = 'mx-auto w-full max-w-[1120px] px-4 sm:px-6'
+const shell = 'mx-auto w-full max-w-[1180px]'
 
 const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
 function countryName(code: string): string {
@@ -107,25 +106,31 @@ export function AccountDashboard({ account }: { account: AccountView }) {
   const lastVisit = relative(site?.lastVisit ?? null)
 
   return (
-    <AppCanvas>
-      <AppHeader
-        product="Account"
-        trailing={
-          <nav aria-label="Account" className="flex items-center gap-1 text-[13.5px] font-medium">
-            {account.isOwner && (
-              <Link href="/analytics" className="hidden rounded-full px-3 py-1.5 text-ink-2 transition hover:bg-white/70 hover:text-ink sm:block">Analytics</Link>
-            )}
-            <Link href="/" className="rounded-full px-3 py-1.5 text-ink-2 transition hover:bg-white/70 hover:text-ink">Home</Link>
-            <form action="/auth/signout" method="post">
-              <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-white transition hover:bg-black">
-                Sign out
-              </button>
-            </form>
-          </nav>
-        }
-      />
-
-      <main id="main" className={`${shell} py-8 sm:py-10`}>
+    <AppShell
+      product="Account"
+      nav={[
+        { id: 'profile', label: 'Profile', href: '#profile', active: true },
+        { id: 'plan', label: 'Plan', href: '#plan' },
+        { id: 'mac', label: 'Mac app', href: '#mac' },
+        { id: 'activity', label: 'Activity', href: '#activity' },
+        ...(account.isOwner ? [{ id: 'analytics', label: 'Analytics', href: '/analytics' }] : []),
+      ]}
+      tools={
+        <form action="/auth/signout" method="post">
+          <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition hover:bg-black">
+            Sign out
+          </button>
+        </form>
+      }
+      footer={
+        <div className="grid gap-2">
+          <Link href="/" className="text-white/70 hover:text-white">heykiki.lol</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-white/70 hover:text-white">{CONTACT_EMAIL}</a>
+        </div>
+      }
+    >
+      <main id="main" className={`${shell} pb-10`}>
+        <section id="profile" className="scroll-mt-6">
         <ShineFrame>
           <div className="relative overflow-hidden">
             <div className="h-24 bg-[linear-gradient(120deg,#ffb26a_0%,#ffd9b8_38%,#c9ddff_100%)] sm:h-28" aria-hidden="true" />
@@ -173,9 +178,76 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           </div>
           </div>
         </ShineFrame>
+        </section>
 
-        <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <aside className="grid gap-5 lg:sticky lg:top-[4.75rem]">
+        <section className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Website usage">
+          <Stat label="Page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '–'} tick={account.siteLoaded ? (site?.pageviews ?? 0) : undefined} sub="On heykiki.lol while signed in" accent="#ff7d1f" icon={<KpiIcon.views />} />
+          <Stat label="Sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '–'} tick={account.siteLoaded ? (site?.sessions ?? 0) : undefined} sub="Separate visits from this account" accent="#8d5cf0" icon={<KpiIcon.sessions />} />
+          <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} tick={account.siteLoaded ? (site?.daysActive ?? 0) : undefined} sub="Days you opened the site" accent="#2f7bf2" icon={<KpiIcon.users />} />
+          <Stat
+            label="Kiki’s voice"
+            value={pro ? 'Unlimited' : 'Pro'}
+            sub={pro ? 'No monthly cap on Pro' : 'Voice in and out is Pro'}
+            accent={pro ? '#1fb866' : '#ff5c5c'}
+            icon={<KpiIcon.voice />}
+          />
+        </section>
+
+        <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.9fr)]">
+          <Card
+            title="Website activity"
+            hint={`Signed-in visits on heykiki.lol · last 30 days${lastVisit.label !== '—' ? ` · last visit ${lastVisit.label}` : ''}. Anonymous visits stay off this page.`}
+          >
+            {!account.siteLoaded ? (
+              <Empty>Website activity could not be loaded just now. Try refresh in a minute.</Empty>
+            ) : !site || site.pageviews === 0 ? (
+              <Empty>No signed-in page views in the last 30 days. Browse the site while signed in and they will land here.</Empty>
+            ) : (
+              <>
+                <Spark series={site.series} />
+                <p className="mt-2 text-[12px] text-ink-3">
+                  {site.series[0]?.day} → {site.series[site.series.length - 1]?.day}
+                </p>
+                <h3 className="mt-5 text-[13px] font-semibold text-ink">Pages</h3>
+                <div className="mt-2">
+                  <BarList
+                    rows={site.pages.map((p) => ({ key: p.path, label: p.path, value: p.views }))}
+                    empty="No pages yet."
+                  />
+                </div>
+              </>
+            )}
+          </Card>
+          <div className="grid gap-5">
+            <Card title="Devices" hint="From this account’s signed-in visits.">
+              {!account.siteLoaded || !site || site.pageviews === 0 ? (
+                <Empty>Nothing to show yet.</Empty>
+              ) : (
+                <BarList
+                  color="bg-sky/20"
+                  rows={site.devices.map((d) => ({ key: d.label, label: d.label.replace(/\b\w/g, (c) => c.toUpperCase()), value: d.count }))}
+                />
+              )}
+            </Card>
+            <Card title="Countries" hint="Country header only. The address is never stored.">
+              {!account.siteLoaded || !site || site.pageviews === 0 ? (
+                <Empty>Nothing to map yet.</Empty>
+              ) : (
+                <BarList
+                  color="bg-grape/20"
+                  rows={site.countries.map((c) => ({
+                    key: c.label,
+                    label: <span>{flag(c.label === 'unknown' ? null : c.label)} {countryName(c.label)}</span>,
+                    value: c.count,
+                  }))}
+                />
+              )}
+            </Card>
+          </div>
+        </div>
+
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+          <section id="plan" className="scroll-mt-6">
             <Card
               title="Plan"
               hint={pro ? 'Pro is a license key, emailed after checkout. Paste it in HeyKiki → Settings.' : 'This Google account does not log you into the Mac app. Buy a key, then paste it in HeyKiki → Settings.'}
@@ -228,60 +300,27 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 ))}
               </ul>
             </Card>
-
-            <Card title="HeyKiki on your Mac" hint="The app is local. This website account does not sign you into it." action={<IconLaptop className="size-5 text-ink-2" />}>
-              <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
-                <li>Download the signed .dmg, open HeyKiki, and pin Kiki to the notch.</li>
-                <li>Voice remaining, music, timers and rules live on that Mac — not here.</li>
-                {pro
-                  ? <li>Paste your emailed license key in Settings → Pro. Up to {PRO_MACS} Macs.</li>
-                  : <li>Sign-in here is only for this website. The Mac app uses a license key, not this Google account.</li>}
-              </ul>
-              <a
-                href={DOWNLOAD_URL}
-                data-track="download:account"
-                className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[14.5px] font-medium text-white transition hover:bg-black"
-              >
-                <AppleLogo className="size-4" /> Download for Mac
-              </a>
-              <DownloadNote className="mt-3" />
-            </Card>
-
-            <Card title="Account" hint="Questions, billing and sign-out.">
-              <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
-                <li>This Google sign-in is for the website. Anyone can make an account.</li>
-                <li>
-                  Cancel, refunds or a lost license key:{' '}
-                  <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-                </li>
-                <li>
-                  <Link href="/privacy" className="font-medium text-ink underline decoration-line underline-offset-4">Privacy</Link>
-                  {' · '}
-                  <Link href="/terms" className="font-medium text-ink underline decoration-line underline-offset-4">Terms</Link>
-                  {' · '}
-                  <Link href="/refunds" className="font-medium text-ink underline decoration-line underline-offset-4">Refunds</Link>
-                </li>
-              </ul>
-              <form action="/auth/signout" method="post" className="mt-5">
-                <button type="submit" data-track="signout:account-footer" className="inline-flex h-10 items-center rounded-lg bg-wash px-4 text-[14px] font-medium text-ink transition hover:bg-[#ededea]">
-                  Sign out
-                </button>
-              </form>
-            </Card>
-          </aside>
+          </section>
 
           <div className="grid gap-5">
-            <section className="grid gap-3 sm:grid-cols-2" aria-label="Website usage">
-              <Stat label="Page views · 30 days" value={account.siteLoaded ? fmtInt(site?.pageviews ?? 0) : '–'} tick={account.siteLoaded ? (site?.pageviews ?? 0) : undefined} sub="On heykiki.lol while signed in" accent="#ff7d1f" icon={<KpiIcon.views />} />
-              <Stat label="Sessions · 30 days" value={account.siteLoaded ? fmtInt(site?.sessions ?? 0) : '–'} tick={account.siteLoaded ? (site?.sessions ?? 0) : undefined} sub="Separate visits from this account" accent="#8d5cf0" icon={<KpiIcon.sessions />} />
-              <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} tick={account.siteLoaded ? (site?.daysActive ?? 0) : undefined} sub="Days you opened the site" accent="#2f7bf2" icon={<KpiIcon.users />} />
-              <Stat
-                label="Kiki’s voice"
-                value={pro ? 'Unlimited' : 'Pro'}
-                sub={pro ? 'No monthly cap on Pro' : 'Voice in and out is Pro'}
-                accent={pro ? '#1fb866' : '#ff5c5c'}
-                icon={<KpiIcon.voice />}
-              />
+            <section id="mac" className="scroll-mt-6">
+              <Card title="HeyKiki on your Mac" hint="The app is local. This website account does not sign you into it." action={<IconLaptop className="size-5 text-ink-2" />}>
+                <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
+                  <li>Download the signed .dmg, open HeyKiki, and pin Kiki to the notch.</li>
+                  <li>Voice remaining, music, timers and rules live on that Mac — not here.</li>
+                  {pro
+                    ? <li>Paste your emailed license key in Settings → Pro. Up to {PRO_MACS} Macs.</li>
+                    : <li>Sign-in here is only for this website. The Mac app uses a license key, not this Google account.</li>}
+                </ul>
+                <a
+                  href={DOWNLOAD_URL}
+                  data-track="download:account"
+                  className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[14.5px] font-medium text-white transition hover:bg-black"
+                >
+                  <AppleLogo className="size-4" /> Download for Mac
+                </a>
+                <DownloadNote className="mt-3" />
+              </Card>
             </section>
 
             <Card
@@ -318,81 +357,47 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 </p>
               )}
             </Card>
-
-            <Card
-              title="Website activity"
-              hint={`Signed-in visits on heykiki.lol · last 30 days${lastVisit.label !== '—' ? ` · last visit ${lastVisit.label}` : ''}. Anonymous visits stay off this page.`}
-            >
-              {!account.siteLoaded ? (
-                <Empty>Website activity could not be loaded just now. Try refresh in a minute.</Empty>
-              ) : !site || site.pageviews === 0 ? (
-                <Empty>No signed-in page views in the last 30 days. Browse the site while signed in and they will land here.</Empty>
-              ) : (
-                <>
-                  <Spark series={site.series} />
-                  <p className="mt-2 text-[12px] text-ink-3">
-                    {site.series[0]?.day} → {site.series[site.series.length - 1]?.day}
-                  </p>
-                  <h3 className="mt-5 text-[13px] font-semibold text-ink">Pages</h3>
-                  <div className="mt-2">
-                    <BarList
-                      rows={site.pages.map((p) => ({ key: p.path, label: p.path, value: p.views }))}
-                      empty="No pages yet."
-                    />
-                  </div>
-                </>
-              )}
-            </Card>
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Card title="Devices" hint="From this account’s signed-in visits.">
-                {!account.siteLoaded || !site || site.pageviews === 0 ? (
-                  <Empty>Nothing to show yet.</Empty>
-                ) : (
-                  <BarList
-                    color="bg-sky/20"
-                    rows={site.devices.map((d) => ({ key: d.label, label: d.label.replace(/\b\w/g, (c) => c.toUpperCase()), value: d.count }))}
-                  />
-                )}
-              </Card>
-              <Card title="Countries" hint="Country header only. The address is never stored.">
-                {!account.siteLoaded || !site || site.pageviews === 0 ? (
-                  <Empty>Nothing to map yet.</Empty>
-                ) : (
-                  <BarList
-                    color="bg-grape/20"
-                    rows={site.countries.map((c) => ({
-                      key: c.label,
-                      label: <span>{flag(c.label === 'unknown' ? null : c.label)} {countryName(c.label)}</span>,
-                      value: c.count,
-                    }))}
-                  />
-                )}
-              </Card>
-            </div>
-
-            <Card title="Recent activity" hint="Latest signed-in events on this website. Scroll depth is hidden to keep the list readable.">
-              {!account.siteLoaded ? (
-                <Empty>Activity is unavailable until the server can read your events.</Empty>
-              ) : !site || site.recent.length === 0 ? (
-                <Empty>No recent events yet.</Empty>
-              ) : (
-                <ul className="divide-y divide-line/70">
-                  {site.recent.map((e, i) => (
-                    <li key={e.id ?? `${e.created_at}-${i}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                      <p className="min-w-0 text-[13.5px] text-ink">{activityLine(e)}</p>
-                      <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3" title={absWhen(e.created_at)}>
-                        {fmtAgo(e.created_at)} · {e.path ?? '—'}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
           </div>
         </div>
+
+        <section id="activity" className="mt-5 scroll-mt-6">
+          <Card title="Recent activity" hint="Latest signed-in events on this website. Scroll depth is hidden to keep the list readable.">
+            {!account.siteLoaded ? (
+              <Empty>Activity is unavailable until the server can read your events.</Empty>
+            ) : !site || site.recent.length === 0 ? (
+              <Empty>No recent events yet.</Empty>
+            ) : (
+              <ul className="divide-y divide-line/70">
+                {site.recent.map((e, i) => (
+                  <li key={e.id ?? `${e.created_at}-${i}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                    <p className="min-w-0 text-[13.5px] text-ink">{activityLine(e)}</p>
+                    <p className="shrink-0 font-mono text-[12px] tabular-nums text-ink-3" title={absWhen(e.created_at)}>
+                      {fmtAgo(e.created_at)} · {e.path ?? '—'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </section>
+
+        <Card title="Account" hint="Questions, billing and sign-out." className="mt-5">
+          <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
+            <li>This Google sign-in is for the website. Anyone can make an account.</li>
+            <li>
+              Cancel, refunds or a lost license key:{' '}
+              <a className="font-medium text-ink underline decoration-line underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            </li>
+            <li>
+              <Link href="/privacy" className="font-medium text-ink underline decoration-line underline-offset-4">Privacy</Link>
+              {' · '}
+              <Link href="/terms" className="font-medium text-ink underline decoration-line underline-offset-4">Terms</Link>
+              {' · '}
+              <Link href="/refunds" className="font-medium text-ink underline decoration-line underline-offset-4">Refunds</Link>
+            </li>
+          </ul>
+        </Card>
       </main>
-      <Footer />
-    </AppCanvas>
+    </AppShell>
   )
 }

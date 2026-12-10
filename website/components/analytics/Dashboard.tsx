@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AppCanvas, AppHeader, KpiIcon } from '@/components/app/chrome'
+import { AppShell, KpiIcon } from '@/components/app/chrome'
 import { clickLabel, flag, fmtDuration, fmtInt, fmtRate, plural } from '@/lib/analytics/format'
 import { rangeForPreset, TZ_COOKIE, validTimeZone, ymdInZone, type RangePreset } from '@/lib/analytics/range'
 import type { Overview, SeriesPoint } from '@/lib/analytics/types'
@@ -36,7 +36,7 @@ const FUNNEL_LABEL: Record<Overview['funnel'][number]['key'], string> = {
   signin: 'Signed in',
 }
 
-const shell = 'mx-auto w-full max-w-[1360px] px-4 sm:px-6'
+const shell = 'mx-auto w-full max-w-[1400px]'
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000)
 
 const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
@@ -121,66 +121,60 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
   const siSpark = seriesOf(o, 'signins')
 
   return (
-    <AppCanvas>
-      <div className="analytics-ui">
-      <AppHeader
-        wide
-        product="Analytics"
-        trailing={
-          <>
-            <nav aria-label="Sections" className="flex cursor-pointer gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
-              {([
-                { key: 'overview' as const, label: 'Overview' },
-                { key: 'users' as const, label: 'Users' },
-              ]).map((k) => (
+    <AppShell
+      className="analytics-ui"
+      product="Analytics"
+      nav={[
+        { id: 'overview', label: 'Overview', active: tab === 'overview', onClick: () => setTab('overview') },
+        { id: 'users', label: 'Users', active: tab === 'users', onClick: () => setTab('users') },
+      ]}
+      footer={
+        <label className="flex cursor-pointer items-start gap-2 leading-snug">
+          <input
+            type="checkbox" checked={skip} className="mt-0.5 size-3.5 accent-white"
+            onChange={(e) => { setSkip(e.target.checked); try { e.target.checked ? localStorage.setItem('hk-no-track', '1') : localStorage.removeItem('hk-no-track') } catch { /* storage blocked */ } }}
+          />
+          Don’t count visits from this browser
+        </label>
+      }
+      tools={
+        <>
+          {tab === 'overview' && (
+            <div role="group" aria-label="Date range" className="flex cursor-pointer gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
+              {PRESETS.map((p) => (
                 <button
-                  key={k.key}
+                  key={p.key}
                   type="button"
-                  aria-pressed={tab === k.key}
-                  onClick={() => setTab(k.key)}
-                  className={`${btn} !cursor-pointer h-8 rounded-full px-3.5 transition ${tab === k.key ? 'bg-ink text-white shadow-sm' : 'text-ink-2 hover:bg-white/70 hover:text-ink'}`}
+                  aria-pressed={preset === p.key}
+                  onClick={() => setPreset(p.key)}
+                  className={`${btn} !cursor-pointer h-8 rounded-full px-3 transition ${preset === p.key ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                 >
-                  {k.label}
+                  {p.label}
                 </button>
               ))}
-            </nav>
-            {tab === 'overview' && (
-              <div role="group" aria-label="Date range" className="flex cursor-pointer gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    aria-pressed={preset === p.key}
-                    onClick={() => setPreset(p.key)}
-                    className={`${btn} !cursor-pointer h-8 rounded-full px-3 transition ${preset === p.key ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {updated && tab === 'overview' && (
-              <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex" aria-live="polite">
-                <span className="size-1.5 rounded-full bg-leaf" aria-hidden="true" />
-                {updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-              </p>
-            )}
-            {tab === 'overview' && (
-              <button
-                type="button"
-                onClick={() => setRefreshKey((k) => k + 1)}
-                disabled={api.loading}
-                className={`${btn} inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium text-white transition hover:bg-black disabled:opacity-60`}
-              >
-                <svg viewBox="0 0 20 20" className={`size-3.5 ${api.loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3h-3" /></svg>
-                Refresh
-              </button>
-            )}
-          </>
-        }
-      />
-
-      <main id="main" className={`${shell} py-6 pb-16`}>
+            </div>
+          )}
+          {updated && tab === 'overview' && (
+            <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex" aria-live="polite">
+              <span className="size-1.5 rounded-full bg-leaf" aria-hidden="true" />
+              {updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
+          {tab === 'overview' && (
+            <button
+              type="button"
+              onClick={() => setRefreshKey((k) => k + 1)}
+              disabled={api.loading}
+              className={`${btn} inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-medium text-white transition hover:bg-black disabled:opacity-60`}
+            >
+              <svg viewBox="0 0 20 20" className={`size-3.5 ${api.loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3h-3" /></svg>
+              Refresh
+            </button>
+          )}
+        </>
+      }
+    >
+      <main id="main" className={`${shell} pb-10`}>
         {storeKind === 'memory' && (
           <p className="mb-5 rounded-xl border border-[#e8c44a]/40 bg-[#fff8d9] px-4 py-3 text-[13.5px] text-ink">
             Development preview: events stay in memory and disappear when the server restarts. Production uses the live database.
@@ -221,20 +215,11 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
               <ErrorBox title="Couldn’t load the numbers" onRetry={api.reload}>The query failed. If you just ran the SQL migration, make sure it finished without errors.</ErrorBox>
             ) : (
               <div className="grid gap-5">
-                <section aria-label="Traffic" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <section aria-label="Traffic" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                   <Stat loading={!t} label="Visitors" value={fmtInt(t?.visitors)} tick={t?.visitors} sub={`Unique per ${unit}`} accent="#2f7bf2" spark={visitorsSpark} delta={periodDelta(visitorsSpark)} icon={<KpiIcon.users />} />
                   <Stat loading={!t} label="Sessions" value={fmtInt(t?.sessions)} tick={t?.sessions} accent="#8d5cf0" spark={sessionsSpark} delta={periodDelta(sessionsSpark)} icon={<KpiIcon.sessions />} />
                   <Stat loading={!t} label="Page views" value={fmtInt(t?.pageviews)} tick={t?.pageviews} accent="#ff7d1f" spark={viewsSpark} delta={periodDelta(viewsSpark)} icon={<KpiIcon.views />} />
-                  <Stat loading={!t} label="Pages / session" value={pps === null ? '–' : pps.toFixed(1)} sub={t ? `${fmtInt(t.pageviews)} views · ${fmtInt(t.sessions)} sessions` : undefined} accent="#17b3a6" icon={<KpiIcon.pages />} />
-                  <Stat loading={!t} label="Avg time on page" value={fmtDuration(t?.avg_seconds)} sub="Until leave or tab switch" accent="#6b6b74" icon={<KpiIcon.time />} />
-                </section>
-
-                <section aria-label="Conversion" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                   <Stat loading={!t} label="Downloads" value={fmtInt(t?.downloads)} tick={t?.downloads} sub={t ? `${plural(t.download_sessions, 'session')} · ${fmtRate(t.download_sessions, t.sessions)}` : undefined} accent="#1fb866" spark={dlSpark} delta={periodDelta(dlSpark)} icon={<KpiIcon.download />} />
-                  <Stat loading={!t} label="Get Pro" value={fmtInt(t?.checkouts)} tick={t?.checkouts} sub={t ? `${plural(t.checkout_sessions, 'session')} · ${fmtRate(t.checkout_sessions, t.sessions)}` : undefined} accent="#ff5c9d" spark={coSpark} delta={periodDelta(coSpark)} icon={<KpiIcon.pro />} />
-                  <Stat loading={!t} label="Sign-ins" value={fmtInt(t?.signins)} tick={t?.signins} sub={t ? `${fmtRate(t.signin_sessions, t.sessions)} of sessions` : undefined} accent="#17b3a6" spark={siSpark} delta={periodDelta(siSpark)} icon={<KpiIcon.signin />} />
-                  <Stat loading={!t} label="Signed-in users" value={fmtInt(t?.signed_in_users)} tick={t?.signed_in_users} sub="Google accounts in this range" accent="#8d5cf0" icon={<KpiIcon.users />} />
-                  <Stat loading={!t} label="Errors" value={fmtInt(t?.errors)} tick={t?.errors} sub="JavaScript errors on the site" accent="#ff5c5c" icon={<KpiIcon.errors />} />
                 </section>
 
                 {empty && (
@@ -243,49 +228,57 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
                   </Empty>
                 )}
 
-                <Panel eyebrow title="Traffic over time"
-                  hint={!o ? undefined : `${fmtInt(o.series.reduce((s, p) => s + p[metric], 0))} ${metricDef.label.toLowerCase()} in this range`}
-                  action={
-                    <div role="group" aria-label="Chart metric" className="flex max-w-full flex-wrap justify-end gap-0.5 rounded-lg bg-wash p-0.5">
-                      {METRICS.map((m) => (
-                        <button
-                          key={m.key}
-                          type="button"
-                          aria-pressed={metric === m.key}
-                          onClick={() => setMetric(m.key)}
-                          className={`${btn} !cursor-pointer h-8 rounded-md px-2.5 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                  }
-                >
-                  {!o ? <div className="h-[288px] animate-pulse rounded-xl bg-wash" aria-hidden="true" /> : (
-                    <TimeChart points={o.series.map((s) => ({ t: s.t, v: s[metric] }))} bucket={bucket} label={metricDef.label} color={metricDef.color} />
-                  )}
-                </Panel>
-
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-                  <Panel eyebrow title="Conversion funnel" hint="Each step is counted on its own, not as a strict sequence. Percent is of all visits; drop is from the previous row.">
-                    {!o ? <Skeleton rows={5} /> : <Funnel steps={o.funnel} />}
-                  </Panel>
-                  <Panel eyebrow title="Top pages">
-                    {!o ? <Skeleton /> : o.pages.length === 0 ? <Empty /> : (
-                      <Table caption="Top pages" head={[{ label: 'Page' }, { label: 'Views', right: true }, { label: 'Share', right: true }, { label: 'Sessions', right: true }, { label: 'Avg time', right: true }]}>
-                        {o.pages.map((p) => (
-                          <tr key={p.path}>
-                            <Td className="max-w-[220px] truncate font-mono text-[12.5px]">{p.path}</Td>
-                            <Td right mono>{fmtInt(p.views)}</Td>
-                            <Td right mono className="text-ink-3">{t ? fmtRate(p.views, t.pageviews) : '–'}</Td>
-                            <Td right mono>{fmtInt(p.sessions)}</Td>
-                            <Td right mono>{fmtDuration(p.avg_seconds)}</Td>
-                          </tr>
+                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
+                  <Panel eyebrow title="Traffic over time"
+                    hint={!o ? undefined : `${fmtInt(o.series.reduce((s, p) => s + p[metric], 0))} ${metricDef.label.toLowerCase()} in this range`}
+                    action={
+                      <div role="group" aria-label="Chart metric" className="flex max-w-full flex-wrap justify-end gap-0.5 rounded-lg bg-wash p-0.5">
+                        {METRICS.map((m) => (
+                          <button
+                            key={m.key}
+                            type="button"
+                            aria-pressed={metric === m.key}
+                            onClick={() => setMetric(m.key)}
+                            className={`${btn} !cursor-pointer h-8 rounded-md px-2.5 text-[12.5px] font-medium transition ${metric === m.key ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
+                          >
+                            {m.label}
+                          </button>
                         ))}
-                      </Table>
+                      </div>
+                    }
+                  >
+                    {!o ? <div className="h-[288px] animate-pulse rounded-xl bg-wash" aria-hidden="true" /> : (
+                      <TimeChart points={o.series.map((s) => ({ t: s.t, v: s[metric] }))} bucket={bucket} label={metricDef.label} color={metricDef.color} />
                     )}
                   </Panel>
+                  <Panel eyebrow title="Conversion funnel" hint="Each step is counted on its own. Percent is of all visits; drop is from the previous row.">
+                    {!o ? <Skeleton rows={5} /> : <Funnel steps={o.funnel} />}
+                  </Panel>
                 </div>
+
+                <section aria-label="Conversion" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                  <Stat loading={!t} label="Get Pro" value={fmtInt(t?.checkouts)} tick={t?.checkouts} sub={t ? `${plural(t.checkout_sessions, 'session')} · ${fmtRate(t.checkout_sessions, t.sessions)}` : undefined} accent="#ff5c9d" spark={coSpark} delta={periodDelta(coSpark)} icon={<KpiIcon.pro />} />
+                  <Stat loading={!t} label="Sign-ins" value={fmtInt(t?.signins)} tick={t?.signins} sub={t ? `${fmtRate(t.signin_sessions, t.sessions)} of sessions` : undefined} accent="#17b3a6" spark={siSpark} delta={periodDelta(siSpark)} icon={<KpiIcon.signin />} />
+                  <Stat loading={!t} label="Signed-in users" value={fmtInt(t?.signed_in_users)} tick={t?.signed_in_users} sub="Google accounts in this range" accent="#8d5cf0" icon={<KpiIcon.users />} />
+                  <Stat loading={!t} label="Pages / session" value={pps === null ? '–' : pps.toFixed(1)} sub={t ? `${fmtInt(t.pageviews)} views · ${fmtInt(t.sessions)} sessions` : undefined} accent="#17b3a6" icon={<KpiIcon.pages />} />
+                  <Stat loading={!t} label="Errors" value={fmtInt(t?.errors)} tick={t?.errors} sub="JavaScript errors on the site" accent="#ff5c5c" icon={<KpiIcon.errors />} />
+                </section>
+
+                <Panel eyebrow title="Top pages">
+                  {!o ? <Skeleton /> : o.pages.length === 0 ? <Empty /> : (
+                    <Table caption="Top pages" head={[{ label: 'Page' }, { label: 'Views', right: true }, { label: 'Share', right: true }, { label: 'Sessions', right: true }, { label: 'Avg time', right: true }]}>
+                      {o.pages.map((p) => (
+                        <tr key={p.path}>
+                          <Td className="max-w-[220px] truncate font-mono text-[12.5px]">{p.path}</Td>
+                          <Td right mono>{fmtInt(p.views)}</Td>
+                          <Td right mono className="text-ink-3">{t ? fmtRate(p.views, t.pageviews) : '–'}</Td>
+                          <Td right mono>{fmtInt(p.sessions)}</Td>
+                          <Td right mono>{fmtDuration(p.avg_seconds)}</Td>
+                        </tr>
+                      ))}
+                    </Table>
+                  )}
+                </Panel>
 
                 <div className="grid gap-5 lg:grid-cols-2">
                   <Panel eyebrow title="Acquisition" hint="First source of each session: UTM source, otherwise the referring site">
@@ -366,21 +359,14 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
               </div>
             )}
 
-            <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-[12.5px] text-ink-3">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox" checked={skip} className="size-4 accent-[#131316]"
-                  onChange={(e) => { setSkip(e.target.checked); try { e.target.checked ? localStorage.setItem('hk-no-track', '1') : localStorage.removeItem('hk-no-track') } catch { /* storage blocked */ } }}
-                />
-                Don’t count visits from this browser (when you’re signed out)
-              </label>
-              <Link href="/" className="cursor-pointer rounded underline decoration-line underline-offset-4 hover:text-ink">heykiki.lol</Link>
-            </footer>
+            <p className="mt-8 text-[12.5px] text-ink-3">
+              Avg time on page is until leave or tab switch.{' '}
+              <Link href="/" className="underline decoration-line underline-offset-4 hover:text-ink">heykiki.lol</Link>
+            </p>
           </>
         )}
       </main>
-      </div>
-    </AppCanvas>
+    </AppShell>
   )
 }
 

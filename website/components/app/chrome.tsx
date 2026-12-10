@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { GhostTile } from '@/components/GhostMark'
+import { GhostMark, GhostTile } from '@/components/GhostMark'
 
 /** Mesh + dotted grid used by analytics and account (21st.dev / Magic UI dashboard language). */
 export function AppCanvas({ children }: { children: ReactNode }) {
@@ -11,6 +11,90 @@ export function AppCanvas({ children }: { children: ReactNode }) {
       <div className="pointer-events-none absolute top-48 -left-16 h-[280px] w-[280px] rounded-full bg-[radial-gradient(closest-side,rgb(47_123_242/0.16),transparent_70%)] blur-2xl" aria-hidden="true" />
       <div className="pointer-events-none absolute top-[28rem] -right-10 h-[240px] w-[240px] rounded-full bg-[radial-gradient(closest-side,rgb(255_92_157/0.14),transparent_70%)] blur-2xl" aria-hidden="true" />
       <div className="relative">{children}</div>
+    </div>
+  )
+}
+
+export type ShellNavItem = {
+  id: string
+  label: string
+  href?: string
+  active?: boolean
+  onClick?: () => void
+}
+
+/**
+ * 21st.dev dashboard shell: dark sidebar + light workspace.
+ * Matches the Analytics / Kestrel / Command Center layouts on 21st.dev/?qt=dashboard.
+ */
+export function AppShell({
+  product,
+  nav,
+  tools,
+  children,
+  footer,
+  className = '',
+}: {
+  product: string
+  nav: ShellNavItem[]
+  tools?: ReactNode
+  children: ReactNode
+  footer?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={`app-ui flex min-h-dvh bg-[#efece6] ${className}`}>
+      <aside className="hidden w-[232px] shrink-0 flex-col bg-[#131316] text-white lg:flex">
+        <Link href="/" className="flex items-center gap-2.5 px-5 py-5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
+          <span className="inline-grid size-8 place-items-center rounded-[28%] bg-white text-ink">
+            <GhostMark className="w-[64%]" />
+          </span>
+          HeyKiki
+        </Link>
+        <p className="px-5 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">{product}</p>
+        <nav aria-label={product} className="grid gap-0.5 px-3">
+          {nav.map((item) => {
+            const cls = `flex h-9 items-center rounded-lg px-3 text-[13.5px] font-medium transition ${item.active ? 'bg-white/10 text-white shadow-[inset_3px_0_0_#ff7d1f]' : 'text-white/55 hover:bg-white/5 hover:text-white'}`
+            if (item.onClick) {
+              return (
+                <button key={item.id} type="button" aria-current={item.active ? 'page' : undefined} onClick={item.onClick} className={`${cls} cursor-pointer text-left`}>
+                  {item.label}
+                </button>
+              )
+            }
+            return (
+              <Link key={item.id} href={item.href ?? `#${item.id}`} aria-current={item.active ? 'page' : undefined} className={cls}>
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+        {footer && <div className="mt-auto border-t border-white/10 p-4 text-[12.5px] text-white/45">{footer}</div>}
+      </aside>
+
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="pointer-events-none absolute inset-0 app-grid opacity-70" aria-hidden="true" />
+        <div className="pointer-events-none absolute -top-24 left-1/3 h-[380px] w-[640px] rounded-full bg-[radial-gradient(closest-side,rgb(255_157_80/0.28),transparent_72%)] blur-2xl" aria-hidden="true" />
+        <header className={`relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#e4e0d8] bg-[#efece6]/85 px-4 py-3 backdrop-blur-md lg:px-7 ${tools ? '' : 'lg:hidden'}`}>
+          <div className="flex min-w-0 items-center gap-3 lg:hidden">
+            <Link href="/" className="flex items-center gap-2 text-[15px] font-semibold" aria-label="HeyKiki home">
+              <GhostTile className="size-8" />
+              {product}
+            </Link>
+            <nav aria-label={product} className="flex gap-0.5 overflow-x-auto rounded-full bg-ink/5 p-0.5 text-[12.5px] font-medium">
+              {nav.map((item) => {
+                const cls = `h-8 shrink-0 rounded-full px-3 ${item.active ? 'bg-ink text-white' : 'text-ink-2'}`
+                if (item.onClick) {
+                  return <button key={item.id} type="button" onClick={item.onClick} className={cls}>{item.label}</button>
+                }
+                return <Link key={item.id} href={item.href ?? `#${item.id}`} className={cls}>{item.label}</Link>
+              })}
+            </nav>
+          </div>
+          {tools && <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{tools}</div>}
+        </header>
+        <div className="relative z-10 flex-1 px-4 py-6 lg:px-8 lg:py-7">{children}</div>
+      </div>
     </div>
   )
 }
