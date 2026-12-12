@@ -2,7 +2,7 @@ import { NotchVideoCard } from './NotchVideoCard'
 import { PanelShowcase } from './PanelShowcase'
 import { InlineTile, Tile, type Tint } from './Tile'
 import {
-  IconBattery, IconCalendar, IconClipboard, IconDownload, IconHeadphones, IconMusic, IconTimer, IconVolume, IconBell, IconSparkle, IconWave,
+  IconBattery, IconBell, IconCalendar, IconDownload, IconMusic, IconSparkle, IconTimer,
 } from './Icons'
 
 export function WorksWith() {
@@ -72,11 +72,6 @@ const small: Feature[] = [
   { tint: 'leaf', icon: <IconBattery />, title: 'battery', clip: 'battery', alt: 'The notch opening to say charging, 76%', text: 'charger in or out, and a heads-up at 20% and 10%.' },
   { tint: 'sky', icon: <IconDownload />, title: 'downloads', clip: 'downloads', alt: 'The notch opening to say launch-notes.pdf has downloaded', text: 'the moment a file finishes. click to show it in finder.' },
   { tint: 'coral', icon: <IconCalendar />, title: 'calendar', clip: 'calendar', alt: 'The notch counting down to Design sync, with a Join button', text: 'your next meeting about 5 minutes early (you can change that), with a join button for meet, zoom and teams.' },
-  { tint: 'grape', icon: <IconClipboard />, title: 'clipboard', clip: 'clipboard', alt: 'The notch showing the text that was just copied', text: 'a quick clip of what you copied. passwords and api keys are skipped.' },
-  { tint: 'sky', icon: <IconHeadphones />, title: 'bluetooth', clip: 'bluetooth', alt: 'The notch saying AirPods Pro connected, with battery levels', text: 'airpods, keyboards and mice say hi when they connect.' },
-  { tint: 'teal', icon: <IconVolume />, title: 'volume', clip: 'volume', alt: 'The notch showing the volume bar moving, then muted', text: 'turn it on and the level and mute show in the notch. it is off until you do, and macOS still shows its own volume popup.' },
-  { tint: 'grape', icon: <IconSparkle />, title: 'always there', clip: 'always-there', alt: 'The ghost in the closed notch beside a meeting, music and a timer in turn', text: 'a little ghost sits in the closed notch with one thing worth knowing: a timer, a meeting soon or your music. it stays over full-screen apps, and you can switch it off.' },
-  { tint: 'sun', icon: <IconWave />, title: 'just say it', clip: 'just-say-it', alt: 'The notch listening to “hey kiki, volume 20%”, then answering', text: 'pro: hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk, and saying “hey kiki” again cuts in.' },
 ]
 
 export function Features() {
@@ -108,9 +103,9 @@ export function Features() {
         </article>
       </div>
 
-      <div className="mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
+      <div className="mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:pb-0">
         {small.map((f) => (
-          <article key={f.title} className="flex w-[86%] shrink-0 snap-start flex-col rounded-[24px] bg-wash p-5 sm:w-auto sm:p-6">
+          <article key={f.title} className="flex w-[86%] shrink-0 snap-start flex-col rounded-[24px] bg-wash p-5 sm:w-[48%] sm:p-6 md:w-auto">
             <div className="flex items-center gap-3"><Tile tint={f.tint}>{f.icon}</Tile><h3 className="text-[18px] font-semibold tracking-[-0.02em]">{f.title}</h3></div>
             <p className="mt-3 text-[15px] leading-[1.6] text-ink-2">{f.text}</p>
             {/* in the grid, mt-auto lines the clips up across a row whatever the length of the text above */}
