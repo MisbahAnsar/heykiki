@@ -11,6 +11,9 @@ const base = (className = 'size-5') => ({
   'aria-hidden': true,
 })
 
+export const IconGrid = ({ className }: P) => (
+  <svg {...base(className)}><rect x="4" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" /></svg>
+)
 export const IconMusic = ({ className }: P) => (
   <svg {...base(className)}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
 )
