@@ -109,7 +109,7 @@ export function How() {
     { n: '01', title: 'download it', text: 'a normal mac app from heykiki.lol. drag it to applications. no account. then pick basic or pro for a key.' },
     { n: '02', title: 'pick what shows', text: 'music, timers, battery, downloads, calendar… switch on only what you want.' },
     { n: '03', title: 'allow what you like', text: 'kiki asks for each permission with a reason. skip any of them.' },
-    { n: '04', title: 'hover the notch', text: 'paste your basic or pro key in settings, then hover the notch. with pro, hold ⌃space and talk.' },
+    { n: '04', title: 'hover the notch', text: 'paste your basic or pro key in the welcome tour or settings, and the notch appears right away. with pro, hold ⌃space and talk.' },
   ]
   return (
     <section className="wrap pb-24 sm:pb-32" aria-labelledby="how-title">

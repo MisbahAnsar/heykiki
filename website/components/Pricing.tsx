@@ -127,7 +127,7 @@ export function Pricing() {
           href={basicHref}
           track={yearly ? 'checkout:pricing-basic-yearly' : 'checkout:pricing-basic'}
           cta="get basic"
-          note="license key by email. paste it in heykiki › settings. no voice."
+          note="license key by email. paste it in the welcome tour or heykiki › settings. no voice."
           rows={basic}
         />
         <Card

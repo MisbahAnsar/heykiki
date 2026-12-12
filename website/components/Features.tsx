@@ -75,7 +75,7 @@ const small: Feature[] = [
   { tint: 'sky', icon: <IconHeadphones />, title: 'bluetooth', text: 'airpods, keyboards and mice say hi when they connect.', pill: <MiniPill icon={<IconHeadphones className="size-3.5" />} label="AirPods Pro connected" /> },
   { tint: 'teal', icon: <IconVolume />, title: 'volume', text: 'turn it on and the level and mute show in the notch. it is off until you do, and macOS still shows its own volume popup.', pill: <MiniPill icon={<IconVolume className="size-3.5" />} label="volume" bar /> },
   { tint: 'grape', icon: <IconSparkle />, title: 'always there', text: 'a little ghost sits in the closed notch with one thing worth knowing: a timer, a meeting soon or your music. it stays over full-screen apps, and you can switch it off.', pill: <MiniPill icon={<IconSparkle className="size-3.5" />} label="design sync in 8m" /> },
-  { tint: 'sun', icon: <IconWave />, title: 'just say it', text: 'pro: hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk.', pill: <MiniPill icon={<IconWave className="size-3.5" />} label="hey kiki, volume 20%" /> },
+  { tint: 'sun', icon: <IconWave />, title: 'just say it', text: 'pro: hold ⌃space, or turn on hands-free “hey kiki” (beta). play a song, set the volume or a timer, or ask a question. your music pauses while you talk, and saying “hey kiki” again cuts in.', pill: <MiniPill icon={<IconWave className="size-3.5" />} label="hey kiki, volume 20%" /> },
 ]
 
 function MiniPill({ icon, label, bar = false }: { icon: React.ReactNode; label: string; bar?: boolean }) {
