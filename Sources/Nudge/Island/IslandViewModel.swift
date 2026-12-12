@@ -301,7 +301,7 @@ final class IslandViewModel: ObservableObject {
 
     func expand(pinned: Bool, wantsKeyFocus: Bool, panel: Bool = false) {
         hoverTask?.cancel()
-        guard !sessionBusy else { return }
+        guard planActive, !sessionBusy else { return }
         isPinned = isPinned || pinned
         let already = presentation == .expanded
         withAnimation(expandAnimation) {

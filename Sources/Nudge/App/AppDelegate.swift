@@ -34,12 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var rules: RuleEngine!
     private(set) var runner: ActionRunner!
     let closedNotch = ClosedNotchModel()
+    /// The plan the notch was last set up for; nil before the first time (launching paid is not an unlock).
+    private var shownPlanTier: PlanTier?
     /// Developer mode only: the window runFullScreenTest uses.
     var fullScreenTestWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Accessory apps have no system Edit menu; without one, ⌘V/⌘C/⌘X/⌘A/⌘Z never reach text fields.
-        AppMainMenu.install()
+        AppMainMenu.install(settings: #selector(openSettingsFromMenu), target: self)
         // Before any microphone opens: a headset input puts the headphones in call mode.
         ListenMic.holdMacMicrophone()
         prefs = NudgePreferences(config: config)
@@ -64,8 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
         }
         license = LicenseManager(base: VoiceRequest.serverBase(from: config.voiceEndpoint))
-        pro.licenseActive = license.isActive
+        // The record first: setting licenseActive reads its tier (a Basic key must not start out as Pro).
         pro.licenseRecord = { [weak self] in self?.license.record }
+        pro.licenseActive = license.isActive
         license.onChange = { [weak self] in
             self?.pro.licenseActive = self?.license.isActive ?? false
             self?.syncIslandPlan()
@@ -122,10 +125,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.ai.ducker.resumeAfterReply()
             self?.ai.maybeOfferFollowUp()
         }
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-           let icon = NSImage(contentsOf: iconURL) {
-            NSApp.applicationIconImage = icon
-        }
         runner.startTimer = { [weak self] m in self?.startTimer(.focus, minutes: m) }
         rules = RuleEngine()
         rules.runner = runner
@@ -134,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.rules = rules
         KikiTry.submit = { [weak self] text in
             guard let self else { return }
+            if Activation.isRequired(self.pro.planTier) { self.showActivation(); return }
             self.island.model.expand(pinned: true, wantsKeyFocus: false)
             self.ai.submit(text: text)
         }
@@ -181,10 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding.pro = pro
         onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
         onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
-        onboarding.onFinished = { [weak self] in
-            SettingsRouter.shared.tab = .general
-            self?.openPreferences()
-        }
+        onboarding.onFinished = { [weak self] in self?.openSettingsOrActivation() }
         DistributedNotificationCenter.default().addObserver(
             forName: SingleInstance.reopenNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleReopen() }
@@ -192,10 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let model = IslandViewModel(prefs: prefs, activities: activities, closed: closedNotch)
         model.hasPlan = { [weak self] in self?.pro.hasPlan ?? false }
-        model.onNeedsPlan = { [weak self] in
-            SettingsRouter.shared.tab = .pro
-            self?.openPreferences()
-        }
+        model.onNeedsPlan = { [weak self] in self?.showActivation() }
         pro.voice.$isSpeaking.removeDuplicates()
             .sink { [weak self] on in self?.closedNotch.setSpeaking(on) }.store(in: &cancellables)
         let actions = IslandActions(
@@ -269,7 +263,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island = IslandController(model: model, prefs: prefs, actions: actions)
         syncIslandPlan()
         pro.$status.removeDuplicates()
-            .sink { [weak self] _ in self?.syncIslandPlan() }
+            // The value, not pro.planTier: @Published calls this before the property changes.
+            .sink { [weak self] s in self?.syncIslandPlan(s.tier) }
             .store(in: &cancellables)
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
         island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
@@ -301,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.applySourcePreferences() }.store(in: &cancellables)
 
         statusItem = StatusItemController(app: self, media: media, prefs: prefs)
+        statusItem.setActivationRequired(Activation.isRequired(pro.planTier))
         // One Sparkle updater for the process (menu bar + Settings › About).
         _ = UpdateController.shared
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
@@ -316,6 +312,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion,
                                      developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
             openOnboarding()
+        } else if Activation.isRequired(pro.planTier) {
+            // Nothing would be visible otherwise: say why, and offer the ways to unlock.
+            showActivation()
         }
         // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
@@ -349,7 +348,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard prefs.aiVoiceShortcut else { prefs.voiceShortcutLabel = "mic button"; prefs.voiceShortcutNote = ""; return }
         // Hold to talk, let go to send. A quick tap works like a switch: it keeps listening and finishes on silence.
         func register(_ key: Int, _ mods: Int) -> HotKey? {
-            HotKey(keyCode: UInt32(key), modifiers: UInt32(mods), onRelease: { [weak self] in self?.ai.shortcutUp() }) { [weak self] in self?.ai.shortcutDown() }
+            HotKey(keyCode: UInt32(key), modifiers: UInt32(mods), onRelease: { [weak self] in self?.ai.shortcutUp() }) { [weak self] in
+                guard let self else { return }
+                if Activation.isRequired(self.pro.planTier) { self.showActivation() } else { self.ai.shortcutDown() }
+            }
         }
         voiceHotKey = register(kVK_Space, controlKey)
         if voiceHotKey != nil { prefs.voiceShortcutLabel = "⌃Space"; prefs.voiceShortcutNote = ""; return }
@@ -401,9 +403,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island?.teardown()
     }
 
-    private func syncIslandPlan() {
-        island?.model.setPlan(active: PlanChrome.showsIsland(pro.planTier),
-                              isPro: PlanChrome.showsVoiceAsk(pro.planTier))
+    /// Shows or hides the notch for the plan, and confirms the moment a key unlocks it.
+    private func syncIslandPlan(_ newTier: PlanTier? = nil) {
+        guard let island else { return }
+        let tier = newTier ?? pro.planTier
+        let previous = shownPlanTier
+        shownPlanTier = tier
+        island.model.setPlan(active: PlanChrome.showsIsland(tier), isPro: PlanChrome.showsVoiceAsk(tier))
+        statusItem?.setActivationRequired(Activation.isRequired(tier))
+        guard Activation.justUnlocked(from: previous, to: tier) else { return }
+        activities.post(IslandNotice(id: "activated", symbol: "checkmark.seal.fill", title: Activation.unlockedTitle(tier),
+                                     subtitle: Activation.unlockedText, tone: .positive, duration: 6, isTransient: false))
+        // Kiki's one-time hello, once the confirmation has had its moment (the tour calls it itself on close).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.pro.introduceIfNeeded() }
+    }
+
+    /// Settings › Pro, which shows why the notch is hidden and every way to unlock it.
+    func showActivation() {
+        SettingsRouter.shared.tab = .pro
+        openPreferences()
+    }
+
+    @objc private func openSettingsFromMenu() { openSettingsOrActivation() }
+
+    private func openSettingsOrActivation() {
+        if Activation.isRequired(pro.planTier) { showActivation(); return }
+        SettingsRouter.shared.tab = .general
+        openPreferences()
     }
 
     private func applySourcePreferences() {
@@ -473,12 +499,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleReopen() {
         if onboarding.isVisible { NSApp.activate(ignoringOtherApps: true); return }
-        if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion) {
-            openOnboarding()
-            return
+        let tourPending = OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion)
+        switch Activation.destination(tourPending: tourPending, tier: pro.planTier) {
+        case .tour: openOnboarding()
+        case .activation, .settings: openSettingsOrActivation()
         }
-        SettingsRouter.shared.tab = .general
-        openPreferences()
     }
 
     private func applyDockPolicy(_ show: Bool) {
@@ -489,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Activities
 
     func startTimer(_ kind: FocusTimerState.Kind, minutes: Int) {
-        guard prefs.focusTimerEnabled else { return }
+        guard prefs.focusTimerEnabled, !Activation.isRequired(pro.planTier) else { return }
         if kind == .focus && minutes != 25 { prefs.customTimerMinutes = minutes }
         focusTimer.start(kind, minutes: Double(minutes))
         if !island.model.opensPanel { island.model.collapse() }
@@ -565,17 +590,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license, rules: rules,
                                        showTour: { [weak self] in self?.openOnboarding() })
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: PreferencesView.size),
-                             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+                             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             w.contentViewController = NSHostingController(rootView: view)
             w.title = "HeyKiki Settings"
-            w.titleVisibility = .hidden
-            w.titlebarAppearsTransparent = true
             w.isMovableByWindowBackground = true
             w.isOpaque = false                           // Glass shows the desktop through the window
             w.backgroundColor = .clear
             w.isReleasedWhenClosed = false
-            w.center()
             w.appearance = prefs.theme.appearance
+            w.useStandardControls(minContent: PreferencesView.size)
+            w.setContentSize(PreferencesView.size)
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.onboarding.permissions.stopPolling(owner: "settings") }
             }
@@ -589,6 +613,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Activate and make the window key so typing and ⌘V work immediately.
     private func presentPreferences() {
         guard let w = preferencesWindow else { return }
+        // Opening it centres it; a window that is already up stays where the user put it.
+        if !w.isVisible && !w.isMiniaturized { w.centerOnScreen() }
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async {
@@ -608,7 +634,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let parts = url.pathComponents.filter { $0 != "/" }
         switch host {
         case "toggle": toggleIsland()
-        case "expand": island.model.expand(pinned: true, wantsKeyFocus: false)
+        case "expand":
+            if Activation.isRequired(pro.planTier) { showActivation() }
+            else { island.model.expand(pinned: true, wantsKeyFocus: false) }
         case "collapse": island.model.collapse()
         case "preferences", "settings":
             if let t = parts.first.flatMap(SettingsRouter.Tab.resolve) { SettingsRouter.shared.tab = t }

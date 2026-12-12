@@ -11,13 +11,13 @@ struct HandsFreeSettingsSection: View {
     @ObservedObject var status: HandsFreeStatus = .shared
 
     var body: some View {
-        Section {
+        KikiColumnSection(title: "Listening") {
             Toggle("Hands-free: say \u{201C}Hey Kiki\u{201D}", isOn: $prefs.handsFree)
                 .accessibilityHint("When on, the microphone stays open and Kiki listens on this Mac for Hey Kiki")
             Text("Kiki listens on this Mac only. Sound is checked only while someone is speaking and is never recorded or sent anywhere. You can also say it in one breath: \u{201C}Hey Kiki, what time is it?\u{201D}")
-                .font(.caption).foregroundStyle(Kiki.ink2)
+                .kfont(10).foregroundStyle(Kiki.ink2)
             Text("macOS shows its orange microphone dot while hands-free is on. That's expected.")
-                .font(.caption).foregroundStyle(Kiki.ink2)
+                .kfont(10).foregroundStyle(Kiki.ink2)
             if prefs.handsFree { statusRow }
         }
     }
@@ -35,9 +35,9 @@ struct HandsFreeSettingsSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headline(needsAccess: needsAccess))
                     if let p = status.problem, !status.listening {
-                        Text(p).font(.caption).foregroundStyle(Kiki.ink2)
+                        Text(p).kfont(10).foregroundStyle(Kiki.ink2)
                     } else if !status.onDeviceAvailable {
-                        Text("On-device speech recognition isn't available for this Mac's language.").font(.caption).foregroundStyle(Kiki.ink2)
+                        Text("On-device speech recognition isn't available for this Mac's language.").kfont(10).foregroundStyle(Kiki.ink2)
                     }
                 }
             }

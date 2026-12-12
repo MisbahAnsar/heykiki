@@ -13,20 +13,25 @@ struct PreferencesView: View {
     @ObservedObject var router: SettingsRouter = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let size = CGSize(width: 880, height: 620)
+    /// The content below the window's toolbar strip; the window is this plus `WindowChrome.height` tall.
+    static let size = CGSize(width: 880, height: 600)
+    private static let contentWidth: CGFloat = 880
+    /// The window's current size: text, sidebar and columns follow it.
+    @LocalState private var window = LayoutScale.base
 
     var body: some View {
+        let scale = LayoutScale.settings(window)
         HStack(spacing: 0) {
             SettingsSidebar(router: router, permissions: permissions, showTour: showTour)
-                .frame(width: 222)
+                .frame(width: 222 * scale)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(router.tab.title).font(.system(size: 26, weight: .semibold)).tracking(-0.7).foregroundStyle(Kiki.ink)
+                    Text(router.tab.title).kfont(26, .semibold).tracking(-0.7).foregroundStyle(Kiki.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text(router.tab.subtitle).font(.system(size: 13)).foregroundStyle(Kiki.ink2)
+                    Text(router.tab.subtitle).kfont(13).foregroundStyle(Kiki.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 28).padding(.top, 36).padding(.bottom, 10)
+                .kpadding(.horizontal, 28).kpadding(.top, 36).kpadding(.bottom, 10)
                 Group {
                     switch router.tab {
                     case .general: GeneralTab(prefs: prefs, showTour: showTour).kikiForm()
@@ -45,9 +50,23 @@ struct PreferencesView: View {
                 .id(router.tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+            // However wide the window, lines stay readable: the page is capped and centred beside the sidebar.
+            .frame(maxWidth: Self.contentWidth * scale)
+            .frame(maxWidth: .infinity)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: Self.size.height, maxHeight: .infinity)
+        .environment(\.uiScale, scale)
+        .environment(\.kikiColumns, LayoutScale.columns(window))
+        .environment(\.kikiIsRoomy, LayoutScale.isRoomy(window))
+        // Runs up under the window's toolbar strip; the sidebar and title leave room for the controls themselves.
+        .ignoresSafeArea()
         .background { KikiCanvas().ignoresSafeArea() }
+        .background {
+            // Measured inside `ignoresSafeArea`, so the toolbar strip counts as part of the window.
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
+                .ignoresSafeArea()
+        }
         .background { SettingsKeyboardShortcuts(router: router, reduceMotion: reduceMotion) }
         .environment(\.kikiIsGlass, prefs.theme == .glass)
         .preferredColorScheme(prefs.theme.colorScheme)
@@ -69,24 +88,6 @@ final class SettingsRouter: ObservableObject {
     @Published var tab: Tab = .general
     /// Section id to scroll to when a tab opens (e.g. "volume", "bluetooth").
     @Published var scrollTarget: String?
-}
-
-extension SettingsPage {
-    var tint: KikiTint {
-        switch self {
-        case .general: return .gray
-        case .notch: return .ink
-        case .permissions: return .orange
-        case .activities: return .blue
-        case .media: return .green
-        case .assistant: return .purple
-        case .handsFree: return .pink
-        case .pro: return .orange
-        case .rules: return .yellow
-        case .askKiki: return .teal
-        case .about: return .sky
-        }
-    }
 }
 
 /// Keyboard navigation for the whole window: ⌘1…⌘9 pick a page, ⌃Tab / ⌃⇧Tab and ⌘] / ⌘[ step through them.
@@ -122,22 +123,23 @@ private struct SettingsSidebar: View {
     @ObservedObject var permissions: PermissionCenter
     var showTour: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2 * scale) {
             HStack(spacing: 10) {
                 KikiGhost(size: 34, style: .tile).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("HeyKiki").font(Kiki.title(17)).foregroundStyle(Kiki.ink)
-                    Text("Settings").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.ink3)
+                    Text("HeyKiki").kfont(17, .bold, design: .rounded).foregroundStyle(Kiki.ink)
+                    Text("Settings").kfont(11.5, .medium).foregroundStyle(Kiki.ink3)
                 }
             }
             .accessibilityElement(children: .combine)
-            .padding(.horizontal, 10).padding(.top, 46).padding(.bottom, 14)
+            .kpadding(.horizontal, 10).padding(.top, WindowChrome.height + 6).kpadding(.bottom, 14)
 
             ForEach(Array(SettingsPage.ordered.enumerated()), id: \.element) { index, tab in
                 if index > 0, SettingsPage.ordered[index - 1].group != tab.group {
-                    Rectangle().fill(Kiki.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 5)
+                    Rectangle().fill(Kiki.line).frame(height: 1).kpadding(.horizontal, 10).kpadding(.vertical, 5)
                         .accessibilityHidden(true)
                 }
                 SidebarRow(tab: tab, selected: router.tab == tab, badge: tab == .permissions ? permissions.pendingCount() : 0,
@@ -150,18 +152,18 @@ private struct SettingsSidebar: View {
 
             Button(action: showTour) {
                 HStack(spacing: 8) {
-                    Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-                    Text("Welcome tour").font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    KikiIcon(symbol: "sparkles", size: 15)
+                    Text("Welcome tour").kfont(12.5, .semibold, design: .rounded)
                 }
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(KikiSecondaryButton(compact: true))
             .accessibilityHint("Shows the first-launch tour again")
             Text("Runs on this Mac \u{00B7} \(Self.version)")
-                .font(.system(size: 10.5)).foregroundStyle(Kiki.ink3)
-                .frame(maxWidth: .infinity).padding(.top, 6)
+                .kfont(10.5).foregroundStyle(Kiki.ink3)
+                .frame(maxWidth: .infinity).kpadding(.top, 6)
         }
-        .padding(.horizontal, 12).padding(.bottom, 16)
+        .kpadding(.horizontal, 12).kpadding(.bottom, 16)
         .frame(maxHeight: .infinity, alignment: .top)
         .background { KikiSurface().ignoresSafeArea() }
         .overlay(alignment: .trailing) { Rectangle().fill(Kiki.line).frame(width: 1) }
@@ -178,23 +180,26 @@ private struct SidebarRow: View {
     let shortcut: Int?
     let action: () -> Void
     @LocalState private var hovered = false
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                KikiIconTile(symbol: tab.symbol, tint: tab.tint, size: 26)
-                Text(tab.title).font(.system(size: 13.5, weight: selected ? .semibold : .medium, design: .rounded))
+            HStack(spacing: 10 * scale) {
+                KikiIcon(symbol: tab.symbol, size: 18)
+                    .foregroundStyle(selected ? Kiki.ink : Kiki.ink2)
+                    .kframe(width: 24)
+                Text(tab.title).kfont(13.5, selected ? .semibold : .medium, design: .rounded)
                     .foregroundStyle(Kiki.ink)
                 Spacer(minLength: 4)
                 if badge > 0 {
                     Text("\(badge)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(Capsule().fill(Kiki.sunrise))
+                        .kfont(10.5, .bold, design: .rounded).foregroundStyle(.white)
+                        .kframe(minWidth: 18, minHeight: 18)
+                        .background(Capsule().fill(Kiki.sun))
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 8).frame(height: 31)
+            .kpadding(.horizontal, 8).kframe(height: 31)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(selected ? Kiki.selection : (hovered ? Kiki.hover : Color.clear))
@@ -213,12 +218,27 @@ private struct SidebarRow: View {
 
 extension View {
     /// Native grouped Form controls on a plain white card (website style: hairline border, soft shadow).
-    func kikiForm() -> some View {
-        self.formStyle(.grouped)
+    func kikiForm() -> some View { modifier(KikiFormStyle()) }
+}
+
+/// In a big window the sections stand on their own, as in System Settings: a card around them would be left
+/// mostly empty.
+private struct KikiFormStyle: ViewModifier {
+    @Environment(\.kikiIsRoomy) private var roomy
+    @Environment(\.kikiIsGlass) private var glass
+
+    func body(content: Content) -> some View {
+        content
+            .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .kikiGlass(radius: 18, opacity: 1)
+            .kfont(13)
+            .background {
+                if !roomy {
+                    Color.clear.kikiGlass(radius: 18, opacity: 1)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 24)
+            .kpadding(.horizontal, roomy ? 14 : 28).kpadding(.top, 6).kpadding(.bottom, 24)
     }
 }
 
@@ -237,15 +257,15 @@ private struct PermissionsTab: View {
                     KikiGhost(size: 48, style: .tile)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Tap Allow and macOS shows its own prompt. Skip any row and continue — you can come back here any time. Status refreshes when you return from System Settings.")
-                            .font(.system(size: 12.5)).foregroundStyle(Kiki.ink2)
+                            .kfont(12.5).foregroundStyle(Kiki.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                         KikiPermissionProgress(granted: granted, total: kinds.count)
                     }
                 }
-                .padding(16)
+                .kpadding(16)
                 .kikiGlass(radius: 18, opacity: 0.66)
 
-                VStack(spacing: 9) {
+                KikiColumns(spacing: 9) {
                     ForEach(kinds) { k in
                         KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined, showsDetail: true) { permissions.grant(k) }
                     }
@@ -254,16 +274,16 @@ private struct PermissionsTab: View {
                 HStack(spacing: 12) {
                     KikiIconTile(symbol: "folder.fill", tint: .sky, size: 32)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Downloads folder").font(Kiki.heading(13)).foregroundStyle(Kiki.ink)
+                        Text("Downloads folder").kfont(13, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
                         Text("macOS asks once, the first time the Downloads activity looks at the folder.")
-                            .font(.system(size: 11.5)).foregroundStyle(Kiki.ink2)
+                            .kfont(11.5).foregroundStyle(Kiki.ink2)
                     }
                     Spacer()
                 }
-                .padding(14)
+                .kpadding(14)
                 .kikiGlass(radius: 16, opacity: 0.55, shadow: false)
             }
-            .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
+            .kpadding(.horizontal, 28).kpadding(.top, 6).kpadding(.bottom, 28)
         }
         .scrollIndicators(.never)
         .onAppear { permissions.startPolling(owner: "settings") }
@@ -277,13 +297,13 @@ private struct MediaTab: View {
     @LocalState private var tick = 0
 
     var body: some View {
-        Form {
+        KikiFormColumns {
             Section("Preferred music app") {
                 Picker("Preferred music app", selection: $prefs.preferredMusicApp) {
                     ForEach(PreferredMusicApp.allCases) { Text($0.title).tag($0) }
                 }
                 Text("“I'm sad, play something” uses this app. Automatic picks whichever is installed or already running.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
             }
             Section("Apple Music") {
                 Toggle("Apple Music (Music app)", isOn: $prefs.appleMusicEnabled)
@@ -292,7 +312,7 @@ private struct MediaTab: View {
                         .foregroundStyle(.secondary)
                 }
                 Text("Same play, pause and skip as Spotify, through the Music app's scripting interface. macOS asks once for Automation. No Apple ID is used.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
             }
             Section("Spotify app") {
                 Toggle("Spotify (desktop app)", isOn: $prefs.spotifyEnabled)
@@ -301,20 +321,22 @@ private struct MediaTab: View {
                         .foregroundStyle(.secondary)
                 }
                 Text("HeyKiki reads Spotify's now-playing info and sends play/pause/skip through Spotify's AppleScript support. macOS asks once for permission (Automation). No account or login is used.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
             }
+        } right: {
             Section("Spotify Web (Brave)") {
                 Toggle("Spotify Web in Brave", isOn: $prefs.spotifyWebEnabled)
                 LabeledContent("Brave") {
                     Text(braveStatus).foregroundStyle(.secondary)
                 }
                 Text("Reads the open.spotify.com tab title (\u{201C}Track \u{2022} Artist\u{201D}) through Brave's AppleScript support - no extension, no Spotify login or API. HeyKiki only checks while Brave is already running and never opens it. macOS asks once to let HeyKiki control Brave (Automation).")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
                 Toggle("Use Brave JavaScript when allowed (recommended)", isOn: $prefs.spotifyWebEnhanced)
                 LabeledContent("Brave JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
                 LabeledContent("Media keys") {
                     HStack {
                         Text(MediaKeys.hasPermission ? "Allowed" : "Needs Accessibility").foregroundStyle(.secondary)
+                            .fixedSize()
                         if !MediaKeys.hasPermission {
                             Button("Grant…") {
                                 if !MediaKeys.requestPermissionOnce() { MediaKeys.openAccessibilitySettings() }
@@ -325,16 +347,15 @@ private struct MediaTab: View {
                 LabeledContent("Controls") { Text(controlStatus).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                 if let hint = SpotifyWebSource.controlHint ?? setupHint {
                     Label(hint, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
+                        .kfont(10).foregroundStyle(.orange)
                 }
                 Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, HeyKiki clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs HeyKiki in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
                 Toggle("Look up album artwork", isOn: $prefs.artworkLookup)
                 Text("When the tab only shows \u{201C}Track \u{2022} Artist\u{201D}, HeyKiki looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .onReceive(refresh) { _ in tick &+= 1 }
         .background(Text(verbatim: "\(tick)").hidden())   // re-reads live status every 2 s while open
     }
@@ -379,12 +400,12 @@ private struct ActivitiesTab: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 10) {
+                KikiColumns {
                     ActivityRow(symbol: "timer", tint: .yellow, title: "Focus timer", on: $prefs.focusTimerEnabled,
                                 text: "Start from the timer button in the expanded Island (25 min focus, 5 min break, or custom) or from the menu bar. Music keeps playing.") {
                         if prefs.focusTimerEnabled {
                             Toggle("Play a soft sound when a session ends", isOn: $prefs.focusTimerSound)
-                                .toggleStyle(.checkbox).font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+                                .toggleStyle(.checkbox).kfont(12).foregroundStyle(Kiki.ink2)
                         }
                     }
                     ActivityRow(symbol: "battery.75percent", tint: .green, title: "Battery", on: $prefs.batteryEnabled,
@@ -400,7 +421,7 @@ private struct ActivitiesTab: View {
                             Picker("Heads-up", selection: $prefs.calendarLeadMinutes) {
                                 ForEach(CalendarLogic.leadChoices, id: \.self) { m in Text("\(m) min before").tag(m) }
                             }
-                            .pickerStyle(.menu).fixedSize().font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+                            .pickerStyle(.menu).fixedSize().kfont(12).foregroundStyle(Kiki.ink2)
                         }
                     }
                     ActivityRow(symbol: "doc.on.clipboard.fill", tint: .purple, title: "Clipboard clips", on: $prefs.clipboardEnabled,
@@ -413,7 +434,7 @@ private struct ActivitiesTab: View {
                                 status: bluetoothStatus, needsPermission: bluetoothNeedsPermission)
                         .id("bluetooth")
                 }
-                .padding(.horizontal, 28).padding(.top, 6).padding(.bottom, 28)
+                .kpadding(.horizontal, 28).kpadding(.top, 6).kpadding(.bottom, 28)
             }
             .scrollIndicators(.never)
             .onAppear { scroll(proxy) }
@@ -443,28 +464,40 @@ private struct ActivitiesTab: View {
             HStack(alignment: .top, spacing: 14) {
                 KikiIconTile(symbol: symbol, tint: tint, size: 38, dimmed: !on)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(Kiki.heading(14)).foregroundStyle(Kiki.ink)
-                    Text(text).font(.system(size: 12)).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
+                    Text(title).kfont(14, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
+                    Text(text).kfont(12).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
                     if on, let status {
-                        HStack(spacing: 6) {
-                            Circle().fill(needsPermission ? Kiki.amber : Kiki.green).frame(width: 6, height: 6)
-                            Text(status).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Kiki.ink2)
-                            if needsPermission {
-                                Button("Allow in Permissions") { SettingsRouter.shared.tab = .permissions }
-                                    .buttonStyle(KikiPrimaryButton(compact: true))
-                                    .padding(.leading, 4)
-                            }
+                        // The button goes under the status when a narrow card can't hold them side by side.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { statusLine(status).fixedSize(); permissionButton }
+                            VStack(alignment: .leading, spacing: 7) { statusLine(status); permissionButton }
                         }
-                        .padding(.top, 2)
+                        .kpadding(.top, 2)
                     }
                     extra()
                 }
                 Spacer(minLength: 8)
                 Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().tint(Kiki.sun)
             }
-            .padding(15)
+            .kpadding(15)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .kikiGlass(radius: 16, opacity: on ? 0.72 : 0.55, shadow: on)
             .animation(.easeOut(duration: 0.15), value: on)
+        }
+
+        private func statusLine(_ status: String) -> some View {
+            HStack(spacing: 6) {
+                Circle().fill(needsPermission ? Kiki.amber : Kiki.green).kframe(width: 6, height: 6)
+                Text(status).kfont(11.5, .medium).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        @ViewBuilder private var permissionButton: some View {
+            if needsPermission {
+                Button("Allow in Permissions") { SettingsRouter.shared.tab = .permissions }
+                    .buttonStyle(KikiPrimaryButton(compact: true))
+                    .fixedSize()
+            }
         }
     }
 
@@ -517,11 +550,11 @@ private struct AssistantTab: View {
     @LocalState private var ollamaStatus = "Not checked"
 
     var body: some View {
-        Form {
+        KikiFormColumns {
             Section("Kiki actions") {
                 LabeledContent("Voice shortcut") { Text("\(prefs.voiceShortcutLabel)  (press again to finish · Esc cancels)").foregroundStyle(.secondary) }
                 if !prefs.voiceShortcutNote.isEmpty {
-                    Text(prefs.voiceShortcutNote).font(.caption).foregroundStyle(.orange)
+                    Text(prefs.voiceShortcutNote).kfont(10).foregroundStyle(.orange)
                 }
                 Toggle("Enable voice shortcut (hold ⌃Space to talk)", isOn: $prefs.aiVoiceShortcut)
                 Toggle("Speak responses aloud", isOn: $prefs.aiSpeakResponses)
@@ -529,7 +562,7 @@ private struct AssistantTab: View {
                     ForEach(KikiVoices.all) { v in Text("\(v.name) — \(v.blurb)").tag(v.id) }
                 }
                 Text("Pro. Spoken replies and alerts use this voice. Preview clips are bundled; changing it does not call the network.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
                 Toggle("Pause music while I talk to Kiki, then resume it", isOn: $prefs.pauseMusicWhileTalking)
                 LabeledContent("Hands-free \u{201C}Hey Kiki\u{201D}") {
                     HStack(spacing: 10) {
@@ -539,8 +572,9 @@ private struct AssistantTab: View {
                 }
                 .accessibilityElement(children: .combine)
                 Text("Explain selected text · explain what you copied · summarize a folder you pick (read-only) · diagnose an error and, with your approval, write a draft fix note. HeyKiki never runs shell commands, never deletes files and never automates websites or accounts.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .kfont(10).foregroundStyle(.secondary)
             }
+        } right: {
             Section("Model") {
                 Picker("Provider", selection: $prefs.aiProvider) {
                     ForEach(ProviderKind.allCases) { Text($0.title).tag($0) }
@@ -549,16 +583,16 @@ private struct AssistantTab: View {
                 case .appleOnDevice:
                     LabeledContent("Apple on-device model") { Text(appleStatus).foregroundStyle(.secondary) }
                     Text("Runs entirely on this Mac. Needs Apple Intelligence turned on in System Settings › Apple Intelligence & Siri.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .kfont(10).foregroundStyle(.secondary)
                 case .ollama:
                     TextField("Ollama model", text: $prefs.ollamaModel, prompt: Text("llama3.2"))
                     LabeledContent("Ollama") { Text(ollamaStatus).foregroundStyle(.secondary) }
                     Button("Check Ollama") { Task { ollamaStatus = await OllamaProvider(model: prefs.ollamaModel).availability().reason ?? "Ready" } }
-                    Text("Local server at http://127.0.0.1:11434. Nothing leaves your Mac.").font(.caption).foregroundStyle(.secondary)
+                    Text("Local server at http://127.0.0.1:11434. Nothing leaves your Mac.").kfont(10).foregroundStyle(.secondary)
                 case .openAICompatible:
                     Toggle("Allow sending task context to this provider", isOn: $prefs.aiRemoteEnabled)
                     Text("When on, the text HeyKiki needs for a task (your request, the selected/copied text or folder outline, secrets redacted) is sent to the server below. HeyKiki shows you exactly what will be sent and asks before every request.")
-                        .font(.caption).foregroundStyle(Kiki.amber)
+                        .kfont(10).foregroundStyle(Kiki.amber)
                     TextField("Base URL", text: $prefs.aiBaseURL, prompt: Text("https://api.example.com/v1"))
                     TextField("Model", text: $prefs.aiModel, prompt: Text("model-name"))
                     HStack {
@@ -567,12 +601,11 @@ private struct AssistantTab: View {
                         if hasKey { Button("Remove") { Keychain.delete(); hasKey = false } }
                     }
                     if !prefs.aiRemoteEnabled {
-                        Text("Off - HeyKiki uses the on-device model until you allow this.").font(.caption).foregroundStyle(.secondary)
+                        Text("Off - HeyKiki uses the on-device model until you allow this.").kfont(10).foregroundStyle(.secondary)
                     }
                 }
             }
         }
-        .formStyle(.grouped)
         .task { appleStatus = AppleOnDeviceProvider.statusText }
     }
 }

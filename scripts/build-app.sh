@@ -43,6 +43,19 @@ APP="build/HeyKiki.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Nudge" "$APP/Contents/MacOS/HeyKiki"
+# SwiftPM with the Command Line Tools records the deployment target (14.0) as the SDK. macOS reads that field to
+# decide how an app looks, so it drew HeyKiki in compatibility mode: the old small window controls, switches and
+# sidebar. Record the SDK actually built against; the minimum macOS stays 14.0. Must happen before signing.
+MINOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Resources/Info.plist)"
+SDK="$(xcrun --sdk macosx --show-sdk-version)"
+BIN="$APP/Contents/MacOS/HeyKiki"
+xcrun vtool -set-build-version macos "$MINOS" "$SDK" -replace -output "$BIN.sdk" "$BIN" 2>/dev/null
+mv "$BIN.sdk" "$BIN"
+chmod +x "$BIN"
+if ! otool -l "$BIN" | grep -A4 LC_BUILD_VERSION | grep -q "sdk $SDK"; then
+  echo "HeyKiki binary does not record SDK $SDK; it would run with the old system look" >&2
+  exit 1
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Optional version stamp for a release (Resources/Info.plist keeps the checked-in values).
 [ -n "${HEYKIKI_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HEYKIKI_VERSION" "$APP/Contents/Info.plist"

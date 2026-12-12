@@ -1,31 +1,58 @@
 import AppKit
 import NudgeCore
 
-/// Installs a hidden main menu so text-field shortcuts work even without a full app menu.
-/// Dock visibility is a separate activation-policy toggle (`Show in Dock`).
+/// The menu bar while HeyKiki shows in the Dock. Its key equivalents (⌘W, ⌘Q, ⌘V and the rest) also work when
+/// it is a menu-bar-only app with no menu bar of its own.
 enum AppMainMenu {
-    static func install() {
+    static func install(settings: Selector, target: AnyObject) {
         let main = NSMenu()
 
-        // First submenu is the application menu; keep it so Edit stays a real Edit menu.
-        let appItem = NSMenuItem()
-        appItem.submenu = NSMenu()
-        main.addItem(appItem)
+        // The first submenu is the application menu.
+        let app = submenu("HeyKiki", in: main)
+        add("Settings…", settings, ",", to: app).target = target
+        app.addItem(.separator())
+        add("Hide HeyKiki", #selector(NSApplication.hide(_:)), "h", to: app)
+        add("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", to: app).keyEquivalentModifierMask = [.command, .option]
+        add("Show All", #selector(NSApplication.unhideAllApplications(_:)), "", to: app)
+        app.addItem(.separator())
+        add("Quit HeyKiki", #selector(NSApplication.terminate(_:)), "q", to: app)
 
-        let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
+        let file = submenu("File", in: main)
+        add("Close Window", #selector(NSWindow.performClose(_:)), "w", to: file)
+
+        let edit = submenu("Edit", in: main)
         for spec in AppEditMenu.items {
             if spec.isSeparator {
                 edit.addItem(.separator())
                 continue
             }
-            let item = NSMenuItem(title: spec.title, action: NSSelectorFromString(spec.selector), keyEquivalent: spec.keyEquivalent)
-            item.target = nil   // first responder
-            edit.addItem(item)
+            add(spec.title, NSSelectorFromString(spec.selector), spec.keyEquivalent, to: edit)
         }
-        editItem.submenu = edit
-        main.addItem(editItem)
+
+        let view = submenu("View", in: main)
+        add("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", to: view).keyEquivalentModifierMask = [.command, .control]
+
+        let window = submenu("Window", in: main)
+        add("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", to: window)
+        add("Zoom", #selector(NSWindow.performZoom(_:)), "", to: window)
 
         NSApp.mainMenu = main
+        NSApp.windowsMenu = window   // macOS adds its own tiling and window-list items here
+    }
+
+    private static func submenu(_ title: String, in main: NSMenu) -> NSMenu {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: title)
+        item.submenu = menu
+        main.addItem(item)
+        return menu
+    }
+
+    /// No target means the first responder, so each item acts on whichever window is in front.
+    @discardableResult
+    private static func add(_ title: String, _ action: Selector, _ key: String, to menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        menu.addItem(item)
+        return item
     }
 }

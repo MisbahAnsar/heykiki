@@ -34,6 +34,9 @@ Apple silicon only (arm64). Intel Macs are not supported. Minimum macOS is 14.0.
 6. `HEYKIKI_VERSION=… HEYKIKI_BUILD=… HEYKIKI_SIGN_ID=<cert SHA-1> ./scripts/release.sh`
    (build, Developer ID sign inside-out, notarize app, staple, DMG, notarize DMG, staple, Gatekeeper,
    Sparkle appcast, copy latest DMG into `website/public/downloads/`).
+   The DMG step (`scripts/make-dmg.sh`) has Finder save the window layout, so run it from a logged-in desktop, allow
+   the terminal to control Finder, and eject any mounted "HeyKiki" volume first. To check the layout alone:
+   `./scripts/make-dmg.sh build/HeyKiki.app /tmp/HeyKiki-test.dmg`
 7. macOS will ask for the login password so `codesign` can use the Developer ID key. Type it and click
    **Always Allow**.
 8. Test the stapled build on a second Mac (or a fresh user account) with no prior permissions: first launch, Kiki's hello

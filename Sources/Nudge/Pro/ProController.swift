@@ -176,7 +176,8 @@ final class ProController: ObservableObject {
 
     /// First time after the welcome tour: Kiki introduces itself once.
     func introduceIfNeeded() {
-        guard memory.introducedAt == nil, prefs.onboardingCompletedVersion > 0, !isOnboardingVisible(), prefs.proVoice else { return }
+        // "I live in your notch" only once there is a notch to point at.
+        guard hasPlan, memory.introducedAt == nil, prefs.onboardingCompletedVersion > 0, !isOnboardingVisible(), prefs.proVoice else { return }
         memory.introducedAt = Date(); save()
         post?(IslandNotice(id: "kiki-intro", symbol: "hand.wave.fill", title: "Hi, I'm Kiki", subtitle: "I live in your notch", tone: .positive, duration: 8, isTransient: false))
         say(KikiPersona.intro(name: memory.firstName))

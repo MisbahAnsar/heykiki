@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 import NudgeCore
 
+/// The welcome window keeps the website's light look whatever the app theme is (see ThemeApplier).
+final class TourWindow: NSWindow {}
+
 /// Owns the welcome window. Closing it (finish button or the red close button) marks the tour as seen.
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
@@ -42,46 +45,30 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     private func openWindow(page: OnboardingView.Page) {
+        guard let license, let pro else { return }
         window?.close()
-        var view = OnboardingView(prefs: prefs, permissions: permissions, page: page,
-                                  replayIntro: { [weak self] in self?.replayIntro() }) { [weak self] in
+        let view = OnboardingView(prefs: prefs, permissions: permissions, page: page,
+                                  replayIntro: { [weak self] in self?.replayIntro() },
+                                  license: license, pro: pro) { [weak self] in
             self?.window?.close()
         }
-        view.license = license
-        view.pro = pro
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
-                         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let w = TourWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
+                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         w.contentViewController = NSHostingController(rootView: view)
         w.title = "Welcome to HeyKiki"
-        w.titleVisibility = .visible
-        w.titlebarAppearsTransparent = false
-        w.titlebarSeparatorStyle = .none
         w.isMovableByWindowBackground = true
         w.isOpaque = true
-        w.backgroundColor = NSColor.windowBackgroundColor
+        w.backgroundColor = .white
         w.isReleasedWhenClosed = false
         w.delegate = self
-        w.appearance = prefs.theme.appearance
-        attachToTop(w)
+        w.appearance = NSAppearance(named: .aqua)
+        w.useStandardControls(minContent: OnboardingView.size)
+        w.setContentSize(OnboardingView.size)
+        w.centerOnScreen()
         window = w
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
         w.makeMain()
-    }
-
-    /// Sit flush under the menu bar / notch, centered — the real Island is the notch above.
-    private func attachToTop(_ w: NSWindow) {
-        let size = OnboardingView.size
-        w.setContentSize(size)
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { w.center(); return }
-        let vis = screen.visibleFrame
-        let width = min(size.width, vis.width - 32)
-        let height = min(size.height, vis.height - 12)
-        if width != size.width || height != size.height { w.setContentSize(NSSize(width: width, height: height)) }
-        let frame = w.frame
-        let x = vis.midX - frame.width / 2
-        let y = vis.maxY - frame.height
-        w.setFrameOrigin(NSPoint(x: x, y: max(vis.minY, y)))
     }
 
     func close() { intro.stop(runCompletion: false); window?.close() }

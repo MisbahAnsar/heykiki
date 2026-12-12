@@ -4,7 +4,8 @@ import AVFoundation
 import ServiceManagement
 import NudgeCore
 
-/// First-launch welcome: illustrated hero, one headline, one grey sentence, pager dots, Back / Continue.
+/// First-launch welcome, styled like heykiki.lol: a white page, one large lowercase headline, flat cards and pill
+/// buttons. No gradients, and always light so it matches the website whatever theme the rest of the app uses.
 struct OnboardingView: View {
     typealias Page = OnboardingStep
 
@@ -12,111 +13,206 @@ struct OnboardingView: View {
     @ObservedObject var permissions: PermissionCenter
     @LocalState var page: Page
     var replayIntro: () -> Void = {}
+    @ObservedObject var license: LicenseManager
+    @ObservedObject var pro: ProController
     var finish: () -> Void
-    var license: LicenseManager?
-    var pro: ProController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @LocalState private var yearly = false
+    /// Plan step without a plan: the key field is showing instead of the plan cards.
+    @LocalState private var enteringKey = false
+    @LocalState private var checkoutOpened = false
+    /// The app unlocked while the tour was open.
+    @LocalState private var unlocked: PlanTier?
+    /// The window's current size: the whole page grows with it.
+    @LocalState private var window = LayoutScale.base
+    @LocalState private var isFullScreen = false
 
-    static let size = CGSize(width: 880, height: 620)
+    private var s: CGFloat { LayoutScale.tour(window) }
+
+    private var needsPlan: Bool { Activation.isRequired(pro.planTier) }
+    private var showsKeyEntry: Bool { page == .plan && needsPlan && enteringKey }
+
+    /// The content below the window's toolbar strip; the window is this plus `WindowChrome.height` tall.
+    static let size = CGSize(width: 880, height: 600)
 
     var body: some View {
-        ZStack {
-            KikiCanvas().ignoresSafeArea()
+        VStack(spacing: 0) {
+            header
             VStack(spacing: 0) {
-                hero
-                    .frame(height: page == .plan ? 132 : 188)
-                    .clipped()
-                VStack(spacing: 8) {
-                    Text(page.headline)
-                        .font(.system(size: 32, weight: .bold))
-                        .tracking(-1.0)
-                        .foregroundStyle(Kiki.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(page.blurb)
-                        .font(.system(size: 14.5))
-                        .foregroundStyle(Kiki.ink2)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 520)
-                }
-                .padding(.top, 16)
-                .padding(.horizontal, 36)
+                if page != .setup { Spacer(minLength: 0) }
+                title
                 Group {
                     switch page {
                     case .meet: MeetPage(muted: $prefs.introMuted)
                     case .ask: AskExamplesPage()
                     case .voice: VoicePickPage(prefs: prefs, pro: pro)
                     case .setup: SetupPage(prefs: prefs, permissions: permissions)
-                    case .plan: PlanPage(yearly: $yearly, current: pro?.planTier ?? .none)
+                    case .plan: planPage
                     }
                 }
-                .id(page)
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .opacity.combined(with: .offset(x: 16)),
-                    removal: .opacity))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 32)
-                .padding(.top, 8)
-                footer
+                .padding(.top, page == .setup || page == .plan ? 18 : 30)
+                if page != .setup { Spacer(minLength: 0) }
             }
+            .id(page)
+            .transition(reduceMotion ? .opacity : .asymmetric(
+                insertion: .opacity.combined(with: .offset(x: 16)),
+                removal: .opacity))
+            .kpadding(.horizontal, 40)
+            // Header and footer stay at the window's edges; the page itself stays together in the middle.
+            .frame(maxWidth: .infinity, maxHeight: 540 * s)
+            .frame(maxHeight: .infinity)
+            footer
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .environment(\.kikiIsGlass, prefs.theme == .glass)
-        .preferredColorScheme(prefs.theme.colorScheme)
+        .textCase(.lowercase)
+        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: Self.size.height, maxHeight: .infinity)
+        .environment(\.uiScale, s)
+        .background {
+            // Measured inside `ignoresSafeArea`, so the toolbar strip counts as part of the window.
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
+                .ignoresSafeArea()
+        }
+        .background { FullScreenReader(isFullScreen: $isFullScreen) }
+        .background(Tour.page)
+        // Runs up under the window's toolbar strip, so the wordmark sits level with the window controls.
+        .ignoresSafeArea()
+        .preferredColorScheme(.light)
         .onChange(of: page) { _, p in
             if p.usesPermissions { permissions.startPolling(owner: "tour") } else { permissions.stopPolling(owner: "tour") }
         }
         .onAppear { if page.usesPermissions { permissions.startPolling(owner: "tour") } }
         .onDisappear { permissions.stopPolling(owner: "tour") }
+        .onChange(of: pro.planTier) { old, new in
+            if Activation.justUnlocked(from: old, to: new) { unlocked = new; enteringKey = false }
+            else if Activation.isRequired(new) { unlocked = nil }
+        }
         .focusable()
-        .onKeyPress(.leftArrow) { go(-1); return .handled }
-        .onKeyPress(.rightArrow) { go(1); return .handled }
+        .focusEffectDisabled()
+        // While the key field is up, arrows and Return belong to the text field.
+        .onKeyPress(.leftArrow) { if showsKeyEntry { return .ignored }; go(-1); return .handled }
+        .onKeyPress(.rightArrow) { if showsKeyEntry { return .ignored }; go(1); return .handled }
         .onKeyPress(.escape) { return .ignored }
-        .onKeyPress(.return) { page == .plan ? finish() : go(1); return .handled }
+        .onKeyPress(.return) {
+            if showsKeyEntry { return .ignored }
+            if page != .plan { go(1) } else if Activation.canFinishTour(pro.planTier) { finish() }
+            return .handled
+        }
     }
 
-    private var hero: some View {
-        ZStack(alignment: .top) {
-            KikiHeroSky()
-            NotchMock(mode: {
-                switch page {
-                case .meet: return .hello
-                case .ask: return .ask
-                case .voice: return .voice
-                case .setup: return .setup
-                case .plan: return .idle
+    /// The website's wordmark, with the step count where its links would be.
+    private var header: some View {
+        HStack(spacing: 8 * s) {
+            GhostTile(size: 24, fill: Tour.ink)
+            Text("heykiki").kfont(15, .semibold).foregroundStyle(Tour.ink)
+            Spacer()
+            Text("\(page.rawValue + 1) of \(Page.allCases.count)")
+                .kfont(12, .medium).foregroundStyle(Tour.ink3)
+                .accessibilityHidden(true)
+        }
+        // Starts right of the window controls, on their centre line. Full screen hides them.
+        .padding(.leading, isFullScreen ? 28 * s : 96).kpadding(.trailing, 28)
+        .frame(height: isFullScreen ? WindowChrome.height * s : WindowChrome.height)
+    }
+
+    private var title: some View {
+        VStack(spacing: 10 * s) {
+            if page == .meet {
+                // "meet [ghost] kiki.", as on the website's hero.
+                HStack(spacing: 14 * s) {
+                    headline("Meet")
+                    GhostTile(size: 62, fill: Tour.sky, eyes: Tour.ink).rotationEffect(.degrees(-10))
+                    headline("Kiki.")
                 }
-            }())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(page.headline)
+                .accessibilityAddTraits(.isHeader)
+            } else {
+                headline(page == .plan && unlocked != nil ? "You\u{2019}re all set." : page.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Text(page == .plan && unlocked != nil ? "Your plan is active on this Mac." : page.blurb)
+                .kfont(16)
+                .foregroundStyle(Tour.ink2)
+                .lineSpacing(3 * s)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 520 * s)
+        }
+        .padding(.top, page == .setup ? 14 : 0)
+    }
+
+    private func headline(_ text: String) -> some View {
+        let size: CGFloat = page == .meet ? 72 : (page == .setup || page == .plan ? 40 : 52)
+        return Text(text)
+            .font(.system(size: size * s, weight: .medium))
+            .tracking(-size * s * 0.045)
+            .foregroundStyle(Tour.ink)
+    }
+
+    @ViewBuilder private var planPage: some View {
+        if let unlocked {
+            UnlockedCard(tier: unlocked).frame(maxWidth: 460 * s)
+        } else if showsKeyEntry {
+            PlanKeyPage(license: license, checkoutOpened: checkoutOpened) { enteringKey = false }
+        } else {
+            TourPlans(yearly: $yearly, current: pro.planTier, needsPlan: needsPlan, buy: buy)
         }
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 7) {
+        HStack(spacing: 8 * s) {
+            HStack(spacing: 6 * s) {
                 ForEach(Page.allCases, id: \.self) { p in
-                    Circle()
-                        .fill(p == page ? Kiki.ink : Kiki.line)
-                        .frame(width: p == page ? 8 : 6, height: p == page ? 8 : 6)
+                    Capsule()
+                        .fill(p == page ? Tour.ink : Tour.line)
+                        .frame(width: (p == page ? 20 : 6) * s, height: 6 * s)
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Step \(page.rawValue + 1) of \(Page.allCases.count), \(page.label)")
             Spacer()
             if page.showsBack {
-                Button("Back") { go(-1) }.buttonStyle(KikiSecondaryButton())
+                Button("Back") { if showsKeyEntry { enteringKey = false } else { go(-1) } }
+                    .buttonStyle(TourButton(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
             }
             if page.isSkippable {
-                Button(page.skipTitle) { go(1) }.buttonStyle(KikiSecondaryButton())
+                Button(page.skipTitle) { go(1) }.buttonStyle(TourButton(kind: .soft))
             }
-            Button(page == .plan ? "Continue" : page.primaryTitle) { page == .plan ? finish() : go(1) }
-                .buttonStyle(KikiPrimaryButton())
+            if page == .plan {
+                planActions
+            } else {
+                Button(page.primaryTitle) { go(1) }
+                    .buttonStyle(TourButton(kind: .primary))
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .kpadding(.horizontal, 28)
+        .kpadding(.top, 12)
+        .kpadding(.bottom, 24)
+    }
+
+    /// Without a plan there is no "Continue": the trial and Basic buttons sit on their plan cards (the same
+    /// actions, `Activation.planStepActions`), and a key can be entered from here.
+    @ViewBuilder private var planActions: some View {
+        let actions = Activation.planStepActions(pro.planTier)
+        if actions.contains(.enterKey), !enteringKey {
+            Button(Activation.title(.enterKey)) { enteringKey = true }.buttonStyle(TourButton(kind: .soft))
+        }
+        if actions.contains(.done) {
+            Button(Activation.title(.done)) { finish() }
+                .buttonStyle(TourButton(kind: .primary))
                 .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
-        .background(KikiSurface())
-        .overlay(alignment: .top) { Rectangle().fill(Kiki.line).frame(height: 1) }
+    }
+
+    /// Opens checkout and, without a plan, leaves the key field ready for the key that arrives by email.
+    private func buy(_ action: Activation.Action) {
+        guard let url = Activation.checkoutURL(action, yearly: yearly) else { return }
+        NSWorkspace.shared.open(url)
+        guard needsPlan else { return }
+        checkoutOpened = true
+        enteringKey = true
     }
 
     private func go(_ d: Int) {
@@ -125,111 +221,72 @@ struct OnboardingView: View {
     }
 }
 
-// MARK: - Hero sky (HeyKiki brand: sunrise wash, soft clouds — not pixel art)
+// MARK: - The website's look
 
-private struct KikiHeroSky: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.42, green: 0.62, blue: 0.92),
-                    Color(red: 0.72, green: 0.82, blue: 0.98),
-                    Color(red: 1.00, green: 0.78, blue: 0.48),
-                    Color(red: 1.00, green: 0.62, blue: 0.32),
-                ],
-                startPoint: .top, endPoint: .bottom)
-            RadialGradient(
-                colors: [Color.white.opacity(0.55), Color.white.opacity(0)],
-                center: .top, startRadius: 10, endRadius: 220)
-                .offset(x: 180, y: -40)
-            Circle()
-                .fill(Color.white.opacity(0.92))
-                .frame(width: 86, height: 86)
-                .blur(radius: 2)
-                .offset(x: 196, y: -28)
-            Circle()
-                .fill(Color(red: 1, green: 0.86, blue: 0.45).opacity(0.55))
-                .frame(width: 130, height: 130)
-                .blur(radius: 22)
-                .offset(x: 196, y: -28)
-            cloudBlob(80, 36, x: -240, y: 70, o: 0.78)
-            cloudBlob(140, 44, x: -160, y: 88, o: 0.88)
-            cloudBlob(90, 34, x: -90, y: 74, o: 0.7)
-            cloudBlob(120, 40, x: 150, y: 96, o: 0.82)
-            cloudBlob(70, 28, x: 240, y: 80, o: 0.65)
-            cloudBlob(200, 50, x: 20, y: 118, o: 0.9)
-        }
-        .accessibilityHidden(true)
+/// heykiki.lol's tokens (website/app/globals.css). Flat colours only.
+private enum Tour {
+    private static func hex(_ v: UInt32) -> Color {
+        Color(.sRGB, red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
     }
+    static let page = hex(0xffffff), wash = hex(0xf6f6f3), line = hex(0xe9e9e5)
+    static let ink = hex(0x131316), ink2 = hex(0x44444d), ink3 = hex(0x6b6b74)
+    static let sun = hex(0xff7d1f), sky = hex(0x2f7bf2), leaf = hex(0x1fb866), coral = hex(0xff5c5c), grape = hex(0x8d5cf0)
+}
 
-    private func cloudBlob(_ w: CGFloat, _ h: CGFloat, x: CGFloat, y: CGFloat, o: Double) -> some View {
-        Capsule()
-            .fill(Color.white.opacity(o))
-            .frame(width: w, height: h)
-            .blur(radius: 0.6)
-            .offset(x: x, y: y)
+/// The ghost on a flat rounded tile: the website's logo mark.
+private struct GhostTile: View {
+    var size: CGFloat
+    var fill: Color
+    var eyes: Color?
+    @Environment(\.uiScale) private var scale
+
+    var body: some View {
+        let size = size * scale
+        let ghost = size * 0.68
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(fill)
+            // The artwork's eyes are holes; this shows through them.
+            if let eyes { Capsule().fill(eyes).frame(width: ghost * 0.44, height: ghost * 0.16).offset(y: -ghost * 0.075) }
+            if let image = KikiGhost.image {
+                Image(nsImage: image).renderingMode(.template).resizable().interpolation(.high).scaledToFit()
+                    .foregroundStyle(Tour.page)
+                    .frame(width: ghost, height: ghost)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
-private struct NotchMock: View {
-    enum Mode { case hello, ask, voice, setup, idle }
-    var mode: Mode
-    @LocalState private var example = 0
-    private static let examples = [
-        "Find full stack courses on YouTube in Brave",
-        "I'm sad, play something",
-        "Save this: buy milk tomorrow",
-    ]
+/// Flat pill buttons: black, soft grey, white (on a grey card) or plain text.
+private struct TourButton: ButtonStyle {
+    enum Kind { case primary, soft, white, quiet }
+    var kind: Kind
+    var wide = false
+    var small = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.uiScale) private var scale
 
-    var body: some View {
-        VStack(spacing: 0) {
-            UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20, style: .continuous)
-                .fill(Color.black)
-                .frame(width: 380, height: mode == .idle ? 36 : 72)
-                .overlay(alignment: .top) {
-                    content.padding(.top, 12).padding(.horizontal, 16)
-                }
-        }
-        .onAppear {
-            guard mode == .ask else { return }
-            Timer.scheduledTimer(withTimeInterval: 2.4, repeats: true) { _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { example = (example + 1) % Self.examples.count } }
-            }
-        }
-        .accessibilityHidden(true)
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: (small ? 12.5 : 14) * scale, weight: .medium))
+            .foregroundStyle(kind == .primary ? Tour.page : (kind == .quiet ? Tour.ink3 : Tour.ink))
+            .lineLimit(1)
+            .padding(.horizontal, (kind == .quiet ? 10 : (small ? 14 : 20)) * scale)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(height: (small ? 30 : 40) * scale)
+            .background(Capsule().fill(fill))
+            .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.75 : 1))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .contentShape(Capsule())
     }
 
-    @ViewBuilder private var content: some View {
-        switch mode {
-        case .hello:
-            HStack(spacing: 10) {
-                KikiGhost(size: 28, style: .tile)
-                Text("Hi, I’m Kiki.").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                Spacer()
-            }
-        case .ask:
-            HStack(spacing: 8) {
-                Image(systemName: "sparkle").foregroundStyle(Kiki.sun)
-                Text(Self.examples[example])
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Spacer()
-            }
-        case .voice:
-            HStack(spacing: 8) {
-                Image(systemName: "waveform").foregroundStyle(Kiki.sun)
-                Text("Every update, out loud.").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
-                Spacer()
-            }
-        case .setup:
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(red: 0.3, green: 0.85, blue: 0.5))
-                Text("Allow only what you need.").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
-                Spacer()
-            }
-        case .idle:
-            Capsule().fill(Color.white.opacity(0.18)).frame(width: 36, height: 4).padding(.top, 8)
+    private var fill: Color {
+        switch kind {
+        case .primary: return Tour.ink
+        case .soft: return Tour.wash
+        case .white: return Tour.page
+        case .quiet: return .clear
         }
     }
 }
@@ -241,23 +298,29 @@ private struct MeetPage: View {
     @LocalState private var caption = 0
     @LocalState private var player = IntroAudio()
     private let captions = KikiVoices.introCaptions
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text(captions.indices.contains(caption) ? captions[caption] : captions[0])
-                .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundStyle(Kiki.ink)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Capsule().fill(Kiki.card))
-                .overlay(Capsule().strokeBorder(Kiki.line))
+        HStack(spacing: 8 * scale) {
+            HStack(spacing: 8 * scale) {
+                Circle().fill(Tour.leaf).kframe(width: 8, height: 8)
+                Text(captions.indices.contains(caption) ? captions[caption] : captions[0])
+                    .kfont(14, .medium).foregroundStyle(Tour.ink)
+            }
+            .kpadding(.horizontal, 16).kframe(height: 36)
+            .background(Capsule().fill(Tour.wash))
             Button {
                 muted.toggle()
                 player.setMuted(muted)
             } label: {
-                Label(muted ? "Unmute" : "Mute", systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .kfont(13).foregroundStyle(Tour.ink)
+                    .kframe(width: 36, height: 36)
+                    .background(Circle().fill(Tour.wash))
+                    .contentShape(Circle())
             }
-            .buttonStyle(KikiSecondaryButton(compact: true))
+            .buttonStyle(KikiRowButton())
+            .help(muted ? "Unmute intro" : "Mute intro")
             .accessibilityLabel(muted ? "Unmute intro" : "Mute intro")
         }
         .onAppear {
@@ -283,24 +346,25 @@ private struct MeetPage: View {
 }
 
 private struct AskExamplesPage: View {
-    private let rows: [(String, String)] = [
-        ("magnifyingglass", "Find full stack courses on YouTube in Brave"),
-        ("music.note", "I'm sad, play something"),
-        ("note.text", "Save this: buy milk tomorrow"),
+    private let rows: [(Color, String)] = [
+        (Tour.sky, "Find full stack courses on YouTube in Brave"),
+        (Tour.leaf, "I'm sad, play something"),
+        (Tour.sun, "Save this: buy milk tomorrow"),
     ]
+    @Environment(\.uiScale) private var scale
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 8 * scale) {
             ForEach(rows, id: \.1) { row in
-                HStack(spacing: 12) {
-                    Image(systemName: row.0).font(.system(size: 14, weight: .semibold)).foregroundStyle(Kiki.sun).frame(width: 22)
-                    Text(row.1).font(.system(size: 14, weight: .medium)).foregroundStyle(Kiki.ink)
+                HStack(spacing: 12 * scale) {
+                    Circle().fill(row.0).kframe(width: 9, height: 9)
+                    Text(row.1).kfont(15, .medium).foregroundStyle(Tour.ink)
                     Spacer()
                 }
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .kikiGlass(radius: 14, opacity: 0.8)
+                .kpadding(.horizontal, 20).kframe(height: 52)
+                .background(RoundedRectangle(cornerRadius: 18 * scale, style: .continuous).fill(Tour.wash))
             }
         }
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 460 * scale)
     }
 }
 
@@ -308,49 +372,43 @@ private struct VoicePickPage: View {
     @ObservedObject var prefs: NudgePreferences
     var pro: ProController?
     @LocalState private var preview = IntroAudio()
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                ForEach(KikiVoices.all) { v in
+        VStack(spacing: 14 * scale) {
+            HStack(spacing: 12 * scale) {
+                ForEach(Array(KikiVoices.all.enumerated()), id: \.element.id) { i, v in
                     let on = prefs.kikiVoice == v.id
-                    VStack(spacing: 8) {
-                        ZStack(alignment: .topTrailing) {
-                            Circle()
-                                .fill(LinearGradient(colors: [Color(red: 0.4, green: 0.9, blue: 0.7), Color(red: 0.2, green: 0.7, blue: 0.85)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 48, height: 48)
-                                .overlay(Image(systemName: "waveform").font(.system(size: 16, weight: .bold)).foregroundStyle(.white))
-                            if on {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Kiki.green).offset(x: 6, y: -6)
-                            }
-                        }
-                        Text(v.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Kiki.ink)
-                        Text(v.blurb).font(.system(size: 11.5)).foregroundStyle(Kiki.ink3)
+                    let shape = RoundedRectangle(cornerRadius: 24 * scale, style: .continuous)
+                    VStack(spacing: 6 * scale) {
+                        KikiIcon(symbol: "waveform", size: 22, weight: 2)
+                            .foregroundStyle(Tour.page)
+                            .kframe(width: 44, height: 44)
+                            .background(Circle().fill([Tour.sun, Tour.grape, Tour.sky, Tour.coral][i % 4]))
+                            .kpadding(.bottom, 4)
+                        Text(v.name).kfont(16, .semibold).foregroundStyle(Tour.ink)
+                        Text(v.blurb).kfont(12.5).foregroundStyle(Tour.ink3)
                         Button {
                             prefs.kikiVoice = v.id
                             preview.playResource(v.previewResource)
                         } label: {
-                            Label("Preview", systemImage: "play.fill")
+                            HStack(spacing: 6 * scale) { KikiIcon(symbol: "play.fill", size: 13); Text("Preview") }
                         }
-                        .buttonStyle(KikiPrimaryButton(compact: true))
-                        .opacity(on ? 1 : 0.85)
+                        .buttonStyle(TourButton(kind: .white))
+                        .kpadding(.top, 8)
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity)
-                    .kikiGlass(radius: 18, opacity: on ? 0.9 : 0.65, shadow: on)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(on ? Kiki.ink : Kiki.line, lineWidth: on ? 2 : 1))
-                    .contentShape(Rectangle())
+                    .kpadding(18)
+                    .frame(maxWidth: 200 * scale)
+                    .background(shape.fill(Tour.wash))
+                    .overlay(shape.strokeBorder(on ? Tour.ink : .clear, lineWidth: 1.5))
+                    .contentShape(shape)
                     .onTapGesture { prefs.kikiVoice = v.id }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Text("Pro").font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundStyle(Kiki.onPrimary)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Capsule().fill(Kiki.ink))
-            Text("Voice replies are Pro. You can change this later in Settings.")
-                .font(.system(size: 12)).foregroundStyle(Kiki.ink3)
+            Text("Voice replies are Pro.")
+                .kfont(12.5).foregroundStyle(Tour.ink3)
         }
         .onDisappear { preview.stop() }
     }
@@ -360,29 +418,56 @@ private struct SetupPage: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
     @LocalState private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 ForEach(PermissionKind.setupOrder) { k in
-                    KikiPermissionCard(kind: k, state: permissions.states[k] ?? .notDetermined) { permissions.grant(k) }
+                    permissionRow(k)
+                    Rectangle().fill(Tour.line).frame(height: 1)
                 }
                 loginRow
             }
-            .padding(.bottom, 8)
+            .kpadding(.horizontal, 18)
+            .background(RoundedRectangle(cornerRadius: 24 * scale, style: .continuous).fill(Tour.wash))
+            .frame(maxWidth: 700 * scale)
+            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
+        .kpadding(.bottom, 6)
         .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
     }
 
-    private var loginRow: some View {
-        HStack(spacing: 14) {
-            KikiIconTile(symbol: "power", tint: .gray, size: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Open at login").font(Kiki.heading(14)).foregroundStyle(Kiki.ink)
-                Text("Starts with your Mac and waits in the notch.").font(.system(size: 12)).foregroundStyle(Kiki.ink2)
+    private func permissionRow(_ kind: PermissionKind) -> some View {
+        let state = permissions.states[kind] ?? .notDetermined
+        return row(symbol: kind.symbol, color: kind.tint.color, title: kind.title,
+                   detail: kind.hint(for: state) ?? kind.reason) {
+            switch state {
+            case .notDetermined:
+                Button("Allow") { permissions.grant(kind) }
+                    .buttonStyle(TourButton(kind: .white, small: true))
+                    .help("Shows the macOS permission prompt")
+                    .accessibilityLabel("Allow \(kind.title)")
+            case .denied:
+                Button("Open System Settings") { permissions.grant(kind) }
+                    .buttonStyle(TourButton(kind: .white, small: true))
+                    .accessibilityLabel("Open System Settings for \(kind.title)")
+            case .needsAppRunning:
+                Button("Open \(kind.targetAppName ?? "the app")") { permissions.grant(kind) }
+                    .buttonStyle(TourButton(kind: .white, small: true))
+            case .granted:
+                Label("Allowed", systemImage: "checkmark")
+                    .kfont(12.5, .semibold).foregroundStyle(Tour.leaf)
+            case .unavailable:
+                Text("Not installed").kfont(12.5).foregroundStyle(Tour.ink3)
             }
-            Spacer()
+        }
+    }
+
+    private var loginRow: some View {
+        row(symbol: "power", color: Tour.ink, title: "Open at login",
+            detail: "Starts with your Mac and waits in the notch.") {
             Toggle("Open at login", isOn: Binding(
                 get: { launchAtLogin },
                 set: { on in
@@ -391,17 +476,136 @@ private struct SetupPage: View {
                         launchAtLogin = on
                     } catch { launchAtLogin = SMAppService.mainApp.status == .enabled }
                 }))
-            .toggleStyle(.switch).labelsHidden().tint(Kiki.sun)
+            .toggleStyle(.switch).labelsHidden().tint(Tour.ink)
         }
-        .padding(.horizontal, 15).padding(.vertical, 13)
-        .kikiGlass(radius: 16, opacity: 0.74)
+    }
+
+    private func row<Trailing: View>(symbol: String, color: Color, title: String, detail: String,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 12 * scale) {
+            KikiIcon(symbol: symbol, size: 18)
+                .foregroundStyle(color)
+                .kframe(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 9 * scale, style: .continuous).fill(Tour.page))
+            VStack(alignment: .leading, spacing: 1 * scale) {
+                Text(title).kfont(13.5, .semibold).foregroundStyle(Tour.ink)
+                Text(detail).kfont(11.5).foregroundStyle(Tour.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .kpadding(.vertical, 7)
+        .kframe(minHeight: 54)
+        .accessibilityElement(children: .contain)
     }
 }
 
-private struct PlanPage: View {
+/// The website's two pricing cards: Basic on soft grey, Pro on black, each with its own buy button.
+private struct TourPlans: View {
     @Binding var yearly: Bool
     var current: PlanTier
+    var needsPlan: Bool
+    var buy: (Activation.Action) -> Void
+    @Environment(\.uiScale) private var scale
+
     var body: some View {
-        PlanCards(yearly: yearly, onYearly: { yearly = $0 }, current: current, compact: true)
+        VStack(spacing: 14 * scale) {
+            HStack(spacing: 2 * scale) {
+                segment("Monthly", on: !yearly) { yearly = false }
+                segment("Yearly · save 13%", on: yearly) { yearly = true }
+            }
+            .kpadding(3)
+            .background(Capsule().fill(Tour.wash))
+            HStack(spacing: 12 * scale) {
+                card(.basic, price: yearly ? PlanCatalog.basicYearlyPrice : PlanCatalog.basicMonthlyPrice,
+                     rows: [("Command panel and typed chat", true), ("Smart actions", true),
+                            ("Spotify, Apple Music and timers", true), ("Voice in and out", false)],
+                     action: .getBasic)
+                card(.pro, price: yearly ? PlanCatalog.proYearlyPrice : PlanCatalog.proMonthlyPrice,
+                     rows: [("Everything in Basic", true), ("Kiki talks back", true),
+                            ("Voice commands and spoken alerts", true), ("Opens apps, types and sends (asks first)", true)],
+                     action: .startTrial)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: 640 * scale)
+    }
+
+    private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .kfont(12.5, .medium)
+                .foregroundStyle(on ? Tour.ink : Tour.ink3)
+                .kpadding(.horizontal, 14).kframe(height: 28)
+                .background(Capsule().fill(on ? Tour.page : .clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func card(_ tier: PlanTier, price: String, rows: [(String, Bool)], action: Activation.Action) -> some View {
+        let dark = tier == .pro
+        let text = dark ? Tour.page : Tour.ink
+        let title: String
+        if needsPlan { title = Activation.title(action, yearly: yearly) }
+        else if current == tier { title = "Current plan" }
+        else { title = dark ? "Start 7-day trial" : "Choose \(tier.label)" }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(tier.label).kfont(17, .semibold).foregroundStyle(text)
+            HStack(alignment: .firstTextBaseline, spacing: 6 * scale) {
+                Text("$\(price)").kfont(36, .medium).tracking(-1.4 * scale).foregroundStyle(text)
+                Text(yearly ? "a year" : "a month").kfont(13).foregroundStyle(text.opacity(0.7))
+            }
+            .kpadding(.top, 6)
+            VStack(alignment: .leading, spacing: 6 * scale) {
+                ForEach(rows, id: \.0) { label, on in
+                    HStack(spacing: 8 * scale) {
+                        Image(systemName: on ? "checkmark" : "minus")
+                            .kfont(10, .bold)
+                            .foregroundStyle(on ? (dark ? Tour.sun : Tour.leaf) : text.opacity(0.4))
+                            .kframe(width: 12)
+                        Text(label).kfont(12.5).foregroundStyle(text.opacity(on ? 0.9 : 0.5))
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(on ? label : "Not included: \(label)")
+                }
+            }
+            .kpadding(.top, 14)
+            Spacer(minLength: 16 * scale)
+            Button(title) { buy(action) }
+                .buttonStyle(TourButton(kind: .white, wide: true))
+                .disabled(!needsPlan && current == tier)
+        }
+        .kpadding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 26 * scale, style: .continuous).fill(dark ? Tour.ink : Tour.wash))
+    }
+}
+
+private struct PlanKeyPage: View {
+    @ObservedObject var license: LicenseManager
+    var checkoutOpened: Bool
+    var showPlans: () -> Void
+    @Environment(\.uiScale) private var scale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14 * scale) {
+            Text(checkoutOpened
+                 ? "Checkout is open in your browser. Your license key arrives by email: paste it here."
+                 : "Paste the key from your purchase email. HeyKiki unlocks as soon as it checks out.")
+                .kfont(13.5).foregroundStyle(Tour.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            LicenseKeyField(license: license, autofocus: true)
+            HStack(spacing: 8 * scale) {
+                Button("See the plans", action: showPlans).buttonStyle(TourButton(kind: .white))
+                Button("Manage account") { NSWorkspace.shared.open(Activation.accountURL) }
+                    .buttonStyle(TourButton(kind: .quiet))
+            }
+        }
+        .kpadding(22)
+        .frame(maxWidth: 500 * scale, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24 * scale, style: .continuous).fill(Tour.wash))
     }
 }

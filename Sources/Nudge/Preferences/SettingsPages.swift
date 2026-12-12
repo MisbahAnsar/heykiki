@@ -12,43 +12,59 @@ struct GeneralTab: View {
     @LocalState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @LocalState private var loginError: String? = nil
 
+    @Environment(\.kikiColumns) private var columns
+
     var body: some View {
-        Form {
-            Section {
-                Picker("Theme", selection: $prefs.theme) {
-                    ForEach(NudgePreferences.ThemeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                }
-                .help("Light, Dark and Glass apply to Settings and the welcome tour. The notch itself always stays black.")
-                Toggle("Launch at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        do {
-                            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                            loginError = nil
-                        } catch {
-                            loginError = error.localizedDescription
-                            launchAtLogin = SMAppService.mainApp.status == .enabled
-                        }
+        if columns > 1 {
+            HStack(alignment: .top, spacing: 0) {
+                Form { preferences; tour }.formStyle(.grouped)
+                Form { keyboard }.formStyle(.grouped)
+            }
+        } else {
+            Form { preferences; keyboard; tour }.formStyle(.grouped)
+        }
+    }
+
+    private var preferences: some View {
+        KikiColumnSection(title: "App") {
+            Picker("Theme", selection: $prefs.theme) {
+                ForEach(NudgePreferences.ThemeChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .help("Light, Dark and Glass apply to Settings and the welcome tour. The notch itself always stays black.")
+            Toggle("Launch at login", isOn: $launchAtLogin)
+                .onChange(of: launchAtLogin) { _, on in
+                    do {
+                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                        loginError = nil
+                    } catch {
+                        loginError = error.localizedDescription
+                        launchAtLogin = SMAppService.mainApp.status == .enabled
                     }
-                if let loginError { Text(loginError).font(.caption).foregroundStyle(Kiki.red) }
-                Toggle("Show in Dock", isOn: $prefs.showInDock)
-                    .help("When off, HeyKiki runs from the notch and the menu bar only.")
-                Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
-            }
-            Section("Keyboard") {
-                ShortcutRow(keys: "\u{2303}\u{2325}N", text: "Show or hide the Island from anywhere")
-                ShortcutRow(keys: prefs.voiceShortcutLabel, text: "Talk to Kiki (press again when you're done)")
-                ShortcutRow(keys: "Space", text: "Play or pause, while the Island is open")
-                ShortcutRow(keys: "\u{2190} \u{2192}", text: "Previous or next track, while the Island is open")
-                ShortcutRow(keys: "Esc", text: "Close the Island or cancel Kiki")
-            }
-            Section {
-                LabeledContent("Welcome tour") {
-                    Button("Show welcome tour\u{2026}", action: showTour)
-                        .accessibilityHint("Opens the first-launch tour, with permissions and the voice shortcut")
                 }
+            if let loginError { Text(loginError).kfont(10).foregroundStyle(Kiki.red) }
+            Toggle("Show in Dock", isOn: $prefs.showInDock)
+                .help("When off, HeyKiki runs from the notch and the menu bar only.")
+            Toggle("Haptic feedback on click", isOn: $prefs.hapticsEnabled)
+        }
+    }
+
+    private var keyboard: some View {
+        Section("Keyboard") {
+            ShortcutRow(keys: "\u{2303}\u{2325}N", text: "Show or hide the Island from anywhere")
+            ShortcutRow(keys: prefs.voiceShortcutLabel, text: "Talk to Kiki (press again when you're done)")
+            ShortcutRow(keys: "Space", text: "Play or pause, while the Island is open")
+            ShortcutRow(keys: "\u{2190} \u{2192}", text: "Previous or next track, while the Island is open")
+            ShortcutRow(keys: "Esc", text: "Close the Island or cancel Kiki")
+        }
+    }
+
+    private var tour: some View {
+        Section {
+            LabeledContent("Welcome tour") {
+                Button("Show welcome tour\u{2026}", action: showTour)
+                    .accessibilityHint("Opens the first-launch tour, with permissions and the voice shortcut")
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -57,8 +73,8 @@ struct ShortcutRow: View {
     let keys: String, text: String
     var body: some View {
         HStack(spacing: 12) {
-            Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Kiki.ink)
-                .padding(.horizontal, 8).frame(minWidth: 64, minHeight: 24)
+            Text(keys).kfont(12, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
+                .kpadding(.horizontal, 8).kframe(minWidth: 64, minHeight: 24)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Kiki.selection))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Kiki.line))
             Text(text).foregroundStyle(Kiki.ink)
@@ -103,7 +119,7 @@ struct NotchTab: View {
     }
 
     var body: some View {
-        Form {
+        KikiFormColumns {
             Section("Placement") {
                 Picker("Style", selection: $prefs.style) {
                     ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
@@ -134,6 +150,7 @@ struct NotchTab: View {
                         .accessibilityHint("Centres the Island and puts the gaps back to their defaults. Style and display stay as they are.")
                 }
             }
+        } right: {
             Section("Closed notch") {
                 Toggle("Show Kiki in the closed notch", isOn: $prefs.showKikiInClosedNotch)
                 Toggle("Show track changes briefly", isOn: $prefs.showTrackBanner)
@@ -145,10 +162,9 @@ struct NotchTab: View {
                         .accessibilityValue(String(format: "%.1f seconds", prefs.hoverDelay))
                 }
                 Text("Hover the notch to open the Island, or press \u{2303}\u{2325}N. When open: Space play/pause, \u{2190} \u{2192} skip, Esc close.")
-                    .font(.caption).foregroundStyle(Kiki.ink2)
+                    .kfont(10).foregroundStyle(Kiki.ink2)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -159,16 +175,16 @@ struct HandsFreeTab: View {
     @ObservedObject var permissions: PermissionCenter
 
     var body: some View {
-        Form {
+        KikiFormColumns {
             HandsFreeSettingsSection(prefs: prefs)
+        } right: {
             Section("Needs") {
                 PermissionStatusRow(kind: .microphone, state: permissions.states[.microphone] ?? .notDetermined)
                 PermissionStatusRow(kind: .speech, state: permissions.states[.speech] ?? .notDetermined)
                 Text("Turning hands-free on asks for these if they aren't allowed yet. You can also allow them in Permissions.")
-                    .font(.caption).foregroundStyle(Kiki.ink2)
+                    .kfont(10).foregroundStyle(Kiki.ink2)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -206,22 +222,22 @@ struct AboutTab: View {
         build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
 
     var body: some View {
-        Form {
-            Section {
+        KikiFormColumns {
+            KikiColumnSection(title: "HeyKiki") {
                 HStack(spacing: 14) {
                     KikiGhost(size: 52, style: .tile).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("HeyKiki").font(Kiki.title(20)).foregroundStyle(Kiki.ink)
-                        Text(Self.versionText).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Kiki.ink2)
+                        Text("HeyKiki").kfont(20, .bold, design: .rounded).foregroundStyle(Kiki.ink)
+                        Text(Self.versionText).kfont(12.5, .medium).foregroundStyle(Kiki.ink2)
                             .textSelection(.enabled)
-                        Text("Made by \(KikiIdentity.creator). Runs on this Mac.").font(.system(size: 12)).foregroundStyle(Kiki.ink3)
+                        Text("Made by \(KikiIdentity.creator). Runs on this Mac.").kfont(12).foregroundStyle(Kiki.ink3)
                     }
                     Spacer()
                     Button(copied ? "Copied" : "Copy version") { copyVersion() }
                         .buttonStyle(KikiSecondaryButton(compact: true))
                         .accessibilityHint("Copies the app version and macOS version, for a bug report")
                 }
-                .padding(.vertical, 4)
+                .kpadding(.vertical, 4)
                 .accessibilityElement(children: .contain)
                 HStack(spacing: 8) {
                     Button("Report a bug") { reportBug() }
@@ -236,7 +252,7 @@ struct AboutTab: View {
                 }
                 if bugCopied {
                     Text(SupportLinks.copiedNotice)
-                        .font(.caption)
+                        .kfont(10)
                         .foregroundStyle(Kiki.ink2)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
@@ -246,6 +262,7 @@ struct AboutTab: View {
                 Button("Check for Updates\u{2026}") { updates.checkForUpdates() }
                     .buttonStyle(KikiSecondaryButton(compact: true))
             }
+        } right: {
             DiagnosticsSettingsSection()
             Section("Reset") {
                 LabeledContent {
@@ -255,14 +272,14 @@ struct AboutTab: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Reset settings")
                         Text("Puts theme, notch, activities, music, Kiki voice, hands-free and Pro switches back to how they were on first launch.")
-                            .font(.caption).foregroundStyle(Kiki.ink2)
+                            .kfont(10).foregroundStyle(Kiki.ink2)
                         Text("Keeps your licence, rules, Kiki's memory, API key, launch at login and the welcome tour.")
-                            .font(.caption).foregroundStyle(Kiki.ink3)
+                            .kfont(10).foregroundStyle(Kiki.ink3)
                     }
                 }
                 if resetDone {
                     Label("Settings are back to their defaults.", systemImage: "checkmark.circle.fill")
-                        .font(.caption).foregroundStyle(Kiki.green)
+                        .kfont(10).foregroundStyle(Kiki.green)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
             }
@@ -270,7 +287,6 @@ struct AboutTab: View {
                 LabeledContent("Welcome tour") { Button("Show welcome tour\u{2026}", action: showTour) }
             }
         }
-        .formStyle(.grouped)
         .confirmationDialog("Reset all settings to their defaults?", isPresented: $confirmReset) {
             Button("Reset to defaults", role: .destructive) {
                 prefs.resetToDefaults()
@@ -314,13 +330,14 @@ struct PlacementSlider: View {
     let valueText: (Double) -> String
     var marks: [String] = []
     var snapToZero: Double = 0
+    @Environment(\.uiScale) private var scale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
                 Spacer()
-                Text(valueText(value)).font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(Kiki.ink2)
+                Text(valueText(value)).font(.system(size: 12 * scale, weight: .medium).monospacedDigit()).foregroundStyle(Kiki.ink2)
             }
             Slider(value: Binding(get: { value },
                                   set: { v in value = (snapToZero > 0 && abs(v) <= snapToZero) ? 0 : (v / step).rounded() * step }),
@@ -332,7 +349,7 @@ struct PlacementSlider: View {
                 HStack {
                     Text(marks[0]); Spacer(); Text(marks[1]); Spacer(); Text(marks[2])
                 }
-                .font(.system(size: 10.5)).foregroundStyle(Kiki.ink3)
+                .kfont(10.5).foregroundStyle(Kiki.ink3)
                 .accessibilityHidden(true)
             }
         }

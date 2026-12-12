@@ -26,6 +26,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         item.menu = menu
     }
 
+    /// Without a plan the notch is hidden, so the menu bar says why.
+    func setActivationRequired(_ required: Bool) {
+        item.button?.toolTip = required ? "HeyKiki \u{2014} \(Activation.menuStatus)" : "Heykiki"
+    }
+
     /// Ghost-blob mascot as an 18×18pt template (with @2x/@3x reps). Falls back to SF Symbol.
     private static func menuBarImage() -> NSImage {
         let points = NSSize(width: 18, height: 18)
@@ -58,6 +63,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        let locked = Activation.isRequired(app.pro.planTier)
+        if locked {
+            let status = NSMenuItem(title: Activation.menuStatus, action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            status.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)
+            menu.addItem(status)
+            menu.addItem(make(Activation.menuAction, #selector(activate)))
+            menu.addItem(.separator())
+        }
         if let np = media.nowPlaying {
             let title = NSMenuItem(title: "\(np.title)\(np.artist.isEmpty ? "" : " - \(np.artist)")", action: nil, keyEquivalent: "")
             title.isEnabled = false
@@ -70,7 +84,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             t.isEnabled = false
             menu.addItem(t)
         }
-        if prefs.focusTimerEnabled {
+        if prefs.focusTimerEnabled && !locked {
             menu.addItem(.separator())
             let ft = NSMenuItem(title: "Focus Timer", action: nil, keyEquivalent: "")
             let sub = NSMenu()
@@ -92,9 +106,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(ft)
         }
         menu.addItem(.separator())
-        let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
-        toggle.keyEquivalentModifierMask = [.control, .option]
-        menu.addItem(toggle)
+        if !locked {
+            let toggle = make("Toggle Island", #selector(toggleIsland), key: "n")
+            toggle.keyEquivalentModifierMask = [.control, .option]
+            menu.addItem(toggle)
+        }
         if app.pro.isUnlocked {
             let ask = make("Ask Kiki (voice)", #selector(askVoice), key: " ")
             ask.keyEquivalentModifierMask = [.control, .option]
@@ -166,6 +182,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func previous() { app.perform(.previous) }
     @objc private func toggleIsland() { app.toggleIsland() }
     @objc private func openSettings() { app.openPreferences() }
+    @objc private func activate() { app.showActivation() }
     @objc private func reportBug() {
         SupportContact.reportBug(handsFree: app.prefs.handsFree)
         app.activities.post(IslandNotice(id: "support-copied", symbol: "doc.on.clipboard", title: SupportLinks.copiedNotice,

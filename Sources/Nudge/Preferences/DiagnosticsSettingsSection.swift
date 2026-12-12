@@ -18,7 +18,7 @@ struct DiagnosticsSettingsSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Error log")
                     Text("HeyKiki keeps a small log of errors on this Mac (\(LogRotation.sizeLabel(bytes: size))). It never includes what you say, copy or ask, and nothing is sent anywhere.")
-                        .font(.caption).foregroundStyle(Kiki.ink2)
+                        .kfont(10).foregroundStyle(Kiki.ink2)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -31,7 +31,7 @@ struct DiagnosticsSettingsSection: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Crash reports")
                         Text(crashes.count == 1 ? "macOS saved 1 crash report for HeyKiki." : "macOS saved \(crashes.count) crash reports for HeyKiki.")
-                            .font(.caption).foregroundStyle(Kiki.ink2)
+                            .kfont(10).foregroundStyle(Kiki.ink2)
                     }
                 }
                 .accessibilityElement(children: .contain)

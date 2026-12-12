@@ -217,7 +217,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
         case .ask: return "Type what you want. Search, play a song, start a timer, save a note."
         case .voice: return "Every spoken update uses this voice. You can change it later in Settings."
         case .setup: return "Allow only what you need. You can skip any row and continue."
-        case .plan: return "Basic for the command panel. Pro when you want Kiki to talk back."
+        case .plan: return "Basic for the command panel, Pro for Kiki's voice. The notch turns on once a plan is active."
         }
     }
 

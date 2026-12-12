@@ -36,7 +36,17 @@ final class IslandController {
         model.onExpandedChange = { [weak self] expanded, wantsKey in self?.expandedChanged(expanded, wantsKey: wantsKey) }
     }
 
+    /// Without a plan the whole Island is gone, not just the ghost. The panel stays ordered in (alpha 0, clicks
+    /// pass through), so its pinned space survives and it comes back the moment a key is accepted.
+    private func setPlanVisible(_ visible: Bool) {
+        panel.alphaValue = visible ? 1 : 0
+        panel.contentView?.setAccessibilityHidden(!visible)   // VoiceOver must not read a hidden notch
+        if !visible { panel.ignoresMouseEvents = true }
+    }
+
     func show() {
+        model.$planActive.removeDuplicates()
+            .sink { [weak self] on in self?.setPlanVisible(on) }.store(in: &cancellables)
         lastScreens = StabilityPolicy.signature(NSScreen.screens.map(Self.describe))
         reposition()
         panel.orderFrontRegardless()
@@ -221,7 +231,7 @@ final class IslandController {
     var devPlacement: [String: Any] {
         let r = islandScreenRect, f = panel.frame
         return ["panel": [f.minX, f.minY, f.width, f.height], "island": [r.minX, r.minY, r.width, r.height],
-                "visible": panel.isVisible, "onScreen": panel.occlusionState.contains(.visible),
+                "visible": panel.isVisible, "alpha": panel.alphaValue, "onScreen": panel.occlusionState.contains(.visible),
                 "screen": panel.screen?.localizedName ?? "none", "style": String(describing: model.style),
                 "pinnedOwnSpace": sticky.active, "level": panel.level.rawValue,
                 "displays": StabilityPolicy.signature(NSScreen.screens.map(Self.describe))]
@@ -236,6 +246,10 @@ final class IslandController {
     }
 
     private func trackMouse() {
+        guard model.planActive else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
         let p = NSEvent.mouseLocation
         // Slightly generous hit area so the Island is easy to reach from the very top edge.
         var hover = islandScreenRect.insetBy(dx: -4, dy: -4)

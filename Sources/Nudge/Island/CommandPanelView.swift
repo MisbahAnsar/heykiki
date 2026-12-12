@@ -81,7 +81,7 @@ struct CommandPanelView: View {
                     withAnimation(IslandMotion.content(reduceMotion: reduceMotion)) { model.panelTab = tab }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: tab.symbol).font(.system(size: 11, weight: .semibold))
+                        KikiIcon(symbol: tab.symbol, size: 14, weight: 2)
                         Text(tab.title).font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
                     .foregroundStyle(on ? Color.black : Color.white.opacity(0.78))
@@ -145,8 +145,7 @@ struct CommandPanelView: View {
     @ViewBuilder private var micButton: some View {
         if actions.isPro() {
             Button(action: actions.startVoice) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                KikiIcon(symbol: "mic.fill", size: 18, weight: 2)
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(Color.white.opacity(0.12)))
@@ -177,8 +176,7 @@ struct CommandPanelView: View {
 
     private func tileView(_ tile: CommandTile, selected: Bool) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: tile.symbol)
-                .font(.system(size: 18, weight: .semibold))
+            KikiIcon(symbol: tile.symbol, size: 21)
                 .foregroundStyle(.white)
                 .frame(width: 36, height: 36)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.10)))

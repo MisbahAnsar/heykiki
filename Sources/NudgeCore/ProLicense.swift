@@ -120,6 +120,13 @@ public enum LicenseAPI {
         }
     }
 
+    /// What this Mac remembers after a successful activation.
+    public static func record(key: String, activation a: Activation, now: Date = Date()) -> LicenseRecord {
+        let tier = PlanCatalog.resolve(productID: a.productID, metadataPlan: a.plan, entitlement: a.plan)
+        return LicenseRecord(key: key, instanceID: a.instanceID, activatedAt: now, lastValidAt: now,
+                             email: a.email, plan: tier.rawValue)
+    }
+
     /// HeyKiki server reply to /api/license/activate.
     public static func parseActivation(status: Int, data: Data) -> Result<Activation, LicenseFailure> {
         if let f = failure(forStatus: status) { return .failure(f) }

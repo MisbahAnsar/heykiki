@@ -43,13 +43,11 @@ final class LicenseManager: ObservableObject {
         let name = ProcessInfo.processInfo.hostName
         switch await post("api/license/activate", LicenseAPI.activateBody(key: key, deviceName: name), parse: LicenseAPI.parseActivation) {
         case .success(let a):
-            let now = Date()
-            let tier = PlanCatalog.resolve(productID: a.productID, metadataPlan: a.plan, entitlement: a.plan)
-            record = LicenseRecord(key: key, instanceID: a.instanceID, activatedAt: now, lastValidAt: now,
-                                   email: a.email, plan: tier.rawValue)
-            Self.save(record)
+            let new = LicenseAPI.record(key: key, activation: a)
+            record = new
+            Self.save(new)
             message = nil
-            Log.app.info("License activated (\(tier.label, privacy: .public))")
+            Log.app.info("License activated (\(new.tier.label, privacy: .public))")
             onChange?()
         case .failure(let f):
             message = f.description
