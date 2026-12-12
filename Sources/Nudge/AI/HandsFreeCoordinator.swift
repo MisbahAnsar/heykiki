@@ -40,8 +40,9 @@ final class HandsFreeStatus: ObservableObject {
 /// Owns hands-free "Hey Kiki": opens and closes the wake listener in response to events (never a polling timer),
 /// asks for permission only when the user turns the toggle on, and tells the closed notch what Kiki's voice is doing.
 ///
-/// Listens while: the toggle is on, access is granted, the screen is unlocked and awake, Kiki is free (no session in
-/// progress, not speaking, a short cooldown after she stops) and no video meeting from the calendar is in progress.
+/// Listens while: the toggle is on, access is granted, the screen is unlocked and awake, no other microphone or
+/// approval is waiting on you, and no video meeting from the calendar is in progress. It stays open while Kiki works
+/// or talks, so "Hey Kiki" interrupts her (except while her own line has the wake phrase in it).
 /// After a spoken reply, listens for 3 seconds without “Hey Kiki” so a follow-up can be said in the same turn.
 /// Restarts after errors (backing off), sleep/wake, microphone changes and unlock.
 @MainActor
@@ -72,6 +73,7 @@ final class HandsFreeCoordinator {
     private var cooldownUntil = Date.distantPast
     /// After a spoken reply, listen once more without the wake phrase.
     private var followUpPending = false
+    private var followUpTimeout = HandsFreePolicy.followUpWindow
     private var failures = 0
     private var errorUntil = Date.distantPast
     /// One-shot timers: end of the speaking cooldown, a retry, the end of the error flash, the next meeting change.
@@ -187,33 +189,44 @@ final class HandsFreeCoordinator {
     }
 
     /// Call after Kiki finishes a reply. After the echo cooldown, the mic listens for 3 seconds without “Hey Kiki”.
-    func listenForFollowUp() {
+    func listenForFollowUp(timeout: TimeInterval = HandsFreePolicy.followUpWindow) {
         followUpPending = true
+        followUpTimeout = timeout
         if Date() >= cooldownUntil, app?.pro.voice.isSpeaking != true {
             evaluate()
             startFollowUpIfNeeded()
         }
     }
 
-    /// Keep the wake mic closed while the answer card opens and her voice is about to start.
+    /// Her voice is about to start: hold the follow-up back, and close the mic if her line has the wake phrase.
     func holdMicForReply() {
         beginCooldown()
         evaluate()
     }
 
+    /// A request is about to start music: get the microphone ready for it first.
+    func expectMusic() {
+        if listener.isRunning { echo.expectSound() }
+    }
+
     private func startFollowUpIfNeeded() {
-        guard followUpPending, let app, app.prefs.handsFree else { followUpPending = false; return }
+        guard followUpPending, let app, app.prefs.handsFree else { dropFollowUp(); return }
         guard Date() >= cooldownUntil, app.pro.voice.isSpeaking != true else { return }
-        guard !screenLocked, !asleep else { followUpPending = false; return }
+        guard !screenLocked, !asleep else { dropFollowUp(); return }
         followUpPending = false
         if !listener.isRunning {
-            guard listener.start() else { return }
+            guard listener.start() else { app.ai.ducker.releaseAnswerHold(); return }
             failures = 0
             status.problem = nil
         }
         guard !listener.isCapturing else { return }
-        listener.beginFollowUp()
+        listener.beginFollowUp(timeout: followUpTimeout)
         publish(snapshot: app.ai.snapshot)
+    }
+
+    private func dropFollowUp() {
+        if followUpPending { app?.ai?.ducker.releaseAnswerHold() }
+        followUpPending = false
     }
 
     private func oneShot(after seconds: TimeInterval, _ fire: @escaping @MainActor (HandsFreeCoordinator) -> Void) -> Timer {
@@ -258,7 +271,8 @@ final class HandsFreeCoordinator {
             screenLocked: screenLocked,
             asleep: asleep,
             inMeeting: inMeeting(),
-            backingOff: retryTimer != nil && failures > 0)
+            backingOff: retryTimer != nil && failures > 0,
+            lineHasWakePhrase: WakeWord.match(app.pro.lastSpoken) != nil)
         let pause = HandsFreePolicy.pause(inputs)
         listener.wantsEchoCancellation = echo.needed
         if pause == nil {
@@ -321,7 +335,7 @@ final class HandsFreeCoordinator {
     }
 
     var debug: [String: Any] {
-        ["running": listener.isRunning, "capturing": listener.isCapturing, "starts": listener.starts, "cancellingEcho": listener.cancelsEcho,
+        ["running": listener.isRunning, "capturing": listener.isCapturing, "starts": listener.starts, "reopens": listener.reopens, "cancellingEcho": listener.cancelsEcho,
          "pause": status.pause?.rawValue ?? "none", "voice": status.voice.rawValue, "failures": failures,
          "problem": status.problem ?? "", "locked": screenLocked, "asleep": asleep,
          "followUpPending": followUpPending]

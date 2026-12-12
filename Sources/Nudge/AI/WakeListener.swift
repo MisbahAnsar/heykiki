@@ -30,11 +30,19 @@ final class WakeListener {
     private(set) var lastHeard = ""
     private(set) var starts = 0
     /// Cancel the Mac's own sound out of the microphone. Takes effect at the next start (see `needsRestart`).
-    var wantsEchoCancellation = false
+    var wantsEchoCancellation = false { didSet { if !wantsEchoCancellation { echoUnstable = false } } }
     /// Echo cancellation is on in the running microphone.
     private(set) var cancelsEcho = false
-    var needsRestart: Bool { isRunning && wantsEchoCancellation != startedForEcho }
+    var needsRestart: Bool { isRunning && echoCancellationToUse != startedForEcho }
     private var startedForEcho = false
+    /// The microphone kept changing with echo cancellation on: listen without it until the sound stops.
+    private var echoUnstable = false
+    private var echoCancellationToUse: Bool { wantsEchoCancellation && !echoUnstable }
+    /// Times the running microphone was reopened in place after its setup changed (developer diagnostics).
+    private(set) var reopens = 0
+    private var reopenLimiter = MicReopenLimiter()
+    /// The hardware format the tap was installed with.
+    private var tapFormat: AVAudioFormat?
 
     /// How long to wait for a command after just "Hey Kiki".
     private static let waitForCommand: TimeInterval = 7
@@ -100,36 +108,69 @@ final class WakeListener {
         guard VoiceCapture.micStatus == .authorized, VoiceCapture.speechStatus == .authorized, let r = VoiceCapture.recognizer() else { return false }
         recognizer = r
         ListenMic.holdMacMicrophone()
-        if wantsEchoCancellation != startedForEcho {
+        let echo = echoCancellationToUse
+        if echo != startedForEcho {
             // A fresh engine: voice processing changes its format, and the observer below is tied to the engine.
             if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
             engine = AVAudioEngine()
         }
-        startedForEcho = wantsEchoCancellation
+        startedForEcho = echo
         // If the microphone won't start with echo cancellation, listen without it rather than not at all.
-        guard openMicrophone(cancellingEcho: wantsEchoCancellation) || (wantsEchoCancellation && openMicrophone(cancellingEcho: false)) else { return false }
+        guard openMicrophone(cancellingEcho: echo) || (echo && openMicrophone(cancellingEcho: false)) else { return false }
         isRunning = true
         starts += 1
         noiseFloor = 0.01
         if configObserver == nil {
-            // A headset connecting changes the microphone's format: rebuild the tap and carry on.
+            // A headset connecting, or echo cancellation settling in, changes the engine's setup: carry on.
             configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.isRunning else { return }
-                    // Mid-command: hand over what was said so far instead of leaving the session listening forever.
-                    if self.isCapturing { self.finish() }
-                    self.stop()
-                    if !self.start() { self.onInterrupted() }
-                }
+                MainActor.assumeIsolated { self?.setupChanged() }
             }
         }
         return true
     }
 
+    private func setupChanged() {
+        guard isRunning else { return }
+        if engine.isRunning, engine.inputNode.outputFormat(forBus: 0) == tapFormat { return }
+        let settling = reopenLimiter.allow(at: Date.timeIntervalSinceReferenceDate)
+        if settling, reopenInPlace() { return }
+        // It won't settle or won't reopen: start over. Mid-command, hand over what was said so far first.
+        if cancelsEcho, !settling {
+            echoUnstable = true
+            Log.app.error("Hands-free: the microphone kept changing, listening without echo cancellation")
+        }
+        if isCapturing { finish() }
+        guard isRunning else { return }   // handing over the command may have closed the microphone already
+        stop()
+        if !start() { onInterrupted() }
+    }
+
+    /// Restarts the same engine with a fresh tap. Echo cancellation is left exactly as it is: switching it off and on
+    /// again is itself a setup change.
+    private func reopenInPlace() -> Bool {
+        ListenMic.holdMacMicrophone()
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        let format = input.outputFormat(forBus: 0)
+        guard format.channelCount > 0 else { return false }
+        if format != tapFormat {   // the kept sound and the open request are in the old format
+            if isCapturing, !latest.isEmpty { committed = command; latest = "" }
+            closeRequest()
+            ring.clear()
+            consumedUntil = Date.timeIntervalSinceReferenceDate
+        }
+        installTap(format)
+        engine.prepare()
+        do { try engine.start() } catch { input.removeTap(onBus: 0); return false }
+        reopens += 1
+        Log.app.info("Hands-free: microphone setup changed, carrying on (\(self.reopens))")
+        return true
+    }
+
     private func openMicrophone(cancellingEcho: Bool) -> Bool {
         let input = engine.inputNode
-        VoiceCapture.leaveOtherAudioAlone(engine)
         cancelsEcho = cancellingEcho && VoiceCapture.cancelEcho(engine)
+        if !cancelsEcho { VoiceCapture.leaveOtherAudioAlone(engine) }
         let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0 else { return false }
         installTap(format)
@@ -162,6 +203,8 @@ final class WakeListener {
         requestHasWake = false
         committed = ""; latest = ""
         wokeAt = Date(); lastChange = Date()
+        // The microphone was open while she spoke: the follow-up starts from now, not from the end of her sentence.
+        consumedUntil = Date.timeIntervalSinceReferenceDate
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -172,6 +215,7 @@ final class WakeListener {
     private func installTap(_ format: AVAudioFormat) {
         let input = engine.inputNode
         input.removeTap(onBus: 0)
+        tapFormat = format
         let ring = self.ring
         let processed = cancelsEcho
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] raw, _ in

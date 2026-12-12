@@ -6,6 +6,7 @@ struct AIControls {
     var startVoice: () -> Void = {}
     var finishListening: () -> Void = {}
     var startTyping: () -> Void = {}
+    var openPlan: () -> Void = {}
     var submit: (String) -> Void = { _ in }
     var cancel: () -> Void = {}
     var approve: () -> Void = {}
@@ -88,10 +89,10 @@ struct AISessionView: View {
                 replyMark
             } else {
                 ZStack {
-                    Circle().fill(s.stage.tint.opacity(0.18)).frame(width: 26, height: 26)
-                    Image(systemName: s.stage.symbol)
+                    Circle().fill((isProLock ? Kiki.sun : s.stage.tint).opacity(0.18)).frame(width: 26, height: 26)
+                    Image(systemName: isProLock ? "lock.fill" : s.stage.symbol)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(s.stage.tint)
+                        .foregroundStyle(isProLock ? Kiki.sun : s.stage.tint)
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
@@ -102,7 +103,7 @@ struct AISessionView: View {
                     }
                 } else {
                     Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white)
-                    if !subtitle.isEmpty {
+                    if !subtitle.isEmpty && !isProLock {
                         Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
                     }
                 }
@@ -118,6 +119,12 @@ struct AISessionView: View {
             .accessibilityLabel(s.stage.isTerminal ? "Close" : "Cancel")
         }
     }
+
+    /// Asking for something that is in Pro isn't an error.
+    private var isProLock: Bool { s.stage == .failed && ProLock.isLock(s.errorMessage ?? "") }
+
+    /// Kiki asked you something: the card offers to take your answer.
+    private var asksYou: Bool { s.stage == .completed && HandsFreePolicy.asksQuestion(answerText) }
 
     /// A short answer already fits on the card. It should read as Kiki speaking, not as a finished task.
     private var answerFits: Bool {
@@ -164,7 +171,7 @@ struct AISessionView: View {
         case .running: return s.currentStep?.title ?? "Working"
         case .needsApproval: return s.approval?.title ?? "Approval needed"
         case .completed: return s.result?.title ?? "Done"
-        case .failed: return "Something went wrong"
+        case .failed: return isProLock ? "That one is in Pro" : "Something went wrong"
         case .cancelled: return "Cancelled"
         }
     }
@@ -289,6 +296,11 @@ struct AISessionView: View {
                     answerFooter(compact: false)
                     answerFooter(compact: true)
                 }
+            case .failed where isProLock:
+                PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
+                Spacer()
+                PillButton(title: "Close", symbol: nil, action: ai.dismiss)
+                PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: ai.openPlan)
             case .failed:
                 PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
                 Spacer()
@@ -331,7 +343,8 @@ extension AISessionView {
                     PillButton(title: title, symbol: "arrow.up.forward.square", action: ai.viewResult)
                 }
             }
-            PillButton(title: "Done", symbol: nil, prominent: true, action: ai.dismiss)
+            PillButton(title: "Done", symbol: nil, prominent: !asksYou, action: ai.dismiss)
+            if asksYou { PillButton(title: "Reply", symbol: "keyboard", prominent: true, action: ai.startTyping) }
         }
     }
 }
@@ -373,7 +386,7 @@ private struct TypingField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                TextField("e.g. summarize this folder", text: $text)
+                TextField("Ask Kiki or tell her what to do", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13.5))
                     .foregroundStyle(Color.white)

@@ -100,6 +100,17 @@ public enum PlanGate: String, Sendable {
     }
 }
 
+/// The "that's a Pro feature" reply: shown as an invitation, not as something going wrong.
+public enum ProLock {
+    public static func message(_ what: String, basic: Bool) -> String {
+        basic ? "\(what) is in HeyKiki Pro. Upgrade at heykiki.lol, then paste your license key in Settings \u{203A} Pro."
+              : "\(what) is part of HeyKiki Pro. Start your 7-day free trial at heykiki.lol, then paste your license key in Settings \u{203A} Pro."
+    }
+    public static func isLock(_ message: String) -> Bool {
+        message.contains(" is in HeyKiki Pro.") || message.contains(" is part of HeyKiki Pro.")
+    }
+}
+
 /// What the notch itself shows for a plan. Voice chrome is Pro-only; Basic is typed.
 public enum PlanChrome {
     /// Ghost and Island in the notch (any paid plan). No plan: Kiki stays out.

@@ -70,10 +70,12 @@ public enum HandsFreePolicy {
         public var stage: AIStage?
         /// A hands-free command is being captured right now (it owns the microphone).
         public var capturing: Bool
-        /// Kiki's voice is playing: never listen to herself.
+        /// Kiki's voice is playing.
         public var kikiSpeaking: Bool
         /// Kiki stopped speaking less than the cooldown ago (room echo).
         public var inCooldown: Bool
+        /// The line she is saying has the wake phrase in it, so hearing it would wake her.
+        public var lineHasWakePhrase: Bool
         public var screenLocked: Bool
         public var asleep: Bool
         /// A video meeting from the calendar is in progress.
@@ -83,10 +85,11 @@ public enum HandsFreePolicy {
 
         public init(enabled: Bool = false, micAuthorized: Bool = true, speechAuthorized: Bool = true, stage: AIStage? = nil,
                     capturing: Bool = false, kikiSpeaking: Bool = false, inCooldown: Bool = false, screenLocked: Bool = false,
-                    asleep: Bool = false, inMeeting: Bool = false, backingOff: Bool = false) {
+                    asleep: Bool = false, inMeeting: Bool = false, backingOff: Bool = false, lineHasWakePhrase: Bool = false) {
             self.enabled = enabled; self.micAuthorized = micAuthorized; self.speechAuthorized = speechAuthorized
             self.stage = stage; self.capturing = capturing; self.kikiSpeaking = kikiSpeaking; self.inCooldown = inCooldown
             self.screenLocked = screenLocked; self.asleep = asleep; self.inMeeting = inMeeting; self.backingOff = backingOff
+            self.lineHasWakePhrase = lineHasWakePhrase
         }
     }
 
@@ -115,8 +118,10 @@ public enum HandsFreePolicy {
         if i.asleep { return .asleep }
         if i.screenLocked { return .screenLocked }
         if i.capturing { return nil }   // mid-command: keep the microphone so the question isn't cut off
-        if i.kikiSpeaking || i.inCooldown { return .kikiSpeaking }
-        if let s = i.stage, s != .idle, !s.isTerminal { return .kikiBusy }
+        if (i.kikiSpeaking || i.inCooldown) && i.lineHasWakePhrase { return .kikiSpeaking }
+        // "Hey Kiki" interrupts her while she talks, and while she works on a request (starting a song takes a few
+        // seconds). It stays closed while another microphone is in use or she is waiting on a click.
+        if let s = i.stage, s != .idle, !s.isTerminal, !s.isBusy { return .kikiBusy }
         if i.inMeeting { return .inMeeting }
         if i.backingOff { return .retrying }
         return nil
@@ -134,6 +139,22 @@ public enum HandsFreePolicy {
 
     /// After a spoken reply, listen for a follow-up without needing “Hey Kiki” again.
     public static let followUpWindow: TimeInterval = 3
+
+    /// When she has asked something, how long she waits for the answer to start.
+    public static let answerWindow: TimeInterval = 8
+
+    /// The follow-up listens without the wake phrase, so it pauses music first. After an ordinary reply it isn't
+    /// offered when there is music to pause: it would stop the song again every time, and take its words for a
+    /// request. A question is different: the music stays paused until it is answered.
+    public static func offersFollowUp(pausedByKiki: Bool, musicPlaying: Bool, asking: Bool = false) -> Bool {
+        asking || (!pausedByKiki && !musicPlaying)
+    }
+
+    /// Her line ends by asking for something.
+    public static func asksQuestion(_ line: String) -> Bool {
+        line.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'”’)*_")))
+            .hasSuffix("?")
+    }
 
     /// Retry delays after the microphone failed to start (busy, device switching). Gives up after the last one until
     /// something changes (device, wake, toggle).

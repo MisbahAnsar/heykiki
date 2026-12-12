@@ -122,6 +122,7 @@ final class AISessionController: ObservableObject {
             if requestWasSpoken {
                 let line = Self.spokenFailure(m)
                 followUpListenArmed = true
+                followUpAsks = false
                 HandsFreeCoordinator.shared?.holdMicForReply()
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
@@ -160,6 +161,10 @@ final class AISessionController: ObservableObject {
 
     /// After this spoken reply finishes, listen for a follow-up without “Hey Kiki”.
     var followUpListenArmed = false
+    /// The line she is about to say (or is saying) asks you something.
+    private(set) var followUpAsks = false
+    /// When she last asked what to play: the next request is read as the answer.
+    private var musicChoiceAskedAt: Date?
     /// True while a "Hey Kiki" command is being spoken.
     private(set) var handsFreeActive = false
     /// Stop the hands-free microphone (another way of talking to Kiki took over, or the session was cancelled).
@@ -168,6 +173,12 @@ final class AISessionController: ObservableObject {
     var finishHandsFree: () -> Void = {}
 
     func handsFreeBegan() {
+        // "Hey Kiki" while she is still working on the last request: drop it and listen. Nothing more is said for it,
+        // and there is no follow-up listen left over from it.
+        followUpListenArmed = false
+        followUpAsks = false
+        ducker.dropAnswerHold()
+        if snapshot.stage.isBusy { cancel() }
         resetTask?.cancel()
         work?.cancel()
         voice.cancel()
@@ -187,7 +198,7 @@ final class AISessionController: ObservableObject {
         guard handsFreeActive else { return }
         handsFreeActive = false
         // Only "Hey Kiki" and then nothing: close quietly rather than showing an error.
-        if text.isEmpty { dismiss(); onGaveUp?() } else { voiceFinished(text) }
+        if text.isEmpty { musicChoiceAskedAt = nil; dismiss(); onGaveUp?() } else { voiceFinished(text) }
     }
     var onGaveUp: (() -> Void)?
 
@@ -201,6 +212,7 @@ final class AISessionController: ObservableObject {
         guard pro?.isUnlocked != false else { return }
         leaveHandsFree()
         stopHandsFree()
+        ducker.dropAnswerHold()
         resetTask?.cancel()
         work?.cancel()
         front = ContextReader.frontApp() ?? front
@@ -239,6 +251,9 @@ final class AISessionController: ObservableObject {
 
     func startTyping() {
         leaveHandsFree()
+        // Typing is the answer now: no follow-up microphone over it.
+        followUpListenArmed = false
+        ducker.releaseAnswerHold()
         resetTask?.cancel()
         voice.cancel()
         if snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
@@ -251,6 +266,7 @@ final class AISessionController: ObservableObject {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         leaveHandsFree()
+        ducker.releaseAnswerHold()
         resetTask?.cancel()
         voice.cancel()
         if front == nil { front = ContextReader.frontApp() }
@@ -279,6 +295,8 @@ final class AISessionController: ObservableObject {
 
     func cancel() {
         followUpListenArmed = false
+        followUpAsks = false
+        ducker.releaseAnswerHold()
         leaveHandsFree()
         voice.cancel()
         work?.cancel(); work = nil
@@ -399,6 +417,34 @@ final class AISessionController: ObservableObject {
             await runFixedAnswer(line, detail: "Clock")
             return
         }
+        // The answer to "What would you like to hear?".
+        if let asked = musicChoiceAskedAt {
+            musicChoiceAskedAt = nil
+            if Date().timeIntervalSince(asked) < MusicChoice.answerLifetime {
+                switch MusicChoice.answer(data.utterance) {
+                case .play(let query):
+                    lastPlanSource = "music-answer"
+                    await runPro(.control([.playMusic(query, app: nil)]), provider: provider, availability: availability)
+                    return
+                case .next:
+                    lastPlanSource = "music-answer"
+                    await runPro(.control([.media(.next)]), provider: provider, availability: availability)
+                    return
+                case .keep:
+                    lastPlanSource = "music-answer"
+                    await runFixedAnswer(MusicChoice.keepReply, detail: "Music")
+                    return
+                case .unrelated: break
+                }
+            }
+        }
+        // "Play another song": ask which, rather than search for the words "another song".
+        if MusicChoice.isVagueChange(data.utterance) {
+            lastPlanSource = "music-ask"
+            askedWhatToPlay()
+            await runFixedAnswer(MusicChoice.question, detail: "Music")
+            return
+        }
         // Pro requests (capture, clipboard memory, briefs, modes, replies) are handled before the free actions.
         if let intent = ProIntentRouter.route(data.utterance) {
             lastPlanSource = "pro"
@@ -492,7 +538,10 @@ final class AISessionController: ObservableObject {
 
     private func speak(_ text: String, thenListen: Bool) {
         // Kiki's replies use her own voice and no other (limits are applied in ProController.say).
-        followUpListenArmed = thenListen
+        followUpAsks = HandsFreePolicy.asksQuestion(text)
+        followUpListenArmed = thenListen || followUpAsks
+        // The line that confirms music she just started must not pause it again.
+        if data.startedMusic { ducker.leaveMusicForNextLine() }
         pro?.say(text)
     }
 
@@ -501,8 +550,20 @@ final class AISessionController: ObservableObject {
         guard followUpListenArmed else { return }
         if pro?.voice.isSpeaking == true { return }
         followUpListenArmed = false
-        guard prefs.handsFree else { return }
-        HandsFreeCoordinator.shared?.listenForFollowUp()
+        let asking = followUpAsks
+        followUpAsks = false
+        guard prefs.handsFree, let coordinator = HandsFreeCoordinator.shared,
+              HandsFreePolicy.offersFollowUp(pausedByKiki: ducker.isActive, musicPlaying: ducker.notchIsPlaying(), asking: asking)
+        else { ducker.releaseAnswerHold(); return }
+        coordinator.listenForFollowUp(timeout: asking ? HandsFreePolicy.answerWindow : HandsFreePolicy.followUpWindow)
+    }
+
+    /// She has asked what to play: read the next request as the answer.
+    func askedWhatToPlay() { musicChoiceAskedAt = Date() }
+
+    /// Her line is starting: a question keeps the music paused until you have answered it.
+    func replyStarted() {
+        if followUpListenArmed, followUpAsks, prefs.handsFree { ducker.holdForAnswer() }
     }
 
     // MARK: Approval

@@ -96,7 +96,7 @@ extension AppDelegate {
         let m = island.model
         let r = island.islandScreenRect, f = island.panelFrame
         var o: [String: Any] = [
-            "presentation": "\(m.presentation)", "contentKind": "\(m.contentKind)", "style": m.style.rawValue,
+            "presentation": "\(m.presentation)", "contentKind": "\(m.contentKind)", "style": m.style.rawValue, "panelTab": m.panelTab.rawValue, "opensPanel": m.opensPanel,
             "notch": ["hasNotch": m.notch.hasNotch, "width": m.notch.width, "height": m.notch.height],
             "islandRect": [r.minX, r.minY, r.width, r.height], "panelFrame": [f.minX, f.minY, f.width, f.height],
             "ignoresMouseEvents": island.ignoresMouseEvents,
@@ -313,6 +313,12 @@ extension AppDelegate {
                     openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .meet)
                 }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
+            case "panel":   // heykiki://dev/panel/commands|music|timer|saved|ask: the click-to-open panel on that tab
+                // Tab first, then open, the order the click and the shortcut use.
+                if let tab = parts.dropFirst().first.flatMap(CommandPanelTab.init(rawValue:)) { island.model.panelTab = tab }
+                island.model.expand(pinned: true, wantsKeyFocus: true, panel: true)
+            case "panel-ask":   // heykiki://dev/panel-ask?text=...: the same path as Return in the panel's Ask box
+                if let text = Self.queryArgs(url)("text") { askFromPanel(text) }
             case "track": island.devTrackMouse()   // heykiki://dev/track: hover/click-through from the cursor's real position
             case "expand":   // heykiki://dev/expand|off: open (pinned) or close the Island without the mouse
                 if parts.dropFirst().first == "off" { island.model.collapse() } else { island.model.expand(pinned: true, wantsKeyFocus: false) }

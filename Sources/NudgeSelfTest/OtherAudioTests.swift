@@ -39,6 +39,12 @@ func otherAudioTests() {
         check(starts, "follow-up: \u{201C}\(said)\u{201D} starts music")
     }
 
+    // Echo cancellation changes the microphone's setup as it opens. It may be reopened a few times for that, not forever.
+    var limiter = MicReopenLimiter()
+    for n in 1...MicReopenLimiter.limit { check(limiter.allow(at: 100 + Double(n)), "mic: reopen \(n) after a setup change") }
+    check(!limiter.allow(at: 105) && !limiter.allow(at: 108), "mic: stops reopening when the setup keeps changing")
+    check(limiter.allow(at: 101 + MicReopenLimiter.window), "mic: allowed again once things have been quiet")
+
     check(HandsFreePolicy.wakeWindowOverlap >= 1 && HandsFreePolicy.wakeWindowOverlap < HandsFreePolicy.wakeWindow / 2,
           "wake: back-to-back requests overlap by about the length of \u{201C}Hey Kiki\u{201D}")
 }

@@ -72,6 +72,22 @@ public enum CommandTile: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// What the row does, in a few words.
+    public var hint: String {
+        switch self {
+        case .searchWeb: return "Look anything up"
+        case .openApp: return "Any app on this Mac"
+        case .playMusic: return "Songs and controls"
+        case .focusTimer: return "5 to 50 minutes"
+        case .saveNote: return "Keep a thought"
+        case .browserTabs: return "See what\u{2019}s open"
+        case .settings: return "Make it yours"
+        }
+    }
+
+    /// The Commands list is this many rows wide.
+    public static let columns = 2
+
     /// Shortcut shown on the tile, if HeyKiki already has one.
     public var shortcut: String? {
         switch self {
@@ -105,7 +121,15 @@ public enum CommandTile: String, CaseIterable, Sendable, Identifiable {
 public enum CommandPanelKeys {
     /// Open morph (spring response). Closing is a little quicker (`IslandMorphTiming`).
     public static let openMs = 400
-    public static let hints = "\u{2190}\u{2192} select  \u{21B5} run  \u{2318}\u{21E7}[ ] tabs  esc close"
+    /// Only the keys that do something on this tab.
+    public static func hints(for tab: CommandPanelTab) -> String {
+        let shared = "\u{2318}\u{21E7}[ ] tabs  esc close"
+        switch tab {
+        case .commands: return "\u{2191}\u{2193} select  \u{21B5} run  " + shared
+        case .ask: return "\u{21B5} send  " + shared
+        case .music, .timer, .saved: return shared
+        }
+    }
     public static let timerPresets = [5, 15, 25, 50]
 }
 

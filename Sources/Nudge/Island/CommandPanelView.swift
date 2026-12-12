@@ -32,13 +32,17 @@ struct CommandPanelView: View {
     @LocalState private var selected = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The narrow card beside a screen edge has room for one column.
+    private var columns: Int { model.style.isSide ? 1 : CommandTile.columns }
+
     var body: some View {
         VStack(spacing: 10) {
             tabs
             bodyForTab
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             HStack {
                 Spacer(minLength: 0)
-                Text(CommandPanelKeys.hints)
+                Text(CommandPanelKeys.hints(for: model.panelTab))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.white.opacity(0.38))
             }
@@ -48,6 +52,7 @@ struct CommandPanelView: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { searchFocused = true }
+        .onChange(of: query) { _, _ in selected = 0 }
         .onChange(of: model.panelTab) { _, _ in
             query = ""; selected = 0
             DispatchQueue.main.async { searchFocused = true }
@@ -65,6 +70,8 @@ struct CommandPanelView: View {
             if searchFocused { return .ignored }
             moveSelection(1); return .handled
         }
+        .onKeyPress(.upArrow) { moveRow(-1) }
+        .onKeyPress(.downArrow) { moveRow(1) }
         .onKeyPress(.return) {
             if searchFocused { return .ignored }
             runSelection(); return .handled
@@ -162,38 +169,28 @@ struct CommandPanelView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white)
                 .focused($searchFocused)
+                .onSubmit { runSelection() }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.08)))
             let tiles = CommandTile.matching(query)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
-                ForEach(Array(tiles.enumerated()), id: \.element.id) { i, tile in
-                    tileView(tile, selected: i == selected)
-                        .onTapGesture { selected = i; run(tile) }
+            if tiles.isEmpty {
+                Text("No command called that. Try the Ask tab.")
+                    .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.5)).padding(.top, 8)
+            } else {
+                // Scrolls only if a small panel can't hold every row: nothing is ever cut off.
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 6) {
+                        ForEach(Array(tiles.enumerated()), id: \.element.id) { i, tile in
+                            CommandRow(tile: tile, selected: i == selected)
+                                .onHover { if $0 { selected = i } }
+                                .onTapGesture { selected = i; run(tile) }
+                        }
+                    }
                 }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
-    }
-
-    private func tileView(_ tile: CommandTile, selected: Bool) -> some View {
-        VStack(spacing: 8) {
-            KikiIcon(symbol: tile.symbol, size: 21)
-                .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.10)))
-            Text(tile.title)
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            if let s = tile.shortcut {
-                Text(s).font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(Color.white.opacity(0.4))
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 88)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(selected ? 0.10 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(Color.white.opacity(selected ? 0.35 : 0.08), lineWidth: 1))
-        .accessibilityLabel(tile.title)
     }
 
     private var musicTab: some View {
@@ -332,6 +329,13 @@ struct CommandPanelView: View {
         selected = ((selected + delta) % count + count) % count
     }
 
+    /// Up and down work from the search field too: a single line has no other use for them.
+    private func moveRow(_ delta: Int) -> KeyPress.Result {
+        guard model.panelTab == .commands else { return .ignored }
+        moveSelection(delta * columns)
+        return .handled
+    }
+
     private func runSelection() {
         switch model.panelTab {
         case .ask: sendAsk()
@@ -366,6 +370,51 @@ struct CommandPanelView: View {
         model.panelAnswer = ""
         actions.ask(text)
         askDraft = ""
+    }
+}
+
+/// One command: a white line icon on a small glass tile, its name and what it does. No colour: the row you're on
+/// is picked out by light alone.
+private struct CommandRow: View {
+    let tile: CommandTile
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 11) {
+            KikiIcon(symbol: tile.symbol, size: 16, weight: 1.6)
+                .foregroundStyle(Color.white.opacity(selected ? 1 : 0.86))
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.white.opacity(selected ? 0.22 : 0.13), Color.white.opacity(selected ? 0.09 : 0.04)],
+                                         startPoint: .top, endPoint: .bottom)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [Color.white.opacity(selected ? 0.34 : 0.18), Color.white.opacity(0.04)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tile.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.95))
+                Text(tile.hint)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.white.opacity(selected ? 0.60 : 0.40))
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            if let s = tile.shortcut {
+                Text(s).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.white.opacity(0.45))
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.08)))
+            }
+        }
+        .padding(.leading, 6).padding(.trailing, 9)
+        .frame(height: 42)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(selected ? 0.09 : 0.035)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(Color.white.opacity(selected ? 0.24 : 0.06), lineWidth: 0.75))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tile.title + ", " + tile.hint)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

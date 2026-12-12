@@ -41,6 +41,8 @@ public enum WakeWord {
         while i < t.count {
             if joined.contains(t[i].word) { end = t[i].range.upperBound }
             else if i + 1 < t.count, greetings.contains(t[i].word), names.contains(t[i + 1].word) || t[i + 1].word == "kijiye" { end = t[i + 1].range.upperBound }
+            // "Hey KG". Not after "a": "a kg of rice" is no wake phrase.
+            else if i + 1 < t.count, greetings.contains(t[i].word), t[i].word != "a", t[i + 1].word == "kg" { end = t[i + 1].range.upperBound }
             else if i + 1 < t.count, t[i].word == "play", strongNames.contains(t[i + 1].word) { end = t[i + 1].range.upperBound }
             else if i + 2 < t.count, greetings.contains(t[i].word) || t[i].word == "play", halves.contains(t[i + 1].word), halves.contains(t[i + 2].word) { end = t[i + 2].range.upperBound }
             i += 1

@@ -38,3 +38,21 @@ public enum OtherAudio {
     /// reopen the microphone each time.
     public static let echoReleaseDelay: TimeInterval = 20
 }
+
+/// The microphone's engine says its setup changed: how often it may be reopened before something is wrong.
+///
+/// Opening it with echo cancellation changes the setup once. Answering that by opening echo cancellation again
+/// changed it again, forever, cutting into the music every two seconds.
+public struct MicReopenLimiter: Equatable, Sendable {
+    public static let limit = 3
+    public static let window: TimeInterval = 10
+    private var times: [TimeInterval] = []
+    public init() {}
+
+    public mutating func allow(at now: TimeInterval) -> Bool {
+        times.removeAll { now - $0 >= Self.window }
+        guard times.count < Self.limit else { return false }
+        times.append(now)
+        return true
+    }
+}

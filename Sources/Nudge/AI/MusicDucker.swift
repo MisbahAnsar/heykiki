@@ -19,9 +19,43 @@ final class MusicDucker {
     private var keyHandsOffUntil = Date.distantPast
     private var pausing: Task<Void, Never>?
     private var resumeTask: Task<Void, Never>?
+    private var leavesNextLine = false
+    /// Set while she waits for the answer to a question: nothing starts the music again until then.
+    private var answerHold: Task<Void, Never>?
+
+    /// Her next spoken line leaves the music as it is (she is confirming the song she just started).
+    func leaveMusicForNextLine() { leavesNextLine = true }
+    /// Asked once as a line starts: whether to talk over the music instead of pausing it.
+    func takeLeaveMusic() -> Bool {
+        defer { leavesNextLine = false }
+        return leavesNextLine
+    }
 
     /// Something is paused by us (or is being paused right now).
     var isActive: Bool { !pausedPlayers.isEmpty || pausedViaNotch || pausedWithKey || pausing != nil }
+
+    /// She is asking you something: the music stays paused until you answer or she stops waiting. Lets go by itself
+    /// after a while, so a follow-up that never happens can't leave the music stopped.
+    func holdForAnswer() {
+        resumeTask?.cancel(); resumeTask = nil
+        answerHold?.cancel()
+        answerHold = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            if !Task.isCancelled { self?.releaseAnswerHold() }
+        }
+    }
+
+    /// No answer is coming after all: bring the music back.
+    func releaseAnswerHold() {
+        guard answerHold != nil else { return }
+        dropAnswerHold()
+        scheduleResume()
+    }
+
+    /// The answer is being heard: from here the listening session decides when the music returns.
+    func dropAnswerHold() {
+        answerHold?.cancel(); answerHold = nil
+    }
 
     var pausedNames: String { pausedPlayers.isEmpty ? "the music" : pausedPlayers.map(\.name).joined(separator: " and ") }
 
@@ -39,6 +73,7 @@ final class MusicDucker {
     /// Call when Kiki starts listening.
     func pause() {
         resumeTask?.cancel(); resumeTask = nil   // talking again before the music came back: keep it paused
+        leavesNextLine = false
         if isActive { return }
         pausing = Task { [weak self] in
             guard let self else { return }
@@ -91,7 +126,7 @@ final class MusicDucker {
 
     /// Call when the request is finished (or waiting on you): music comes back once Kiki has stopped talking too.
     func scheduleResume() {
-        guard isActive, resumeTask == nil else { return }
+        guard isActive, resumeTask == nil, answerHold == nil else { return }
         resumeTask = Task { [weak self] in
             guard let self else { return }
             await self.pausing?.value
@@ -99,8 +134,10 @@ final class MusicDucker {
             for _ in 0..<100 where self.isSpeaking() && !Task.isCancelled { try? await Task.sleep(nanoseconds: 250_000_000) }
             if Task.isCancelled { return }
             for p in self.pausedPlayers where await Self.state(p.bundle) == "paused" {   // not if you already restarted it yourself
+                if Task.isCancelled { return }   // you started talking again: stay paused, and remember that we paused it
                 _ = await Self.script("tell application id \"\(p.bundle)\" to play", bundle: p.bundle)
             }
+            if Task.isCancelled { return }
             if self.pausedViaNotch { self.notchCommand(.play) }
             if self.pausedWithKey { _ = MediaKeys.send(MediaKeys.play) }
             self.pausedPlayers = []; self.pausedViaNotch = false; self.pausedWithKey = false; self.resumeTask = nil
@@ -109,6 +146,7 @@ final class MusicDucker {
 
     /// The request itself controls the music (pause, play, skip, play a song): leave it exactly as that command made it.
     func cancelResume() {
+        dropAnswerHold()
         resumeTask?.cancel(); resumeTask = nil
         pausedPlayers = []; pausedViaNotch = false; pausedWithKey = false
         keyHandsOffUntil = Date().addingTimeInterval(8)

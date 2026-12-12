@@ -21,7 +21,7 @@ extension AISessionController {
                 return
             }
         }
-        if intent.requiresPro, let msg = pro.lockedMessage(for: intent.feature) { send(.fail(msg, recoverable: false)); return }
+        if intent.requiresPro, let msg = pro.lockedMessage(for: intent.feature, named: intent.lockName) { send(.fail(msg, recoverable: false)); return }
         if case .draftReply = intent, !availability.isAvailable {
             send(.fail(availability.reason ?? "The model is unavailable.", recoverable: true)); return
         }
@@ -114,6 +114,7 @@ extension AISessionController {
                 }
                 var opened: [String] = [], missing: [String] = []
                 for (i, a) in actions.enumerated() {
+                    try Task.checkCancellation()   // "Hey Kiki" stopped this request part way
                     do {
                         if case .openApp(let name) = a {
                             // Several apps in a row: launch them one after another without waiting for each to settle.
@@ -140,6 +141,7 @@ extension AISessionController {
                     let list = opened.count <= 1 ? opened.joined() : opened.dropLast().joined(separator: ", ") + " and " + opened.last!
                     results.insert("Opened \(list).", at: 0)
                 }
+                try Task.checkCancellation()
                 if !missing.isEmpty { results.append("I couldn't find \(missing.joined(separator: " or ")).") }
                 if opened.isEmpty && results.count == missing.count && !missing.isEmpty { throw StepFailure(message: results.joined(separator: " "), recoverable: false) }
                 s.data.startedMusic = actions.contains(where: \.startsMusic)

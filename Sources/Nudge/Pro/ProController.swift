@@ -88,22 +88,20 @@ final class ProController: ObservableObject {
     func allows(_ gate: PlanGate) -> Bool { PlanGate.allows(gate, tier: planTier) }
 
     /// A friendly message when `feature` is locked, nil when it may run.
-    func lockedMessage(for feature: ProFeature) -> String? {
+    func lockedMessage(for feature: ProFeature, named name: String? = nil) -> String? {
         refreshStatus()
         guard !isUnlocked else { return nil }
-        if status == .basic {
-            return "\(feature.title) is in HeyKiki Pro. Upgrade at heykiki.lol, then paste your license key in Settings › Pro."
-        }
-        return "\(feature.title) is part of HeyKiki Pro. Start your 7-day free trial at heykiki.lol, then paste your license key in Settings › Pro."
+        return ProLock.message(name ?? feature.title, basic: status == .basic)
     }
 
     // MARK: Speaking
 
     /// Kiki speaks `text` in her own voice and no other. Limits: free app 5,000 characters a month; a trial key 20,000
     /// for the trial; a paid key unlimited. Over a limit (or with her voice switched off) she stays quiet; the text is still shown.
-    func say(_ text: String) {
+    /// Her voice is Pro. `sample` is the "Hear Kiki" button, where hearing it is how you decide.
+    func say(_ text: String, sample: Bool = false) {
         lastSpoken = text
-        guard prefs.proVoice else { return }
+        guard prefs.proVoice, sample || allows(.voiceOut) else { return }
         let t = trialInfo()
         let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
                                               freeUsedThisMonth: freeVoice.usedThisMonth())
@@ -113,7 +111,7 @@ final class ProController: ObservableObject {
 
     /// Queue another sentence of the same reply. Does not cut off the line that is already playing.
     func sayNext(_ text: String) {
-        guard prefs.proVoice else { return }
+        guard prefs.proVoice, allows(.voiceOut) else { return }
         let t = trialInfo()
         let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
                                               freeUsedThisMonth: freeVoice.usedThisMonth())
@@ -171,7 +169,7 @@ final class ProController: ObservableObject {
 
     func hearKiki() {
         post?(IslandNotice(id: "kiki-voice", symbol: "waveform", title: "Kiki", subtitle: "Say hi", tone: .positive, duration: 4, isTransient: false))
-        say(KikiPersona.intro(name: memory.firstName))
+        say(KikiPersona.intro(name: memory.firstName), sample: true)
     }
 
     /// First time after the welcome tour: Kiki introduces itself once.

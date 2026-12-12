@@ -60,6 +60,7 @@ final class ActionRunner {
     /// - Returns: a short past-tense description ("Paused the music.").
     @discardableResult
     func perform(_ a: RuleAction, ruleID: String? = nil, settle: Bool = true) async throws -> String {
+        if a.startsMusic { HandsFreeCoordinator.shared?.expectMusic() }
         switch a {
         case .notify(let t):
             post(IslandNotice(id: "rule.\(ruleID ?? "now").\(UUID().uuidString.prefix(4))", symbol: "bolt.fill", title: t, subtitle: ruleID == nil ? "" : "Kiki rule",
@@ -179,10 +180,12 @@ final class ActionRunner {
         var acted: [String] = []
         for p in targets {
             if m == .pause, await Self.state(p.bundle) == "paused" { continue }   // nothing to do there
+            try Task.checkCancellation()
             _ = await Self.scriptResult("tell application id \"\(p.bundle)\" to \(verb)", bundle: p.bundle)
             try? await Task.sleep(nanoseconds: 400_000_000)
             if m == .pause || m == .play {
                 let want = m == .pause ? "paused" : "playing"
+                try Task.checkCancellation()   // "Hey Kiki" may have paused it since: don't ask again
                 if await Self.state(p.bundle) != want {   // once more: some players ignore the first request while buffering
                     _ = await Self.scriptResult("tell application id \"\(p.bundle)\" to \(verb)", bundle: p.bundle)
                     try? await Task.sleep(nanoseconds: 500_000_000)
@@ -193,7 +196,8 @@ final class ActionRunner {
         }
         if m == .pause { viaNotch() }   // also quiet anything else the notch is showing
         if acted.isEmpty { return "Nothing was playing." }
-        return "\(done) \(acted.joined(separator: " and "))."
+        // "Paused Spotify", but "Skipped to the next song on Spotify".
+        return "\(done) \(m == .next || m == .previous ? "on " : "")\(acted.joined(separator: " and "))."
     }
 
     // MARK: Websites: reuse the tab if it's already open
@@ -390,10 +394,13 @@ final class ActionRunner {
     private func spotifyPlay(_ query: String, url: URL) async throws {
         try await openAndWait(url)
         guard let enc = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let link = URL(string: "spotify:search:\(enc)") else { throw MacControlError.songNotFound(query) }
+        try Task.checkCancellation()
         NSWorkspace.shared.open(link)
-        try? await Task.sleep(nanoseconds: 3_500_000_000)
+        try await Task.sleep(nanoseconds: 3_500_000_000)   // throws when "Hey Kiki" stops the request: no press
         guard TextInjector.hasPermission else { throw MacControlError.noPermission }
-        guard await SpotifyDriver.playTopResult(query: query) else { throw MacControlError.songNotFound(query) }
+        let pressed = await SpotifyDriver.playTopResult(query: query)
+        try Task.checkCancellation()
+        guard pressed else { throw MacControlError.songNotFound(query) }
     }
 
     static func script(_ src: String) async -> Bool {
@@ -452,28 +459,47 @@ enum SpotifyDriver {
         let ax = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        for _ in 0..<10 {   // the page needs a moment to build its accessibility tree and show the results
+        for attempt in 0..<12 {   // the page needs a moment to build its accessibility tree and show the results
+            if Task.isCancelled { return false }
             var buttons: [(label: String, el: AXUIElement)] = []
             var seen = 0
             collect(ax, depth: 0, into: &buttons, seen: &seen)
-            var win: CGRect = .zero
-            var w: CFTypeRef?
-            if AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w) == .success, let w { win = frame(w as! AXUIElement) }
+            let win = window(of: ax)
             if win.height > 0 {
                 let upper = win.minY + win.height * 0.6
-                // Wait until results for this search are on screen (a row or card mentions the query's first word).
+                // Wait until results for this search are on screen (a row or card mentions the query's first word). A
+                // mood or a misspelling may match no title: after a few seconds take the results that are there.
                 let word = query.lowercased().split(separator: " ").first.map(String.init) ?? ""
                 let loaded = buttons.contains { $0.label.lowercased().contains(word) && $0.label.lowercased().hasPrefix("play ") }
-                if loaded || word.isEmpty {
+                let waited = attempt >= 6
+                if loaded || waited || word.isEmpty {
                     if let top = buttons.first(where: { $0.label.lowercased() == "play" && frame($0.el).minY < upper && frame($0.el).midY > win.minY + win.height * 0.2 })
-                        ?? buttons.first(where: { $0.label.lowercased().hasPrefix("play ") && !$0.label.lowercased().contains("pause") }) {
+                        ?? buttons.first(where: {
+                            let l = $0.label.lowercased()
+                            return l.hasPrefix("play ") && !l.contains("pause") && (loaded || word.isEmpty || l.contains(" by "))
+                        }) {
                         if AXUIElementPerformAction(top.el, kAXPressAction as CFString) == .success { return true }
                     }
                 }
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
+        Log.app.error("Spotify: no play button found (window \(Int(window(of: ax).height)) pt high)")
         return false
+    }
+
+    /// Spotify's window. "Focused" is empty while another app has the keyboard, so the main and first windows count too.
+    private static func window(of app: AXUIElement) -> CGRect {
+        for name in [kAXFocusedWindowAttribute, kAXMainWindowAttribute, kAXWindowsAttribute] {
+            var v: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, name as CFString, &v) == .success, let v else { continue }
+            if let list = v as? [AXUIElement] {
+                if let first = list.first { return frame(first) }
+            } else {
+                return frame(v as! AXUIElement)
+            }
+        }
+        return .zero
     }
 
     private static func attr(_ e: AXUIElement, _ a: String) -> String {

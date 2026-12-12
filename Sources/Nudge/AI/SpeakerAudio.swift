@@ -80,6 +80,21 @@ final class EchoMonitor {
         refresh()
     }
 
+    /// Kiki is about to start music. Cancel it from its first note: reopening the microphone as it starts would leave
+    /// her deaf to "Hey Kiki" just then. Switches off again as usual if nothing plays.
+    func expectSound() {
+        guard SpeakerAudio.builtInSpeakers, !needed || release != nil else { return }
+        release?.invalidate()
+        releaseLater()
+        set(true)
+    }
+
+    private func releaseLater() {
+        release = Timer.scheduledTimer(withTimeInterval: OtherAudio.echoReleaseDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.release = nil; self?.set(false) }
+        }
+    }
+
     private func listen(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) {
         guard let listener else { return }
         var a = SpeakerAudio.address(selector)
@@ -101,9 +116,7 @@ final class EchoMonitor {
             release?.invalidate(); release = nil
             set(false)   // headphones: stop straight away
         } else if needed, release == nil {
-            release = Timer.scheduledTimer(withTimeInterval: OtherAudio.echoReleaseDelay, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.release = nil; self?.set(false) }
-            }
+            releaseLater()
         }
     }
 

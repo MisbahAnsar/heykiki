@@ -27,6 +27,11 @@ func planTests() {
     check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Ask"], "panel: tabs")
     check(CommandPanelKeys.openMs >= 350 && CommandPanelKeys.openMs <= 450, "panel: open/close is a morph, not a snap")
     check(CommandTile.matching("").count == CommandTile.allCases.count, "panel: all tiles")
+    check(ProLock.isLock(ProLock.message("Spoken alerts", basic: true)) && ProLock.isLock(ProLock.message("Spoken alerts", basic: false)), "lock: both wordings are recognised")
+    check(!ProLock.isLock("I couldn't open the app."), "lock: an ordinary failure isn't a lock")
+    check(ProIntentRouter.route("every weekday at 6pm remind me to stretch")?.lockName == "Making your own rules", "lock: rules are called rules")
+    check(CommandTile.allCases.allSatisfy { !$0.hint.isEmpty && $0.hint.count <= 24 }, "panel: every row says what it does, in one line")
+    check(CommandPanelKeys.hints(for: .commands).contains("select") && !CommandPanelKeys.hints(for: .music).contains("select"), "panel: key hints match the tab")
     check(CommandTile.matching("search").contains(.searchWeb) && CommandTile.matching("zzz").isEmpty, "panel: tile search")
     check(CommandPanelTab.commands.next(1) == .music && CommandPanelTab.ask.next(1) == .commands, "panel: wrap tabs")
     check(PreferredMusicApp.resolved(preference: .automatic, spotifyPresent: false, musicPresent: true,

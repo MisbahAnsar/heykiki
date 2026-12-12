@@ -127,14 +127,30 @@ private func handsFreePolicyTests() {
     check(P.pause(i) == .screenLocked, "hands-free: paused while the screen is locked")
     i = ready; i.asleep = true
     check(P.pause(i) == .asleep, "hands-free: paused while asleep")
+    // "Hey Kiki" interrupts her: the microphone stays open while she talks and while she works on a request.
     i = ready; i.kikiSpeaking = true
-    check(P.pause(i) == .kikiSpeaking, "hands-free: never listens to Kiki herself")
-    i = ready; i.inCooldown = true
-    check(P.pause(i) == .kikiSpeaking, "hands-free: short cooldown after she stops")
-    for st in [AIStage.listening, .transcribing, .thinking, .planning, .running, .needsApproval] {
+    check(P.shouldListen(i), "hands-free: \u{201C}Hey Kiki\u{201D} works while she is talking")
+    i.inCooldown = true
+    check(P.shouldListen(i), "hands-free: and right after she stops")
+    i = ready; i.kikiSpeaking = true; i.lineHasWakePhrase = true
+    check(P.pause(i) == .kikiSpeaking, "hands-free: never wakes to her own \u{201C}Hey Kiki\u{201D}")
+    i = ready; i.inCooldown = true; i.lineHasWakePhrase = true
+    check(P.pause(i) == .kikiSpeaking, "hands-free: nor to its echo just after")
+    i = ready; i.lineHasWakePhrase = true
+    check(P.shouldListen(i), "hands-free: listens again once that line is over")
+    check(WakeWord.match("Just say Hey Kiki, then ask.") != nil && WakeWord.match("Playing Spotify.") == nil
+          && WakeWord.match("It's 5:33 PM.") == nil, "hands-free: her ordinary replies don't count as the wake phrase")
+    for st in [AIStage.thinking, .planning, .running] {
+        i = ready; i.stage = st
+        check(P.shouldListen(i), "hands-free: \u{201C}Hey Kiki\u{201D} interrupts a session that is \(st.rawValue)")
+    }
+    for st in [AIStage.listening, .transcribing, .needsApproval] {
         i = ready; i.stage = st
         check(P.pause(i) == .kikiBusy, "hands-free: paused while a session is \(st.rawValue)")
     }
+    check(P.offersFollowUp(pausedByKiki: false, musicPlaying: false), "hands-free: follow-up in a quiet room")
+    check(!P.offersFollowUp(pausedByKiki: true, musicPlaying: false), "hands-free: no follow-up that keeps music paused")
+    check(!P.offersFollowUp(pausedByKiki: false, musicPlaying: true), "hands-free: no follow-up that pauses the music again")
     for st in [AIStage.idle, .completed, .failed, .cancelled] {
         i = ready; i.stage = st
         check(P.shouldListen(i), "hands-free: listens again once a session is \(st.rawValue)")
@@ -151,7 +167,8 @@ private func handsFreePolicyTests() {
     i = ready; i.capturing = true; i.enabled = false
     check(P.pause(i) == .off, "hands-free: turning it off ends even a command")
     // The first reason given is the one a user would want to read.
-    var many = P.Inputs(enabled: true, micAuthorized: false, kikiSpeaking: true, screenLocked: true, asleep: true, inMeeting: true)
+    var many = P.Inputs(enabled: true, micAuthorized: false, kikiSpeaking: true, screenLocked: true, asleep: true, inMeeting: true,
+                        lineHasWakePhrase: true)
     check(P.pause(many) == .needsPermission, "hands-free: missing access is reported first")
     many.micAuthorized = true
     check(P.pause(many) == .asleep, "hands-free: then sleep, lock, speaking, busy, meeting")
@@ -263,6 +280,8 @@ private func wakePhraseTests() {
     check(WakeWord.match("so I said hey kiki what's the weather") == "what's the weather", "wake: mid-sentence wake phrase")
     check(WakeWord.match("hey kiki hey kiki stop") == "stop", "wake: the last wake phrase starts the command")
     check(WakeWord.match("what time is it") == nil && WakeWord.match("hey there") == nil, "wake: no wake phrase, nothing")
+    check(WakeWord.match("Hey KG play another music") == "play another music", "wake: Kiki heard as KG")
+    check(WakeWord.match("buy a kg of rice") == nil && WakeWord.match("Hey Siri play music") == nil, "wake: a weight and another assistant don't wake her")
 }
 
 private func quickAnswerTests() {
@@ -334,4 +353,50 @@ func chatRaceTests() async {
     (r, secs) = await timed(3, stream([]))
     check(r == "" && secs < 0.5, "chat race: empty stream ends at once (caller treats empty as fallback)")
     check(ChatRequest.firstTokenTimeout == 6, "chat race: first-token timeout is 6s")
+}
+
+/// "Play another music": she asks which, waits for the answer, and plays that.
+func musicChoiceTests() {
+    for s in ["play another music", "Play another music.", "play another song", "Hey Kiki, play another music", "play some other music",
+              "play a different song", "play something else", "change the song", "change the music", "can you play another song please",
+              "put on another song", "play another", "another song", "something else", "i don't like this song"] {
+        check(MusicChoice.isVagueChange(s), "music choice: vague change “\(s)”")
+    }
+    for s in ["next song", "skip", "play music", "play Blinding Lights", "play another song by Arijit Singh", "play new york state of mind",
+              "another one bites the dust", "pause the music", "what time is it", "change it to formal"] {
+        check(!MusicChoice.isVagueChange(s), "music choice: not vague “\(s)”")
+    }
+    check(MusicChoice.isVagueChange(MusicChoice.question) == false, "music choice: her question isn't a request")
+    check(HandsFreePolicy.asksQuestion(MusicChoice.question), "music choice: her question is waited on")
+
+    func play(_ s: String, _ q: String) { check(MusicChoice.answer(s) == .play(q), "music choice: “\(s)” plays \(q) (got \(MusicChoice.answer(s)))") }
+    play("Arijit Singh.", "arijit singh")
+    play("something by Arijit Singh", "arijit singh")
+    play("play Blinding Lights", "blinding lights")
+    play("how about some lofi", "lofi")
+    play("um, romantic songs please", "romantic songs")
+    play("something romantic", "romantic")
+    for s in ["anything", "you pick", "surprise me", "play something", "the next one", "any song", "play some music"] {
+        check(MusicChoice.answer(s) == .next, "music choice: “\(s)” skips (got \(MusicChoice.answer(s)))")
+    }
+    for s in ["never mind", "Nothing.", "leave it", "no thanks"] {
+        check(MusicChoice.answer(s) == .keep, "music choice: “\(s)” keeps the song")
+    }
+    for s in ["what time is it", "pause the music", "set a timer for 5 minutes", "open Safari", "yes", "who sang this"] {
+        check(MusicChoice.answer(s) == .unrelated, "music choice: “\(s)” is a new request (got \(MusicChoice.answer(s)))")
+    }
+
+    check(MusicChoice.asksWhatToPlay("What kind of music would you like next?"), "music choice: the model's question is recognised")
+    check(MusicChoice.asksWhatToPlay("Sure. Which song should I play?"), "music choice: which song")
+    check(!MusicChoice.asksWhatToPlay("Should I save that as a reminder, or as a note in Apple Notes?"), "music choice: other questions aren't about music")
+    check(!MusicChoice.asksWhatToPlay("Playing that song now."), "music choice: a statement isn't a question")
+
+    typealias P = HandsFreePolicy
+    check(P.offersFollowUp(pausedByKiki: true, musicPlaying: false, asking: true), "hands-free: a question is waited on with the music paused")
+    check(P.offersFollowUp(pausedByKiki: false, musicPlaying: true, asking: true), "hands-free: a question is waited on over music")
+    check(P.asksQuestion("What would you like to hear?  "), "question: trailing space")
+    check(P.asksQuestion("Did you mean “Blinding Lights?”"), "question: closing quote")
+    check(!P.asksQuestion("Playing Spotify."), "question: statement")
+    check(!P.asksQuestion("You asked what time? It is five."), "question: only the end counts")
+    check(P.answerWindow > P.followUpWindow, "question: more time to answer than to add something")
 }

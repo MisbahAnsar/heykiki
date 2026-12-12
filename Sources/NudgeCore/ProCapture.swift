@@ -396,6 +396,14 @@ public enum ProIntent: Equatable, Sendable {
         }
     }
 
+    /// What to call it when it's locked, where the feature's own name would be wrong.
+    public var lockName: String? {
+        switch self {
+        case .createRule, .ruleRequest, .listRules, .deleteRule, .toggleRule: return "Making your own rules"
+        default: return nil
+        }
+    }
+
     public var title: String {
         switch self {
         case .capture(let c): return c.kind == .reminder ? "Add a reminder" : (c.kind == .note ? "Save a note" : "Remember a promise")

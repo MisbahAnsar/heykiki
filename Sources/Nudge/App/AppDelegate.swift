@@ -112,13 +112,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // While Kiki's reply plays, pause Spotify and YouTube. YouTube is paused with the system
         // media key (the same event as the keyboard play button), never by controlling the browser.
         pro.voice.onSpeakStarted = { [weak self] in
-            guard let self, self.prefs.pauseMusicWhileTalking else { return }
+            guard let self else { return }
+            let overMusic = self.ai.ducker.takeLeaveMusic()
+            guard self.prefs.pauseMusicWhileTalking, !overMusic else { return }
             self.ai.ducker.pause()
             self.ai.ducker.pauseOtherApps()
+            self.ai.replyStarted()
         }
         let voiceFailed = pro.voice.onFailure
         pro.voice.onFailure = { [weak self] why in
             voiceFailed?(why)
+            self?.ai.ducker.releaseAnswerHold()
             self?.ai.ducker.resumeAfterReply()
         }
         pro.voice.onFinished = { [weak self] in
@@ -214,6 +218,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 startVoice: { [weak self] in self?.ai.startVoice() },
                 finishListening: { [weak self] in self?.ai.finishListening() },
                 startTyping: { [weak self] in self?.ai.startTyping() },
+                openPlan: { [weak self] in
+                    self?.ai.dismiss()
+                    SettingsRouter.shared.tab = .pro
+                    self?.openPreferences()
+                },
                 submit: { [weak self] t in self?.ai.submit(text: t) },
                 cancel: { [weak self] in self?.ai.cancel() },
                 approve: { [weak self] in self?.ai.approve() },
@@ -224,12 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 viewResult: { [weak self] in self?.ai.viewResult() },
                             holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }),
             commandPanel: CommandPanelActions(
-                ask: { [weak self] text in
-                    guard let self else { return }
-                    self.island.model.panelThinking = true
-                    self.island.model.panelAnswer = ""
-                    self.ai.submit(text: text)
-                },
+                ask: { [weak self] text in self?.askFromPanel(text) },
                 startVoice: { [weak self] in self?.ai.startVoice() },
                 openPlan: { [weak self] in
                     SettingsRouter.shared.tab = .pro
@@ -584,6 +588,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func toggleIsland() { island.model.toggleFromHotKey() }
     func perform(_ c: MediaCommand) { media.perform(c) }
+
+    /// Return in the panel's Ask box.
+    func askFromPanel(_ text: String) {
+        island.model.panelThinking = true
+        island.model.panelAnswer = ""
+        ai.submit(text: text)
+    }
 
     func openPreferences() {
         if preferencesWindow == nil {

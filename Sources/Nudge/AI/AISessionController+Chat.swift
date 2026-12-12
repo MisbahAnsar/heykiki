@@ -26,6 +26,8 @@ extension AISessionController {
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
             let turn = await s.cloudTurn(prompt: prompt)
+            // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
+            try Task.checkCancellation()
             var reply: String?
             var acted = false
             if let turn {
@@ -53,6 +55,7 @@ extension AISessionController {
                     }
                 }
             }
+            try Task.checkCancellation()
             guard var reply, !reply.isEmpty else {
                 throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true)
             }
@@ -60,6 +63,7 @@ extension AISessionController {
                 reply += " I can't check live information, so double-check that."
             }
             s.chat.add(question: question, answer: reply)
+            if !acted, MusicChoice.asksWhatToPlay(reply) { s.askedWhatToPlay() }
             s.data.output = reply
             s.data.result = AIResult(title: "Kiki", body: reply)
             s.data.spoken = speakAloud ? ChatPrompt.spoken(reply) : ""
@@ -118,7 +122,7 @@ extension AISessionController {
     @MainActor
     fileprivate func performValidated(_ v: KikiValidated) async -> String? {
         // Same Pro lock as the keyword commands (runPro): a cloud tool call is not a way around it.
-        if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature) { return msg }
+        if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature, named: intent.lockName) { return msg }
         switch v {
         case .ask(let q): return q
         case .timer(let minutes):
@@ -138,10 +142,14 @@ extension AISessionController {
             guard let runner else { return nil }
             do {
                 for a in acts {
+                    try Task.checkCancellation()
                     _ = try await runner.perform(a)
+                    try Task.checkCancellation()
                     if a.startsMusic { data.startedMusic = true }
                 }
                 return KikiTool.spoken(v)
+            } catch is CancellationError {
+                return nil
             } catch {
                 Log.app.error("action failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
                 return nil
