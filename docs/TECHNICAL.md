@@ -76,6 +76,7 @@ Spotify login and no Spotify API:
   while a press is pending). If the tab didn't change, it reverts and shows the hint. Pausing or
   playing in Brave itself is picked up on the next 2 s poll.
 - **Artwork**:
+  - Apple Music gives no artwork URL, so it uses the same optional lookup described below.
   - With Brave's JavaScript allowed, HeyKiki uses the largest `navigator.mediaSession` artwork.
   - Otherwise, if **Look up album artwork** is on (default; Settings › Music), HeyKiki asks Apple's public
     iTunes Search API once per song with only the normalized title and first artist

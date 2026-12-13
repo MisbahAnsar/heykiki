@@ -19,6 +19,10 @@ class ScriptablePlayerSource: MediaSource {
 
     let d: Descriptor
     var name: String { d.name }
+    /// For a player that gives no artwork URL (Apple Music): the optional "Look up album artwork" setting.
+    var artworkLookup = false {
+        didSet { if artworkLookup && !oldValue, let current { lookupArtwork(for: current) } }
+    }
     var onEvent: ((MediaSourceEvent) -> Void)?
     private var observers: [NSObjectProtocol] = []
     private var distributedObserver: NSObjectProtocol?
@@ -172,6 +176,7 @@ class ScriptablePlayerSource: MediaSource {
     private func publish(_ item: NowPlaying) {
         current = item
         onEvent?(.update(item))
+        lookupArtwork(for: item)
         // Low-frequency drift correction only while playing (events cover play/pause/track changes).
         if item.isPlaying && !screensAsleep {
             if driftTimer == nil {
@@ -185,6 +190,18 @@ class ScriptablePlayerSource: MediaSource {
         } else {
             driftTimer?.invalidate()
             driftTimer = nil
+        }
+    }
+
+    /// Same lookup the Brave tab uses: title and artist only, cached (a cached cover answers at once).
+    private func lookupArtwork(for item: NowPlaying) {
+        guard !d.hasArtworkURL, artworkLookup, item.artworkURL == nil, !item.title.isEmpty else { return }
+        ArtworkLookup.shared.lookup(title: item.title, artist: item.artist) { [weak self] url in
+            guard let self, let url, var cur = self.current, cur.title == item.title, cur.artist == item.artist,
+                  cur.artworkURL == nil else { return }
+            cur.artworkURL = url
+            self.current = cur
+            self.onEvent?(.update(cur))
         }
     }
 

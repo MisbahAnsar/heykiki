@@ -55,6 +55,11 @@ let p = ScriptParsing.parsePlayer(out, source: .spotify, instanceID: "spotify", 
 check(p?.title == "Song" && p?.duration == 215 && p?.elapsed == 12.5 && p?.isPlaying == true, "spotify parse")
 check(p?.artworkURL?.host == "i.scdn.co", "spotify artwork url")
 check(ScriptParsing.parsePlayer("stopped", source: .spotify, instanceID: "s", durationIsMilliseconds: true) == nil, "stopped -> nil")
+// Apple Music answers in the same shape: no artwork line, seconds not milliseconds, decimals in the user's locale.
+let am = ScriptParsing.parsePlayer("paused\nSong\nArtist\nAlbum\n215,5\n12,25\n\nABC123", source: .appleMusic, instanceID: "music",
+                                   durationIsMilliseconds: false)
+check(am?.title == "Song" && am?.artist == "Artist" && am?.status == .paused && am?.duration == 215.5 && am?.elapsed == 12.25
+      && am?.artworkURL == nil && am?.trackID == "ABC123", "apple music: state parsed")
 
 // Activity priority
 let notice = IslandNotice(symbol: "bell", title: "N")
@@ -134,6 +139,25 @@ check(MeetingLinks.find(in: [nil, "Room 4", "Join: https://meet.google.com/abc-d
 check(MeetingLinks.find(in: ["https://us02web.zoom.us/j/123456789?pwd=abc"])?.host == "us02web.zoom.us", "calendar: Zoom link")
 check(MeetingLinks.find(in: ["<https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=y>"])?.host == "teams.microsoft.com", "calendar: Teams link")
 check(MeetingLinks.find(in: ["https://example.com/meeting", nil]) == nil, "calendar: no false positive")
+// Join links exactly as invites carry them (URL field, location or notes), per service.
+for (name, text, link, service) in [
+    ("Meet in Google Calendar notes", "Join with Google Meet: https://meet.google.com/abc-defg-hij\nLearn more about Meet at: https://support.google.com/a/users/answer/9282720", "https://meet.google.com/abc-defg-hij", "Meet"),
+    ("Meet nickname", "https://meet.google.com/lookup/abcd1234?authuser=0", "https://meet.google.com/lookup/abcd1234", "Meet"),
+    ("Zoom invite", "Join Zoom Meeting\nhttps://us06web.zoom.us/j/81234567890?pwd=Q2xhc3NpY1Bhc3M.1\n\nMeeting ID: 812 3456 7890", "https://us06web.zoom.us/j/81234567890?pwd=Q2xhc3NpY1Bhc3M.1", "Zoom"),
+    ("Zoom encoded passcode", "https://zoom.us/j/81234567890?pwd=ab%2Bcd%3D&from=addon", "https://zoom.us/j/81234567890?pwd=ab%2Bcd%3D&from=addon", "Zoom"),
+    ("Zoom at the end of a sentence", "We meet on https://zoom.us/j/81234567890.", "https://zoom.us/j/81234567890", "Zoom"),
+    ("Zoom webinar", "https://us02web.zoom.us/w/87654321098", "https://us02web.zoom.us/w/87654321098", "Zoom"),
+    ("Zoom personal room", "https://acme.zoom.us/my/jane.doe", "https://acme.zoom.us/my/jane.doe", "Zoom"),
+    ("Zoom for Government", "https://acme.zoomgov.com/j/1601234567", "https://acme.zoomgov.com/j/1601234567", "Zoom"),
+    ("Teams classic", "Join the meeting <https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%22x%22%7d>", "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%22x%22%7d", "Teams"),
+    ("Teams short link", "Join: https://teams.microsoft.com/meet/23456789012345?p=AbCdEf123gh\nMeeting ID: 234 567 890 123 45", "https://teams.microsoft.com/meet/23456789012345?p=AbCdEf123gh", "Teams"),
+    ("Teams free", "https://teams.live.com/meet/9312345678901?p=AbC123", "https://teams.live.com/meet/9312345678901?p=AbC123", "Teams"),
+] {
+    let found = MeetingLinks.find(in: [nil, nil, text])
+    check(found?.absoluteString == link && MeetingLinks.service(for: found) == service, "calendar: \(name) link (got \(found?.absoluteString ?? "none"))")
+}
+check(MeetingLinks.find(in: ["https://zoom.us/pricing", "https://teams.microsoft.com/downloads", "https://meet.google.com/"]) == nil,
+      "calendar: ordinary pages of those sites are not join links")
 check(MeetingLinks.timeUntil(Date().addingTimeInterval(299)) == "in 5 min", "calendar: time until")
 
 

@@ -467,8 +467,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySourcePreferences() {
         toggle(prefs.spotifyEnabled, name: "Spotify") { SpotifySource() }
-        toggle(prefs.appleMusicEnabled, name: "Music") { MusicSource() }
         let enhanced = prefs.spotifyWebEnhanced, lookup = prefs.artworkLookup
+        toggle(prefs.appleMusicEnabled, name: "Music") { MusicSource() }
+        (media.source(named: "Music") as? MusicSource)?.artworkLookup = lookup
         toggle(prefs.spotifyWebEnabled, name: "Spotify Web") { SpotifyWebSource(enhanced: enhanced, artworkLookup: lookup) }
         if let web = media.source(named: "Spotify Web") as? SpotifyWebSource {
             web.enhanced = enhanced

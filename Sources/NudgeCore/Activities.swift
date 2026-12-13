@@ -131,9 +131,10 @@ public enum DownloadFilter {
 
 public enum MeetingLinks {
     private static let patterns = [
-        #"https://meet\.google\.com/[a-z0-9\-]+"#,
-        #"https://([a-z0-9\-]+\.)?zoom\.us/(j|my|w)/[A-Za-z0-9\-?=&./_]+"#,
-        #"https://teams\.microsoft\.com/l/meetup-join/[^\s"<>]+"#,
+        #"https://meet\.google\.com/(lookup/)?[a-z0-9\-]+"#,
+        #"https://([a-z0-9\-]+\.)?(zoom\.us|zoomgov\.com)/(j|my|w|s)/[A-Za-z0-9\-?=&./_%+]+"#,
+        // Teams sends both the long "meetup-join" link and the newer short "/meet/<id>?p=" one.
+        #"https://teams\.(microsoft\.com|cloud\.microsoft)/(l/meetup-join|meet)/[^\s"<>]+"#,
         #"https://teams\.live\.com/meet/[^\s"<>]+"#,
     ]
 
@@ -142,7 +143,9 @@ public enum MeetingLinks {
         for text in texts.compactMap({ $0 }) where !text.isEmpty {
             for p in patterns {
                 if let r = text.range(of: p, options: [.regularExpression, .caseInsensitive]) {
-                    if let u = URL(string: String(text[r])) { return u }
+                    // A link that ends a sentence or sits in brackets must not keep that punctuation.
+                    let link = String(text[r]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;)]"))
+                    if let u = URL(string: link) { return u }
                 }
             }
         }
@@ -163,7 +166,7 @@ public extension MeetingLinks {
     static func service(for url: URL?) -> String? {
         guard let host = url?.host?.lowercased() else { return nil }
         if host == "meet.google.com" { return "Meet" }
-        if host.hasSuffix("zoom.us") { return "Zoom" }
+        if host.hasSuffix("zoom.us") || host.hasSuffix("zoomgov.com") { return "Zoom" }
         if host.hasPrefix("teams.") { return "Teams" }
         return nil
     }

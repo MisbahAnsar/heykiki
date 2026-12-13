@@ -359,7 +359,7 @@ private struct MediaTab: View {
                 Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, HeyKiki clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs HeyKiki in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
                     .kfont(10).foregroundStyle(.secondary)
                 Toggle("Look up album artwork", isOn: $prefs.artworkLookup)
-                Text("When the tab only shows \u{201C}Track \u{2022} Artist\u{201D}, HeyKiki looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
+                Text("For Apple Music, and when the Brave tab only shows \u{201C}Track \u{2022} Artist\u{201D}, HeyKiki looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")
                     .kfont(10).foregroundStyle(.secondary)
             }
         }
