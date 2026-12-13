@@ -53,7 +53,8 @@ enum TextInjector {
         let before = pb.changeCount
         suppressClipboardUntil = Date().addingTimeInterval(3)
         if let app = NSRunningApplication(processIdentifier: pid), !app.isActive { app.activate() }
-        sendKey(8, command: true)   // 8 = C
+        // While Kiki's own panel has the keyboard, the keys have to go straight to the other app.
+        sendKey(8, command: true, to: NSApp.keyWindow == nil ? nil : pid)   // 8 = C
         var text: String?
         for _ in 0..<12 {   // up to ~0.6 s for the app to answer
             try? await Task.sleep(nanoseconds: 50_000_000)
@@ -97,12 +98,12 @@ enum TextInjector {
         return true
     }
 
-    private static func sendKey(_ key: CGKeyCode, command: Bool) {
+    private static func sendKey(_ key: CGKeyCode, command: Bool, to pid: pid_t? = nil) {
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down)
             if command { e?.flags = .maskCommand }
-            e?.post(tap: .cghidEventTap)
+            if let pid { e?.postToPid(pid) } else { e?.post(tap: .cghidEventTap) }
         }
     }
 

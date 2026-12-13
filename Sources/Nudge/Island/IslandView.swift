@@ -262,7 +262,11 @@ private struct IslandContent: View {
                         CompactMediaView(item: m, layout: layout, attached: attached)
                     }
                 case (_, .assistant(.session(let s))?):
-                    Wings(layout: layout, attached: attached) { AICompactLeading(s: s) } trailing: { AICompactTrailing(s: s) }
+                    if scene.contentKind == .looking {
+                        LookingBanner(layout: layout, attached: attached, reduceMotion: model.reduceMotion)
+                    } else {
+                        Wings(layout: layout, attached: attached) { AICompactLeading(s: s) } trailing: { AICompactTrailing(s: s) }
+                    }
                 case (_, .assistant(let a)?):
                     CompactAssistantView(phase: a, layout: layout, attached: attached)
                 case (_, .none):

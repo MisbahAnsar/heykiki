@@ -15,6 +15,12 @@ struct AIControls {
     var retry: () -> Void = {}
     var dismiss: () -> Void = {}
     var viewResult: () -> Void = {}
+    /// Under an answer: copy it, type it into the app you came from, keep it as a note.
+    var reply = ReplyActions()
+    /// Open the tapped option, or answer "Do you want a reminder?".
+    var pickChoice: (Int) -> Void = { _ in }
+    var answerOffer: (Bool) -> Void = { _ in }
+    var openScreenSettings: () -> Void = {}
     /// The open answer is hovered or being scrolled (true) or let go (false): holds the controller's auto-reset (5.5).
     var holdDismiss: (Bool) -> Void = { _ in }
 }
@@ -85,16 +91,12 @@ struct AISessionView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            if answerFits {
-                replyMark
+            if isProLock || s.isLooking {
+                KikiIcon(symbol: isProLock ? "lock.fill" : "eye", size: 18)
+                    .foregroundStyle(Color.white)
+                    .frame(width: 26, height: 26)
             } else {
-                ZStack {
-                    Circle().fill((isProLock ? Kiki.sun : s.stage.tint).opacity(0.18)).frame(width: 26, height: 26)
-                    Image(systemName: isProLock ? "lock.fill" : s.stage.symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isProLock ? Kiki.sun : s.stage.tint)
-                        .contentTransition(.symbolEffect(.replace))
-                }
+                replyMark
             }
             VStack(alignment: .leading, spacing: 1) {
                 if answerFits {
@@ -122,6 +124,8 @@ struct AISessionView: View {
 
     /// Asking for something that is in Pro isn't an error.
     private var isProLock: Bool { s.stage == .failed && ProLock.isLock(s.errorMessage ?? "") }
+
+    private var isLimit: Bool { s.stage == .failed && ServerRefusal.isLimit(s.errorMessage ?? "") }
 
     /// Kiki asked you something: the card offers to take your answer.
     private var asksYou: Bool { s.stage == .completed && HandsFreePolicy.asksQuestion(answerText) }
@@ -151,9 +155,7 @@ struct AISessionView: View {
                     .scaledToFit()
                     .foregroundStyle(Color.white)
             } else {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(aiAccent)
+                KikiIcon(symbol: "sparkles", size: 16).foregroundStyle(Color.white)
             }
         }
         .frame(width: 18, height: 18)
@@ -168,10 +170,10 @@ struct AISessionView: View {
         case .transcribing: return "Listening"
         case .thinking: return "Thinking"
         case .planning: return "Plan"
-        case .running: return s.currentStep?.title ?? "Working"
+        case .running: return s.isLooking ? AISnapshot.lookingDetail : (s.currentStep?.title ?? "Working")
         case .needsApproval: return s.approval?.title ?? "Approval needed"
         case .completed: return s.result?.title ?? "Done"
-        case .failed: return isProLock ? "That one is in Pro" : "Something went wrong"
+        case .failed: return isProLock ? "That one is in Pro" : (isLimit ? "Limit reached" : "Something went wrong")
         case .cancelled: return "Cancelled"
         }
     }
@@ -196,7 +198,10 @@ struct AISessionView: View {
         switch s.stage {
         case .idle: EmptyView()
         case .listening where s.typing:
-            TypingField(submit: ai.submit)
+            VStack(alignment: .leading, spacing: 8) {
+                TypingField(submit: ai.submit)
+                if !s.listed.isEmpty { ChoiceList(choices: s.listed, pick: ai.pickChoice) }
+            }
         case .listening, .transcribing:
             VStack(alignment: .leading, spacing: 8) {
                 VoiceWaveform(level: s.level, tint: aiAccent, bars: 34, height: 28).frame(maxWidth: .infinity)
@@ -210,7 +215,7 @@ struct AISessionView: View {
             VStack(alignment: .leading, spacing: 10) {
                 quote
                 HStack(spacing: 8) {
-                    ThinkingIndicator(tint: aiAccent, size: 14)
+                    ThinkingIndicator(tint: .white, size: 14)
                     Text("Choosing an action…").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.6))
                 }
             }
@@ -228,13 +233,23 @@ struct AISessionView: View {
         case .completed:
             // Short replies read as Kiki speaking; longer ones wrap, scroll inside the Island's max size and fade at
             // the edges; very long ones open on a summary.
-            AnswerView(text: answerText, large: answerFits, showAll: showAll, reduceMotion: reduceMotion,
-                       onScroll: answerScrolled)
+            VStack(alignment: .leading, spacing: 8) {
+                if let choices = s.result?.choices, !choices.isEmpty {
+                    Text(answerText)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ChoiceList(choices: choices, pick: ai.pickChoice)
+                } else {
+                    AnswerView(text: answerText, large: answerFits, showAll: showAll, reduceMotion: reduceMotion,
+                               onScroll: answerScrolled)
+                }
+                if s.result?.needsScreenAccess == true { ScreenAccessPrompt(open: ai.openScreenSettings) }
+            }
         case .failed:
             VStack(alignment: .leading, spacing: 6) {
                 if let f = s.failedStep {
-                    Label(f.title, systemImage: "xmark.circle.fill")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.orange.opacity(0.9))
+                    Text(f.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white.opacity(0.45))
                 }
                 Text(s.errorMessage ?? "Unknown error")
                     .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.82))
@@ -301,6 +316,10 @@ struct AISessionView: View {
                 Spacer()
                 PillButton(title: "Close", symbol: nil, action: ai.dismiss)
                 PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: ai.openPlan)
+            case .failed where isLimit && (s.errorMessage ?? "").contains("Upgrade to Pro"):
+                Spacer()
+                PillButton(title: "Close", symbol: nil, action: ai.dismiss)
+                PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: ai.openPlan)
             case .failed:
                 PillButton(title: "Type", symbol: "keyboard", action: ai.startTyping)
                 Spacer()
@@ -320,8 +339,22 @@ struct AISessionView: View {
 
 extension AISessionView {
     @ViewBuilder fileprivate func answerFooter(compact: Bool) -> some View {
+        if s.result?.offer != nil {
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                PillButton(title: "No thanks", symbol: nil) { ai.answerOffer(false) }
+                PillButton(title: "Set reminder", symbol: "checkmark", prominent: true) { ai.answerOffer(true) }
+            }
+        } else {
+            answerButtons(compact: compact)
+        }
+    }
+
+    @ViewBuilder private func answerButtons(compact: Bool) -> some View {
         HStack(spacing: 8) {
-            if !answerText.isEmpty && (!answerFits || answerText.contains("`")) {
+            if s.result?.isAnswer == true {
+                ReplyButtons(actions: ai.reply, compact: compact)
+            } else if !answerText.isEmpty && (!answerFits || answerText.contains("`")) {
                 CopyAnswerButton(text: answerText, compact: compact)
             }
             if answerHasSummary {
@@ -330,7 +363,7 @@ extension AISessionView {
                     .accessibilityHint(showAll ? "Shows the summary again" : "Shows the whole answer")
             }
             Spacer(minLength: 0)
-            if !answerFits {
+            if !answerFits && !(compact && s.result?.isAnswer == true) {
                 let title = s.result?.filePath != nil ? "Show in Finder" : "View result"
                 if compact {
                     Button(action: ai.viewResult) {
@@ -399,7 +432,7 @@ private struct TypingField: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
-            Text("Explain selected text · explain what I copied · summarize a folder · diagnose an error")
+            Text("Explain selected text · look at my screen · summarize a folder · diagnose an error")
                 .font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.4)).lineLimit(2)
         }
         .onAppear { DispatchQueue.main.async { focused = true } }
@@ -435,11 +468,11 @@ private struct Timeline: View {
     @ViewBuilder private func icon(_ st: StepStatus) -> some View {
         switch st {
         case .pending: Circle().stroke(Color.white.opacity(0.25), lineWidth: 1.5).frame(width: 10, height: 10)
-        case .running: ThinkingIndicator(tint: aiAccent, size: 12)
-        case .completed: Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.green)
-        case .failed: Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.orange)
-        case .awaitingApproval: Image(systemName: "hand.raised.circle.fill").font(.system(size: 12)).foregroundStyle(AIStage.needsApproval.tint)
-        case .cancelled: Image(systemName: "minus.circle.fill").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.4))
+        case .running: ThinkingIndicator(tint: .white, size: 12)
+        case .completed: KikiIcon(symbol: "checkmark", size: 12, weight: 2.4).foregroundStyle(Color.white.opacity(0.9))
+        case .failed: KikiIcon(symbol: "xmark", size: 11, weight: 2.4).foregroundStyle(Color.white.opacity(0.9))
+        case .awaitingApproval: Circle().fill(Color.white).frame(width: 8, height: 8)
+        case .cancelled: Circle().stroke(Color.white.opacity(0.4), lineWidth: 1.5).frame(width: 10, height: 10)
         }
     }
 }
@@ -450,7 +483,7 @@ private struct ProgressBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12))
-                Capsule().fill(aiAccent).frame(width: max(4, g.size.width * value))
+                Capsule().fill(Color.white.opacity(0.9)).frame(width: max(4, g.size.width * value))
             }
         }
         .frame(height: 4)
@@ -513,7 +546,7 @@ struct PillButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
+                if let symbol { KikiIcon(symbol: symbol, size: 12, weight: 2.2) }
                 Text(title).font(.system(size: 11.5, weight: .semibold))
             }
             .padding(.horizontal, 11).frame(height: 24)
@@ -529,11 +562,15 @@ struct PillButton: View {
 struct AICompactLeading: View {
     let s: AISnapshot
     var body: some View {
-        Image(systemName: s.stage.symbol)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(s.stage.tint)
-            .symbolRenderingMode(.hierarchical)
-            .contentTransition(.symbolEffect(.replace))
+        if s.isLooking {
+            KikiIcon(symbol: "eye", size: 14, weight: 2).foregroundStyle(Color.white)
+        } else {
+            Image(systemName: s.stage.symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(s.stage.tint)
+                .symbolRenderingMode(.hierarchical)
+                .contentTransition(.symbolEffect(.replace))
+        }
     }
 }
 

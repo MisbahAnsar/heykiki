@@ -36,8 +36,11 @@ public enum PlanCatalog {
     public static let proMonthlyPrice = "14.99"
     public static let proYearlyPrice = "144"
 
-    public static let basicChatPerDay = 40
-    public static let proChatPerDay = 160
+    /// Daily limits the server enforces (website/lib/limits.ts holds the same numbers and the monthly ones).
+    public static let basicChatPerDay = 60
+    public static let proChatPerDay = 200
+    public static let basicVisionPerDay = 15
+    public static let proVisionPerDay = 50
 
     /// Resolve a tier from Dodo product id, metadata `plan`, entitlement name, and whether this Mac already had Pro.
     public static func resolve(productID: String?, metadataPlan: String?, entitlement: String?,

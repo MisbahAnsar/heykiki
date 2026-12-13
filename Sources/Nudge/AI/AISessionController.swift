@@ -25,6 +25,10 @@ final class AISessionController: ObservableObject {
     var plan: [PlannedStep] = []
     var data = TaskData(utterance: "")
     var front: ContextReader.FrontApp?
+    /// "See screen" was used for this request (the button or ⌃⌥S).
+    var screenAsked = false
+    /// The app the last answer was about, for its Insert button after the card has closed.
+    var answerApp: ContextReader.FrontApp?
     private var resetTask: Task<Void, Never>?
     /// Kiki Pro (voice, memory, capture…). Set by the app; nil only in tools that build a bare controller.
     var pro: ProController?
@@ -114,6 +118,8 @@ final class AISessionController: ObservableObject {
             return
         }
         snapshot = machine.snapshot
+        // While she listens for which one you want, keep the list on screen.
+        if snapshot.stage == .listening || snapshot.stage == .transcribing, askedRecently { snapshot.listed = askedCard?.snapshot.result?.choices ?? [] }
         if snapshot.stage == .needsApproval || snapshot.stage.isTerminal || snapshot.stage == .idle { ducker.scheduleResume() }
         onChange?(snapshot)
         // Say failures out loud when you spoke the request, after the error card opens.
@@ -165,6 +171,11 @@ final class AISessionController: ObservableObject {
     private(set) var followUpAsks = false
     /// When she last asked what to play: the next request is read as the answer.
     private var musicChoiceAskedAt: Date?
+    /// The list she last showed and the reminder she last offered, for "the second one" and "yes".
+    var pendingChoices: (list: [KikiChoice], at: Date)?
+    var pendingOffer: (offer: ReminderOffer, at: Date)?
+    /// The card that asked, so it can come back if she hears nothing.
+    var askedCard: TaskMachine?
     /// True while a "Hey Kiki" command is being spoken.
     private(set) var handsFreeActive = false
     /// Stop the hands-free microphone (another way of talking to Kiki took over, or the session was cancelled).
@@ -198,7 +209,11 @@ final class AISessionController: ObservableObject {
         guard handsFreeActive else { return }
         handsFreeActive = false
         // Only "Hey Kiki" and then nothing: close quietly rather than showing an error.
-        if text.isEmpty { musicChoiceAskedAt = nil; dismiss(); onGaveUp?() } else { voiceFinished(text) }
+        if text.isEmpty {
+            musicChoiceAskedAt = nil
+            if restoreAskedCard() { return }
+            dismiss(); onGaveUp?()
+        } else { voiceFinished(text) }
     }
     var onGaveUp: (() -> Void)?
 
@@ -262,16 +277,18 @@ final class AISessionController: ObservableObject {
     }
 
     /// Text request (keyboard fallback, or developer tests). `pasted` is extra text such as an error log.
-    func submit(text: String, pasted: String? = nil, spoken: Bool = false) {
+    func submit(text: String, pasted: String? = nil, spoken: Bool = false, seeScreen: Bool = false) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         leaveHandsFree()
         ducker.releaseAnswerHold()
         resetTask?.cancel()
         voice.cancel()
-        if front == nil { front = ContextReader.frontApp() }
+        // A new request looks at the app you're in now, not the one from the card still on screen.
+        if front == nil || snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
         send(.submitText(t, activeApp: front?.name))
         requestWasSpoken = spoken
+        screenAsked = seeScreen
         begin(utterance: t, pasted: pasted)
     }
 
@@ -283,6 +300,7 @@ final class AISessionController: ObservableObject {
         }
         send(.finalTranscript(text))
         requestWasSpoken = true
+        screenAsked = false
         begin(utterance: text, pasted: nil)
     }
 
@@ -358,8 +376,12 @@ final class AISessionController: ObservableObject {
 
     /// How long this finished card stays: scaled to the answer's length (Session 3's `AnswerFormatting`).
     private var autoResetDelay: TimeInterval {
-        AnswerFormatting.dismissDelay(forAnswer: snapshot.result?.body ?? snapshot.errorMessage ?? "")
+        // A list or a question is waiting for your answer: give it longer.
+        if let r = snapshot.result, !r.choices.isEmpty || r.offer != nil { return 45 }
+        return AnswerFormatting.dismissDelay(forAnswer: snapshot.result?.body ?? snapshot.errorMessage ?? "")
     }
+
+    func restartDismissTimer() { if snapshot.stage.isTerminal { scheduleAutoReset() } }
 
     private func scheduleAutoReset(after delay: Double? = nil) {
         resetTask?.cancel()
@@ -417,6 +439,9 @@ final class AISessionController: ObservableObject {
             await runFixedAnswer(line, detail: "Clock")
             return
         }
+        // "Open the second one", "yes": the answer to a list or a reminder question.
+        if await runPendingAnswer(provider: provider, availability: availability) { return }
+        guard !Task.isCancelled else { return }
         // The answer to "What would you like to hear?".
         if let asked = musicChoiceAskedAt {
             musicChoiceAskedAt = nil
@@ -445,6 +470,34 @@ final class AISessionController: ObservableObject {
             await runFixedAnswer(MusicChoice.question, detail: "Music")
             return
         }
+        // A list to pick from, or a reminder to offer, when the sentence isn't already a command.
+        if !screenAsked, data.pasted == nil {
+            switch ProIntentRouter.route(data.utterance) {
+            case nil:
+                if let ask = ResourceAsk.parse(data.utterance) {
+                    lastPlanSource = "options"
+                    await runOptions(ask)
+                    return
+                }
+                if let offer = PlanStatement.parse(data.utterance) {
+                    lastPlanSource = "offer"
+                    // "Write a note to …" isn't one of the capture phrases: save it here, then ask.
+                    if let text = offer.note { await runNoteThenOffer(QuickCapture(kind: .note, title: text), offer: offer, provider: provider) }
+                    else { await runOffer(offer) }
+                    return
+                }
+            case .capture(let note)? where note.kind == .note:
+                if let offer = PlanStatement.parse(data.utterance) {
+                    lastPlanSource = "offer"
+                    await runNoteThenOffer(note, offer: offer, provider: provider)
+                    return
+                }
+            default: break
+            }
+        }
+        // Questions about your screen or the text you selected, and "… and save a note".
+        if await runAboutScreen(provider: provider, availability: availability) { return }
+        guard !Task.isCancelled else { return }
         // Pro requests (capture, clipboard memory, briefs, modes, replies) are handled before the free actions.
         if let intent = ProIntentRouter.route(data.utterance) {
             lastPlanSource = "pro"
@@ -523,6 +576,7 @@ final class AISessionController: ObservableObject {
         let result = data.result ?? AIResult(title: "Done", body: "")
         if !data.keepLast, let o = data.output ?? data.reply ?? data.result?.body, !o.isEmpty { lastOutput = (o, Date()) }
         send(.complete(result))
+        rememberQuestion(result, card: machine)
         let toSay: String
         if let line = data.spoken, !line.isEmpty { toSay = line }
         else if prefs.aiSpeakResponses { toSay = result.body }

@@ -73,6 +73,14 @@ public struct AIResult: Equatable, Sendable {
     public var body: String
     /// When set, "View result" reveals this file instead of opening the result panel.
     public var filePath: String?
+    /// A reply from Kiki: the card offers Copy, Insert and Save as note.
+    public var isAnswer = false
+    /// The request wanted to see the screen and macOS hasn't allowed it: the card offers to turn it on.
+    public var needsScreenAccess = false
+    /// Things to pick from: nothing is opened until one is chosen.
+    public var choices: [KikiChoice] = []
+    /// "Do you want me to set a reminder?": the card offers yes and no.
+    public var offer: ReminderOffer?
     public init(title: String, body: String, filePath: String? = nil) {
         self.title = title; self.body = body; self.filePath = filePath
     }
@@ -94,6 +102,8 @@ public struct AISnapshot: Equatable, Sendable {
     public var activeApp: String?
     /// Keyboard fallback: the user is typing the request instead of speaking.
     public var typing = false
+    /// The list still on the table while she listens for which one you want.
+    public var listed: [KikiChoice] = []
 
     public init() {}
 

@@ -30,6 +30,42 @@ struct CompactMediaView: View {
     }
 }
 
+/// The banner under the closed notch while Kiki takes and reads one picture of the screen.
+struct LookingBanner: View {
+    let layout: IslandLayout
+    let attached: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        if attached {
+            VStack(spacing: 0) {
+                Wings(layout: layout, attached: true) {
+                    KikiIcon(symbol: "eye", size: 15).foregroundStyle(Color.white)
+                } trailing: {
+                    ProcessingSpinner(reduceMotion: reduceMotion)
+                }
+                title.frame(height: layout.size.height - layout.notchInset - 4)
+            }
+        } else {
+            HStack(spacing: 10) {
+                KikiIcon(symbol: "eye", size: 16).foregroundStyle(Color.white)
+                title
+                Spacer(minLength: 4)
+                ProcessingSpinner(reduceMotion: reduceMotion)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: layout.size.height)
+        }
+    }
+
+    private var title: some View {
+        Text(AISnapshot.lookingDetail)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+    }
+}
+
 struct MediaBumpView: View {
     let item: NowPlaying
     let layout: IslandLayout

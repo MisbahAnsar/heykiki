@@ -226,7 +226,10 @@ public enum RuleDescriber {
         case .notify(let t): return "show “\(t)” in the notch"
         case .speak(let t): return "say “\(t)”"
         case .media(let m): return m == .play ? "play music" : (m == .pause ? "pause the music" : (m == .next ? "skip to the next song" : "go back a song"))
-        case .volume(let v): return v == nil ? "mute your Mac" : (v == ActionClauseParser.unmute ? "unmute your Mac" : "set the volume to \(v!)%")
+        case .volume(let v):
+            if v == ActionClauseParser.louder { return "turn the volume up" }
+            if v == ActionClauseParser.quieter { return "turn the volume down" }
+            return v == nil ? "mute your Mac" : (v == ActionClauseParser.unmute ? "unmute your Mac" : "set the volume to \(v!)%")
         case .startTimer(let m): return "start a \(m)-minute focus timer"
         case .openApp(let n): return "open \(n)"
         case .openURL(let u): return "open \(u.replacingOccurrences(of: "https://", with: ""))"
@@ -274,7 +277,7 @@ public enum RuleValidator {
         for a in r.actions {
             switch a {
             case .notify(let t), .speak(let t): if t.trimmingCharacters(in: .whitespaces).isEmpty || t.count > 200 { return "The message is empty or too long." }
-            case .volume(let v): if let v, v != ActionClauseParser.unmute, !(0...100).contains(v) { return "Volume must be between 0 and 100." }
+            case .volume(let v): if let v, ![ActionClauseParser.unmute, ActionClauseParser.louder, ActionClauseParser.quieter].contains(v), !(0...100).contains(v) { return "Volume must be between 0 and 100." }
             case .startTimer(let m): if !(1...180).contains(m) { return "Timers can be 1 to 180 minutes." }
             case .openURL(let u): if !isSafeURL(u) { return "Rules can only open https links." }
             case .openSite(let s, _): if SiteDirectory.resolve(s, guess: true) == nil { return "I don't know that website." }

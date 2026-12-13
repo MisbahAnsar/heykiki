@@ -340,7 +340,8 @@ do {
     check(OnboardingPlan.shouldShow(completedVersion: 0) && !OnboardingPlan.shouldShow(completedVersion: OnboardingPlan.version), "onboarding: first launch only")
     check(!OnboardingPlan.shouldShow(completedVersion: 0, developerSkip: true), "onboarding: developer skip")
     let all = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: true, bluetooth: true))
-    check(all == PermissionKind.allCases, "onboarding: everything on lists every permission in order")
+    // Screen Recording is asked for the first time you ask about your screen, never in the tour.
+    check(all == PermissionKind.allCases.filter { $0 != .screenRecording }, "onboarding: everything on lists every permission in order")
     let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false, musicInstalled: false))
     check(minimal == [.notifications], "onboarding: nothing chosen still offers notifications")
     let noBrave = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: false, bluetooth: false,
@@ -1158,6 +1159,8 @@ voiceTests()
 await chatRaceTests()
 kikiToolTests()
 planTests()
+screenTests()
+assistTests()
 activationTests()
 themeAppearanceTests()
 sparklePublicKeyTests()

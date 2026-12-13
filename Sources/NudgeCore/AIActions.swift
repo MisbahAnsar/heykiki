@@ -300,7 +300,8 @@ public enum IntentRouter {
         if ActionContext.mentionsClipboard(u) {
             return ActionProposal(action: ActionKind.explainClipboard.rawValue, summary: "Explain the copied text", source: "router")
         }
-        if has(["folder", "project", "repo", "directory", "codebase", "structure"]) {
+        // Whole words: "report" is not a repo.
+        if u.range(of: "\\b(?:folder|project|repo|repository|directory|codebase|structure)s?\\b", options: .regularExpression) != nil {
             return ActionProposal(action: ActionKind.summarizeFolder.rawValue, summary: "Summarize the project's structure", source: "router")
         }
         // "explain what a race condition is" is a question for Kiki, not a request about selected text:
@@ -314,6 +315,13 @@ public enum IntentRouter {
 }
 
 public enum ErrorText {
+    /// File names the error points at ("src/checkout.ts:14"), to tell whether it is about the project you picked.
+    public static func files(in text: String) -> [String] {
+        let pattern = "[A-Za-z0-9_\\-./]+\\.(?:swift|tsx?|jsx?|py|go|rs|java|kt|rb|cpp|cc|c|h|mm|m|json|toml|ya?ml|xml|gradle|sh|php|cs|css|html|lock)\\b"
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+    }
+
     /// True when the text itself looks like a pasted error/log rather than a short spoken request.
     public static func looksLikeError(_ text: String) -> Bool {
         let t = text.lowercased()

@@ -13,9 +13,12 @@ public enum ChatRequest {
         VoiceRequest.serverBase(from: voice).appendingPathComponent("api/chat")
     }
 
-    public static func body(prompt: String, tools: Bool = false) -> Data {
+    /// `context` and `image` go only with a question that points at something; tools never go with them.
+    public static func body(prompt: String, tools: Bool = false, context: [String: String] = [:], image: String? = nil) -> Data {
         var o: [String: Any] = ["prompt": prompt]
         if tools { o["tools"] = KikiTool.catalogObjects() }
+        if !context.isEmpty { o["context"] = context }
+        if let image { o["image"] = image }
         return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
     }
 }

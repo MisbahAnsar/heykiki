@@ -106,6 +106,8 @@ struct OpenAICompatibleProvider: LLMProvider {
 struct HeyKikiChatProvider: LLMProvider {
     let endpoint: URL
     var extraHeaders: @Sendable () -> [String: String] = { [:] }
+    /// Called with the server's answer when it refuses (limit reached, no plan, too big).
+    var onRefusal: (@Sendable (Int, Data) -> Void)?
     var kind: ProviderKind { .openAICompatible }
     var displayName: String { "Kiki" }
     var destination: String { endpoint.host ?? "HeyKiki" }
@@ -135,23 +137,30 @@ struct HeyKikiChatProvider: LLMProvider {
         }
     }
 
-    func streamTurn(prompt: String, tools: Bool = true) -> AsyncThrowingStream<ChatStreamPiece, Error> {
+    func streamTurn(prompt: String, tools: Bool = true, context: [String: String] = [:], image: String? = nil) -> AsyncThrowingStream<ChatStreamPiece, Error> {
         let url = endpoint
         let headers = extraHeaders
+        let refused = onRefusal
         return AsyncThrowingStream { cont in
             let task = Task.detached {
                 do {
                     guard OpenAIWire.isAllowedEndpoint(url) else { throw ProviderError.notConfigured("chat endpoint must be https or localhost") }
-                    var req = URLRequest(url: url, timeoutInterval: 20)
+                    var req = URLRequest(url: url, timeoutInterval: image == nil ? 20 : 30)
                     req.httpMethod = "POST"
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                    req.httpBody = ChatRequest.body(prompt: prompt, tools: tools)
+                    req.httpBody = ChatRequest.body(prompt: prompt, tools: tools, context: context, image: image)
                     for (k, v) in headers() { req.setValue(v, forHTTPHeaderField: k) }
                     let (bytes, resp) = try await URLSession.shared.bytes(for: req)
                     let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(code) else {
+                        var body = Data()
+                        for try await byte in bytes {
+                            body.append(byte)
+                            if body.count >= 2_048 { break }
+                        }
+                        refused?(code, body)
                         throw ProviderError.http(code, "chat")
                     }
                     let assembler = ToolCallAssembler()

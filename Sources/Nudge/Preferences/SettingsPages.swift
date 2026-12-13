@@ -52,6 +52,7 @@ struct GeneralTab: View {
         Section("Keyboard") {
             ShortcutRow(keys: "\u{2303}\u{2325}N", text: "Show or hide the Island from anywhere")
             ShortcutRow(keys: prefs.voiceShortcutLabel, text: "Talk to Kiki (press again when you're done)")
+            ShortcutRow(keys: "\u{2303}\u{2325}S", text: "Ask Kiki about your screen")
             ShortcutRow(keys: "Space", text: "Play or pause, while the Island is open")
             ShortcutRow(keys: "\u{2190} \u{2192}", text: "Previous or next track, while the Island is open")
             ShortcutRow(keys: "Esc", text: "Close the Island or cancel Kiki")

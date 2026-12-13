@@ -84,6 +84,6 @@ public enum ClosedNotch {
 
     /// Whether the ghost-and-signal layout replaces the closed content. Notices and the track banner stay as they are.
     public static func usesLiveView(showKiki: Bool, presentation: IslandPresentation, content: IslandContentKind) -> Bool {
-        showKiki && presentation != .expanded && content != .notice && content != .mediaBump
+        showKiki && presentation != .expanded && content != .notice && content != .mediaBump && content != .looking
     }
 }

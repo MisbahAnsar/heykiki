@@ -31,9 +31,37 @@ public enum NaturalDate {
         return out
     }
 
+    /// "8 in the evening", "tomorrow night", "at 8 tonight": puts am or pm on the time so it isn't read as morning.
+    public static func normalizeDayParts(_ text: String) -> String {
+        let parts = "\\b(?:(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday) (morning|afternoon|evening|night)|in the (morning|afternoon|evening)|at (night)|(tonight)|this (morning|afternoon|evening))\\b"
+        guard let re = try? NSRegularExpression(pattern: parts, options: [.caseInsensitive]),
+              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let whole = Range(m.range, in: text) else { return text }
+        func group(_ i: Int) -> String? { Range(m.range(at: i), in: text).map { String(text[$0]).lowercased() } }
+        let day = group(1)
+        let part = group(2) ?? group(3) ?? group(4) ?? group(5) ?? group(6) ?? ""
+        let suffix = part == "morning" ? "am" : "pm"
+        var t = text
+        // "tonight" and "this evening" already mean today; keep them. The others are reduced to the day.
+        let keep = group(5) != nil || group(6) != nil
+        if !keep { t.replaceSubrange(whole, with: day ?? "") }
+        let timed = "\\b(at (\\d{1,2})(:\\d{2})?)(?![\\d:])(?! ?(?:am|pm|a\\.m|p\\.m|minutes?|mins?|hours?))"
+        let bare = "(?<![:\\d])\\b((\\d{1,2})(:\\d{2})?)(?= (?:tonight|this (?:morning|afternoon|evening))\\b|\\s*$)"
+        for pattern in [timed, bare] {
+            if let r = t.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
+                t.insert(contentsOf: suffix, at: r.upperBound)
+                return t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            }
+        }
+        if t.range(of: "\\b\\d{1,2}(?::\\d{2})? ?(?:am|pm)\\b|\\bin \\d", options: [.regularExpression, .caseInsensitive]) == nil, !keep {
+            let hour = part == "evening" ? "7pm" : (part == "night" ? "9pm" : (part == "afternoon" ? "3pm" : "9am"))
+            t += " at \(hour)"
+        }
+        return t.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+    }
+
     /// Finds one date phrase in `text`. Returns the date and the text with the phrase removed.
     public static func extract(from raw: String, now: Date, calendar: Calendar = .current) -> (date: Date?, rest: String) {
-        let text = normalizeRelative(raw)
+        let text = normalizeDayParts(normalizeRelative(raw))
         let lower = text.lowercased()
 
         func clean(_ s: String) -> String {
@@ -74,7 +102,7 @@ public enum NaturalDate {
             return (now.addingTimeInterval(TimeInterval(secs)), remove(m.range))
         }
         // day word + optional time
-        let dayPattern = "\\b(today|tonight|tomorrow|this morning|this afternoon|this evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b"
+        let dayPattern = "\\b(today|tonight|day after tomorrow|tomorrow|this morning|this afternoon|this evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b"
         let timePattern = "(?:\\bat\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?"
         let dayM = match(dayPattern)
         // time with explicit "at" or am/pm
@@ -89,6 +117,7 @@ public enum NaturalDate {
             dayWord = w
             switch w {
             case "tomorrow": base = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+            case "day after tomorrow": base = calendar.date(byAdding: .day, value: 2, to: now) ?? now
             case "today", "tonight", "this morning", "this afternoon", "this evening": break
             default:
                 let names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
@@ -187,7 +216,7 @@ public struct QuickCapture: Equatable, Sendable {
         if let tail = after(["remind me to ", "remind me about ", "remind me ", "set a reminder to ", "set a reminder for me to ", "set me a reminder to ", "set a reminder ", "set reminder ", "create a reminder to ", "create a reminder ",
                              "add a reminder to ", "add a reminder ", "make a reminder to ", "reminder to ", "reminder: ", "ping me to ", "ping me ", "don't let me forget to ", "dont let me forget to ", "don't forget to ", "alert me to ", "nudge me to "]) {
             let (d, rest) = NaturalDate.extract(from: tail, now: now, calendar: calendar)
-            let title = rest.isEmpty ? tail : rest
+            let title = (rest.isEmpty ? tail : rest).replacingOccurrences(of: "^(?:to|that) ", with: "", options: [.regularExpression, .caseInsensitive])
             return QuickCapture(kind: .reminder, title: title.capitalizedFirst, due: d)
         }
         if let tail = after(["note that ", "take a note ", "make a note ", "note down ", "jot down ", "jot this down ", "save a note ", "save this note ", "add a note ", "create a note ", "note: ", "write down ", "write this down "]) {

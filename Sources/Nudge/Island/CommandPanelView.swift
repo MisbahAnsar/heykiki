@@ -4,7 +4,12 @@ import NudgeCore
 
 /// What the command panel can do. Wired by the app delegate to existing Kiki actions.
 struct CommandPanelActions {
-    var ask: (String) -> Void = { _ in }
+    /// The question, and whether "See screen" was on.
+    var ask: (String, Bool) -> Void = { _, _ in }
+    var reply = ReplyActions()
+    var pickChoice: (Int) -> Void = { _ in }
+    var answerOffer: (Bool) -> Void = { _ in }
+    var openScreenSettings: () -> Void = {}
     var startVoice: () -> Void = {}
     var openPlan: () -> Void = {}
     var openSettings: () -> Void = {}
@@ -115,7 +120,7 @@ struct CommandPanelView: View {
     private var askTab: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TextField(CommandPanelTab.ask.searchPrompt, text: $askDraft)
+                TextField(model.panelSeeScreen ? "Ask about your screen" : CommandPanelTab.ask.searchPrompt, text: $askDraft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.white)
@@ -124,29 +129,63 @@ struct CommandPanelView: View {
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+                eyeButton
                 micButton
             }
             if model.panelThinking {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).tint(.white)
-                    Text("Thinking…").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.7))
+                HStack(spacing: 9) {
+                    if model.panelStatus == AISnapshot.lookingDetail {
+                        KikiIcon(symbol: "eye", size: 15, weight: 2).foregroundStyle(.white)
+                    }
+                    ThinkingIndicator(tint: .white, size: 14)
+                    Text(model.panelStatus).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.7))
                 }
+            } else if !model.panelChoices.isEmpty {
+                Text(model.panelAnswer).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.white.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView(showsIndicators: false) { ChoiceList(choices: model.panelChoices, pick: actions.pickChoice) }
+                    .frame(maxHeight: .infinity)
             } else if !model.panelAnswer.isEmpty {
-                ScrollView {
-                    Text(model.panelAnswer)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                AnswerView(text: model.panelAnswer, large: false, showAll: true, reduceMotion: reduceMotion)
+                    .frame(maxHeight: .infinity)
+                if model.panelNeedsScreen { ScreenAccessPrompt(open: actions.openScreenSettings) }
+                if model.panelOffer {
+                    HStack(spacing: 8) {
+                        PillButton(title: "Set reminder", symbol: "checkmark", prominent: true) { actions.answerOffer(true) }
+                        PillButton(title: "No thanks", symbol: nil) { actions.answerOffer(false) }
+                    }
+                } else if model.panelIsAnswer {
+                    ReplyButtons(actions: actions.reply)
+                } else if ServerRefusal.isLimit(model.panelAnswer), model.panelAnswer.contains("Upgrade to Pro") {
+                    PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: actions.openPlan)
                 }
-                .scrollIndicators(.never)
             } else {
-                Text("Search the web, play a song, start a timer, or save a note.")
+                Text(model.panelSeeScreen ? "Kiki takes one picture of the window you were in when you press Return. It isn't saved."
+                     : "Ask about your screen or selected text, play a song, or save a note.")
                     .font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.45))
             }
             if let left = actions.chatsLeft() {
                 Text(left).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.white.opacity(0.32))
             }
         }
+    }
+
+    /// "See screen": off again after one question.
+    private var eyeButton: some View {
+        let on = model.panelSeeScreen
+        return Button {
+            model.panelSeeScreen.toggle()
+            searchFocused = true
+        } label: {
+            KikiIcon(symbol: "eye", size: 19, weight: 2)
+                .foregroundStyle(on ? Color.black : Color.white)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(on ? Color.white : Color.white.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+        .help("See screen (\u{2303}\u{2325}S)")
+        .accessibilityLabel("See screen")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var micButton: some View {
@@ -365,10 +404,10 @@ struct CommandPanelView: View {
 
     private func sendAsk() {
         let text = askDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        model.panelThinking = true
-        model.panelAnswer = ""
-        actions.ask(text)
+        let seeScreen = model.panelSeeScreen
+        guard !text.isEmpty || seeScreen else { return }
+        model.panelSeeScreen = false
+        actions.ask(text.isEmpty ? "What's on my screen? Help me with it." : text, seeScreen)
         askDraft = ""
     }
 }

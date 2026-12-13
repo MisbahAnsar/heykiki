@@ -38,6 +38,16 @@ final class IslandViewModel: ObservableObject {
     @Published var panelTab: CommandPanelTab = .ask
     @Published var panelThinking = false
     @Published var panelAnswer = ""
+    /// "Thinking…", or that she is looking at your screen.
+    @Published var panelStatus = "Thinking…"
+    /// The answer offers Copy / Insert / Save note; it may also offer Screen Recording.
+    @Published var panelIsAnswer = false
+    @Published var panelNeedsScreen = false
+    /// Options to pick from, or a reminder question, under the panel's answer.
+    @Published var panelChoices: [KikiChoice] = []
+    @Published var panelOffer = false
+    /// "See screen" is on for the next question.
+    @Published var panelSeeScreen = false
     /// Paid plan (Basic or Pro). Without one, click does not open the panel.
     var hasPlan: () -> Bool = { false }
     var onNeedsPlan: () -> Void = {}
@@ -104,6 +114,7 @@ final class IslandViewModel: ObservableObject {
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
         case .assistant(let a):
             guard let session = a.session else { return .assistant }
+            if presentation != .expanded, session.isLooking { return .looking }
             return presentation == .expanded && session.stage == .needsApproval ? .aiApproval : .aiSession
         case .timer: return .timer
         case .notice: return .notice
@@ -113,7 +124,7 @@ final class IslandViewModel: ObservableObject {
     /// The ghost-and-signal layout is on screen.
     /// The side pill always shows the ghost-and-signal column when closed (without the ghost when Kiki is off).
     var usesLiveView: Bool {
-        if style.isSide { return presentation != .expanded && contentKind != .notice && contentKind != .mediaBump }
+        if style.isSide { return presentation != .expanded && contentKind != .notice && contentKind != .mediaBump && contentKind != .looking }
         return ClosedNotch.usesLiveView(showKiki: showsKiki, presentation: presentation, content: contentKind)
     }
 
@@ -322,6 +333,7 @@ final class IslandViewModel: ObservableObject {
     func collapse() {
         hoverTask?.cancel()
         isPinned = false
+        panelSeeScreen = false
         guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }
         let target: IslandPresentation = isHovering ? .hovered : .compact
         let wasExpanded = presentation == .expanded

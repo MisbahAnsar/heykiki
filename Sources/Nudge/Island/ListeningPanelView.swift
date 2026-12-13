@@ -21,6 +21,9 @@ struct ListeningPanelView: View {
             words
                 .padding(.top, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if !s.listed.isEmpty {
+                ChoiceList(choices: s.listed, pick: ai.pickChoice).padding(.top, 10)
+            }
             actions
                 .padding(.top, 10)
         }

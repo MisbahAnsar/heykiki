@@ -57,6 +57,7 @@ final class ProController: ObservableObject {
         trialLedger = ProStore.load(TrialLedger.self, Self.ledgerFile) ?? TrialLedger()
         freeVoice = ProStore.load(FreeVoiceLedger.self, Self.freeVoiceFile) ?? FreeVoiceLedger()
         voice.onFailure = { [weak self] why in self?.voiceFailed(why) }
+        voice.onLimit = { [weak self] message in self?.voiceLimitReached(message) }
         voice.onCloudCharacters = { [weak self] n in self?.cloudCharactersUsed(n) }
         memory.launches += 1
         if memory.firstName == nil { memory.firstName = Self.firstName() }
@@ -97,7 +98,7 @@ final class ProController: ObservableObject {
     // MARK: Speaking
 
     /// Kiki speaks `text` in her own voice and no other. Limits: free app 5,000 characters a month; a trial key 20,000
-    /// for the trial; a paid key unlimited. Over a limit (or with her voice switched off) she stays quiet; the text is still shown.
+    /// for the trial; a paid key has no cap on this Mac (the server enforces its limits). Over a limit (or with her voice switched off) she stays quiet; the text is still shown.
     /// Her voice is Pro. `sample` is the "Hear Kiki" button, where hearing it is how you decide.
     func say(_ text: String, sample: Bool = false) {
         lastSpoken = text
@@ -125,8 +126,16 @@ final class ProController: ObservableObject {
         warnedVoiceLimit = true
         post?(IslandNotice(id: "voice-limit", symbol: "waveform.slash",
                            title: licensed ? "Trial voice limit reached" : "Kiki's voice allowance is used up",
-                           subtitle: licensed ? "She'll be back after your free trial." : "It resets next month. Pro has no limit.",
+                           subtitle: licensed ? "She'll be back after your free trial." : "It resets next month. Pro has a much bigger allowance.",
                            tone: .warning, duration: 7, isTransient: false))
+    }
+
+    private var lastVoiceLimitNotice = Date.distantPast
+    private func voiceLimitReached(_ message: String) {
+        guard Date().timeIntervalSince(lastVoiceLimitNotice) > 1_800 else { return }
+        lastVoiceLimitNotice = Date()
+        post?(IslandNotice(id: "voice-limit-server", symbol: "waveform", title: "Voice limit reached",
+                           subtitle: message, tone: .neutral, duration: 7, isTransient: false))
     }
 
     private var lastVoiceOfflineNotice = Date.distantPast

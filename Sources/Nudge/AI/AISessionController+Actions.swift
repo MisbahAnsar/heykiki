@@ -49,7 +49,8 @@ extension AISessionController {
             out.append(PlannedStep(step: TaskStep(id: "read", title: "Read the error"), startDetail: "Text you provided") { s in try await s.readInput(kind) })
             let prompt: @MainActor (AISessionController) -> String = { s in
                 var p = "Error:\n" + Redactor.redact(s.data.action?.input ?? "")
-                if let root = s.projectForDraft, let sum = try? FolderScanner.scan(root, maxDepth: 2) {
+                // The project outline only goes along when the error is about that project: a file it names is in there.
+                if let root = s.projectForDraft, s.isAboutProject(root), let sum = try? FolderScanner.scan(root, maxDepth: 2) {
                     p += "\n\nProject outline:\n" + sum.promptText(maxChars: 1_500)
                 }
                 return p
@@ -82,6 +83,14 @@ extension AISessionController {
         guard let p = prefs.aiLastProject, !p.isEmpty else { return nil }
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: p, isDirectory: &isDir) && isDir.boolValue ? URL(fileURLWithPath: p) : nil
+    }
+
+    func isAboutProject(_ root: URL) -> Bool {
+        if ["project", "folder", "repo", "codebase"].contains(where: data.utterance.lowercased().contains) { return true }
+        return ErrorText.files(in: data.action?.input ?? "").contains { name in
+            let path = name.hasPrefix("/") ? name : root.appendingPathComponent(name).path
+            return path.hasPrefix(root.path) && FileManager.default.fileExists(atPath: path)
+        }
     }
 
     // MARK: Step bodies

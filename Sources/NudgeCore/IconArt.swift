@@ -147,6 +147,16 @@ public struct IconArt: Sendable {
             "macwindow.on.rectangle": IconArt([.rect(2, 4, 20, 16, 3), .d("M2 9.5h20"), .d("M6 6.8h.01M9.5 6.8h.01")],
                                               tone: [.d("M2 9.5V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v2.5Z")]),
             "checkmark.seal.fill": IconArt([.d(seal), .d("m9 12 2 2 4-4")], tone: [.d(seal)]),
+            "eye": IconArt([.d("M2.5 12.4a1 1 0 0 1 0-.8C4.2 7.6 7.8 5 12 5s7.8 2.6 9.5 6.6a1 1 0 0 1 0 .8C19.8 16.4 16.2 19 12 19s-7.8-2.6-9.5-6.6Z"), .circle(12, 12, 3)]),
+            // Copy, insert, save as note, done.
+            "doc.on.doc": IconArt([.rect(8.5, 8.5, 12, 12, 2.5), .d("M4.5 15.5a1.5 1.5 0 0 1-1-1.4V5.5a2 2 0 0 1 2-2h8.6a1.5 1.5 0 0 1 1.4 1")]),
+            "text.insert": IconArt([.d("M20 5v6a3 3 0 0 1-3 3H5"), .d("m9 10-4 4 4 4")]),
+            "checkmark": IconArt([.d("M5 12.5 10 17.5 19 7")]),
+            "xmark": IconArt([.d("M6 6l12 12M18 6 6 18")]),
+            "arrow.clockwise": IconArt([.d("M19.5 12a7.5 7.5 0 1 1-2.2-5.3"), .d("M18 3.5v4h-4")]),
+            "chevron.up": IconArt([.d("M5.5 15.5 12 9l6.5 6.5")]),
+            "chevron.down": IconArt([.d("M5.5 8.5 12 15l6.5-6.5")]),
+            "arrow.up.forward.square": IconArt([.d("M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"), .d("M14 4h6v6M20 4l-9 9")]),
         ]
         icons["keyboard"] = icons["keyboard.fill"]
         return icons

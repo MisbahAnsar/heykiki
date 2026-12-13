@@ -4,7 +4,7 @@ import Foundation
 
 /// Every macOS permission HeyKiki can use. Order here is the order the onboarding coach shows them.
 public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
-    case microphone, accessibility, automationSpotify, automationMusic, automationBrave, notifications, speech, calendar, bluetooth
+    case microphone, accessibility, automationSpotify, automationMusic, automationBrave, notifications, speech, calendar, bluetooth, screenRecording
     public var id: String { rawValue }
 
     public var title: String {
@@ -18,6 +18,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .speech: return "Speech Recognition"
         case .calendar: return "Calendar"
         case .bluetooth: return "Bluetooth"
+        case .screenRecording: return "Screen Recording"
         }
     }
 
@@ -32,6 +33,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .speech: return "waveform"
         case .calendar: return "calendar"
         case .bluetooth: return "headphones"
+        case .screenRecording: return "eye"
         }
     }
 
@@ -42,11 +44,12 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .accessibility: return "Media keys for web players, and reading text you select when you ask Kiki about it."
         case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
         case .automationMusic: return "Shows what's playing in the Music app and lets the Island play, pause and skip."
-        case .automationBrave: return "Reads the open.spotify.com tab title in Brave. No extension, never opens Brave."
+        case .automationBrave: return "Reads the open.spotify.com tab title in Brave, and the page you ask about. No extension, never opens Brave."
         case .notifications: return "A banner when a timer ends or an agent needs you. Never used for marketing."
         case .speech: return "Turns what you say into text on this Mac."
         case .calendar: return "Your next meeting about 5 minutes before it starts, with a Join button."
         case .bluetooth: return "A small notice when AirPods or other devices connect or disconnect."
+        case .screenRecording: return "One picture of your screen, only when you ask Kiki about it. Never stored."
         }
     }
 
@@ -62,6 +65,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .speech: return "Without it Kiki can't understand what you say. Typing still works."
         case .calendar: return "Without it the Island doesn't show meetings."
         case .bluetooth: return "Without it you won't see device connect notices or AirPods battery."
+        case .screenRecording: return "Without it Kiki answers from text only."
         }
     }
 
@@ -74,11 +78,12 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .notifications: return "Timers, Agents"
         case .calendar: return "Calendar activity"
         case .bluetooth: return "Bluetooth activity"
+        case .screenRecording: return "See my screen"
         }
     }
 
     /// Optional permissions don't block anything in the free Island.
-    public var isOptional: Bool { self == .microphone || self == .speech || self == .accessibility }
+    public var isOptional: Bool { self == .microphone || self == .speech || self == .accessibility || self == .screenRecording }
 
     /// The System Settings › Privacy & Security pane for this permission.
     public var settingsURL: URL {
@@ -90,6 +95,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .speech: anchor = "Privacy_SpeechRecognition"
         case .calendar: anchor = "Privacy_Calendars"
         case .bluetooth: anchor = "Privacy_Bluetooth"
+        case .screenRecording: anchor = "Privacy_ScreenCapture"
         case .notifications: anchor = "Notifications"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
@@ -175,6 +181,7 @@ public enum OnboardingPlan {
             case .notifications: return true
             case .calendar: return c.calendar
             case .bluetooth: return c.bluetooth
+            case .screenRecording: return false   // asked for when you first ask about your screen
             }
         }
     }

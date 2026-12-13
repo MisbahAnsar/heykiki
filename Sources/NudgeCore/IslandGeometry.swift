@@ -79,6 +79,7 @@ public enum IslandContentKind: Equatable, Sendable {
     case idle
     case media
     case mediaBump        // brief "now playing" banner after a track change
+    case looking          // the same banner while Kiki looks at the screen
     case assistant
     /// Kiki Actions session (listening, timeline, result).
     case aiSession
@@ -172,7 +173,7 @@ public enum IslandGeometry {
             return make(max(nw + 160, 360), nh + 78, r: 28, ear: bigEar)
         case (.expanded, .notice), (_, .notice):
             return make(max(nw + 160, 360), nh + 58, r: 24, ear: bigEar)
-        case (.expanded, .mediaBump), (_, .mediaBump):
+        case (.expanded, .mediaBump), (_, .mediaBump), (_, .looking):
             return make(max(nw + 2 * wing + 48, 340), nh + 36, r: 22, ear: bigEar)
         case (.hovered, .idle):
             return make(nw + 36, nh + 10, r: 16, ear: hoverEar)
@@ -202,7 +203,7 @@ public enum IslandGeometry {
         case (.expanded, .timer): return make(380, 124, r: 32)
         case (.expanded, .idle), (.expanded, .idleLive): return make(340, 92, r: 32)
         case (.expanded, .notice), (_, .notice): return make(350, 66)
-        case (.expanded, .mediaBump), (_, .mediaBump): return make(328, 54)
+        case (.expanded, .mediaBump), (_, .mediaBump), (_, .looking): return make(328, 54)
         case (.hovered, .idle): return make(148, 36)
         case (.hovered, _): return make(220 - narrower, 40)
         case (.compact, .idle): return make(128, 32)
@@ -243,7 +244,7 @@ public enum IslandGeometry {
         case (.expanded, .timer): return make(208, 188, r: 26)
         case (.expanded, .idle), (.expanded, .idleLive): return make(212, 186, r: 26)
         case (_, .notice): return make(288, 74, r: 26)
-        case (_, .mediaBump): return make(260, 54, r: 24)
+        case (_, .mediaBump), (_, .looking): return make(260, 54, r: 24)
         case (.hovered, .idle): return make(34, 66)
         case (.hovered, _): return make(44, 96)
         case (.compact, .idle): return make(30, 58)

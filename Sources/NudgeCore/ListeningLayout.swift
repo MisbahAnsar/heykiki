@@ -35,6 +35,9 @@ public enum ListeningLayout {
     /// nil = let `AISizing` decide.
     public static func hint(for s: AISnapshot) -> AISizeHint? {
         guard handles(s) else { return nil }
-        return AISizeHint(contentHeight: CGFloat(lines(for: s)) * lineHeight + bodyAdjust, width: width)
+        let text = CGFloat(lines(for: s)) * lineHeight + bodyAdjust
+        // Listening for which one you want: the list stays under the words.
+        if !s.listed.isEmpty { return AISizeHint(contentHeight: text + 10 + AISizing.choicesHeight(s.listed.count), width: 460) }
+        return AISizeHint(contentHeight: text, width: width)
     }
 }

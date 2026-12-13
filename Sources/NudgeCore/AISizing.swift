@@ -17,6 +17,11 @@ public enum AISizing {
     /// Header (26) + gaps and padding + buttons (26): everything in the card that isn't the body.
     public static let chrome: CGFloat = 86
 
+    /// A row of the options list, and the space between rows.
+    public static let choiceRow: CGFloat = 30
+    public static let choiceGap: CGFloat = 4
+    public static func choicesHeight(_ n: Int) -> CGFloat { n == 0 ? 0 : CGFloat(n) * choiceRow + CGFloat(n - 1) * choiceGap }
+
     static func lines(_ text: String, perLine: Int, max cap: Int = 99) -> Int {
         var n = 0
         for para in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -37,7 +42,7 @@ public enum AISizing {
         case .idle:
             return AISizeHint(contentHeight: 40, width: 420)
         case .listening where s.typing:
-            return AISizeHint(contentHeight: 76, width: 470)
+            return AISizeHint(contentHeight: 76 + (s.listed.isEmpty ? 0 : choicesHeight(s.listed.count) + 8), width: 470)
         case .listening, .transcribing:
             let l = s.transcript.isEmpty ? 1 : lines(s.transcript, perLine: 58, max: 3)
             return AISizeHint(contentHeight: 36 + CGFloat(l) * 16, width: 440)
@@ -55,7 +60,15 @@ public enum AISizing {
             let longest = a.diff.map { $0.text.count }.max() ?? 0
             return AISizeHint(contentHeight: Swift.min(200, 16 + 6 + expl + 6 + diff), width: longest > 60 ? 500 : 460)
         case .completed:
-            return answer(s.result?.body ?? "", showAll: showAll)
+            if let choices = s.result?.choices, !choices.isEmpty {
+                let intro = CGFloat(lines(s.result?.body ?? "", perLine: 62, max: 3)) * 17
+                return AISizeHint(contentHeight: intro + 8 + choicesHeight(choices.count), width: 460)
+            }
+            var hint = answer(s.result?.body ?? "", showAll: showAll)
+            // Room for Copy / Insert / Save note, and for the Screen Recording prompt.
+            if s.result?.isAnswer == true { hint.width = Swift.max(hint.width, 450) }
+            if s.result?.needsScreenAccess == true { hint.contentHeight += 40 }
+            return hint
         case .failed:
             let l = lines(s.errorMessage ?? "", perLine: 64, max: 5)
             return AISizeHint(contentHeight: (s.failedStep == nil ? 0 : 22) + CGFloat(l) * 15.5 + 4, width: 450)

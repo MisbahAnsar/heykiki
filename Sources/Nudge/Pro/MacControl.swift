@@ -74,13 +74,19 @@ final class ActionRunner {
         case .volume(let v):
             // Setting a level also unmutes, otherwise "volume 20%" on a muted Mac would stay silent.
             let src: String
-            if let v, v == ActionClauseParser.unmute { src = "set volume without output muted" }
+            if let v, v == ActionClauseParser.louder || v == ActionClauseParser.quieter {
+                let step = v == ActionClauseParser.louder ? ActionClauseParser.volumeStep : -ActionClauseParser.volumeStep
+                src = "set volume output volume ((output volume of (get volume settings)) + (\(step))) without output muted"
+            }
+            else if let v, v == ActionClauseParser.unmute { src = "set volume without output muted" }
             else if let v { src = "set volume output volume \(v)\(v > 0 ? " without output muted" : "")" }
             else { src = "set volume with output muted" }
             let ok: Bool = await withCheckedContinuation { c in
                 AppleScriptRunner.shared.run(src) { r in if case .success = r { c.resume(returning: true) } else { c.resume(returning: false) } }
             }
             guard ok else { throw MacControlError.volumeFailed }
+            if v == ActionClauseParser.louder { return "Turned it up." }
+            if v == ActionClauseParser.quieter { return "Turned it down." }
             if v == ActionClauseParser.unmute { return "Unmuted." }
             return v == nil ? "Muted." : "Volume set to \(v!)%."
         case .startTimer(let m):
@@ -137,6 +143,12 @@ final class ActionRunner {
             pro?.deliver(k, markDone: false)
             return "Here's your \(k == .morning ? "brief" : "recap")."
         }
+    }
+
+    /// A link you picked from a list: a new tab in the browser you named, else the Mac's default.
+    func open(_ url: URL, browser: String?) async throws {
+        if let browser { _ = try await openInNewTab(url, browser: browser) }
+        else { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Music players (controlled directly, so "pause" really pauses)

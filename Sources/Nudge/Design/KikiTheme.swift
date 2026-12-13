@@ -350,6 +350,7 @@ extension PermissionKind {
         case .notifications: return .yellow
         case .calendar: return .red
         case .bluetooth: return .sky
+        case .screenRecording: return .ink
         }
     }
 
@@ -363,6 +364,7 @@ extension PermissionKind {
         case .calendar: return "Calendars"
         case .bluetooth: return "Bluetooth"
         case .notifications: return "Notifications"
+        case .screenRecording: return "Screen Recording"
         }
     }
 
@@ -383,6 +385,7 @@ extension PermissionKind {
         case .needsAppRunning: return "Open \(targetAppName ?? "the app") once, then tap Allow here."
         case .unavailable: return "\(targetAppName ?? "This app") isn't installed on this Mac, so nothing is needed."
         case .notDetermined where self == .accessibility: return "macOS opens Privacy & Security › Accessibility. Switch HeyKiki on there."
+        case .notDetermined where self == .screenRecording: return "Switch HeyKiki on under Screen Recording. macOS may ask you to reopen it."
         default: return nil
         }
     }
@@ -436,7 +439,9 @@ struct KikiPermissionCard: View {
     var body: some View {
         // Side by side, the cards of a row line up along the top.
         HStack(alignment: columns > 1 ? .top : .center, spacing: 14) {
-            KikiIconTile(symbol: kind.symbol, tint: kind.tint, size: 40, dimmed: state == .unavailable)
+            KikiIcon(symbol: kind.symbol, size: 22)
+                .foregroundStyle(state == .unavailable ? Kiki.ink3 : Kiki.ink)
+                .kframe(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 4) {
                 // The tag goes under the name when a narrow card can't hold them side by side.
                 ViewThatFits(in: .horizontal) {

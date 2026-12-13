@@ -31,7 +31,7 @@ extension AISessionController {
         await runSteps()
     }
 
-    fileprivate func proSteps(_ intent: ProIntent, pro: ProController, provider: LLMProvider) -> [PlannedStep] {
+    func proSteps(_ intent: ProIntent, pro: ProController, provider: LLMProvider) -> [PlannedStep] {
         func one(_ id: String, _ title: String, _ start: String, _ body: @escaping @MainActor (AISessionController) async throws -> String) -> PlannedStep {
             PlannedStep(step: TaskStep(id: id, title: title), startDetail: start, run: body)
         }

@@ -91,6 +91,7 @@ public enum TransformParser {
     public static func parse(_ utterance: String) -> TransformRequest? {
         let u = utterance.lowercased()
         if folderWords.contains(where: u.contains) { return nil }
+        if u.range(of: "^(?:please |can you |could you )?translate (?!(?:this|that|it|these|those|the (?:selected|highlighted|text|selection)|my|what)\\b).+ (?:in|into|to) [a-z]+[.?!]?$", options: .regularExpression) != nil { return nil }
         guard verbs.contains(where: u.contains) else { return nil }
         // "make this/it/that" only counts with a quality word ("make this shorter"), not "make this work".
         let makeOnly = ["make this", "make it", "make that"].contains { u.contains($0) } && !verbs.dropLast(0).filter { !$0.hasPrefix("make ") }.contains(where: u.contains)
@@ -122,9 +123,10 @@ public enum TimerParser {
     /// "set a timer for 10 minutes", "start a 25 minute focus timer", "timer for half an hour", "stop the timer". 0 = stop.
     public static func minutes(_ utterance: String) -> Int? {
         let u = NaturalDate.normalizeRelative(utterance.lowercased().replacingOccurrences(of: " for ", with: " in ").replacingOccurrences(of: "timer for", with: "timer in"))
-        guard u.contains("timer") || u.contains("pomodoro") else { return nil }
+        let timeMe = u.range(of: "\\btime me\\b|\\b(?:start|begin|set) (?:a |an )?(?:\\d{1,3}[ -]?(?:minute|min|hour)s? )?(?:focus|countdown)\\b|\\bfocus (?:in|on me for) \\d", options: .regularExpression) != nil
+        guard u.contains("timer") || u.contains("pomodoro") || timeMe else { return nil }
         if ["stop the timer", "cancel the timer", "stop my timer", "cancel my timer", "end the timer", "clear the timer", "stop timer", "cancel timer"].contains(where: u.contains) { return 0 }
-        guard ["set", "start", "begin", "run", "put", "give", "create", "need", "make", "pomodoro", "timer in", "timer of", "new timer"].contains(where: u.contains) else { return nil }
+        guard ["set", "start", "begin", "run", "put", "give", "create", "need", "make", "pomodoro", "timer in", "timer of", "new timer", "time me", "focus"].contains(where: u.contains) else { return nil }
         if let re = try? NSRegularExpression(pattern: "(\\d{1,3})\\s?-?\\s?(minutes?|mins?|hours?|hrs?)", options: []),
            let m = re.firstMatch(in: u, range: NSRange(u.startIndex..., in: u)),
            let nr = Range(m.range(at: 1), in: u), let ur = Range(m.range(at: 2), in: u), let n = Int(u[nr]) {

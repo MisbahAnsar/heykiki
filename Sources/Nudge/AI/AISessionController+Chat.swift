@@ -25,7 +25,8 @@ extension AISessionController {
         let prompt = Redactor.redact(chat.prompt(for: question))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
-            let turn = await s.cloudTurn(prompt: prompt)
+            let refusal = RefusalBox()
+            let turn = await s.cloudTurn(prompt: prompt, refusal: refusal)
             // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
             try Task.checkCancellation()
             var reply: String?
@@ -35,6 +36,9 @@ extension AISessionController {
                 let cleaned = ChatPrompt.clean(turn.text)
                 if !cleaned.isEmpty { reply = cleaned }
                 else if let said = turn.toolSpoken, !said.isEmpty { reply = said }
+                // A list or a question is the answer: never talk over it with a second model.
+                if let list = turn.asked.choices { reply = KikiChoices.intro(list.title.lowercased()); acted = true }
+                else if let offer = turn.asked.offer { reply = offer.question(); acted = true }
             }
             if reply == nil || (reply?.isEmpty == true && !acted) {
                 if let local = await s.fallbackLocalAction(question) {
@@ -56,7 +60,10 @@ extension AISessionController {
                 }
             }
             try Task.checkCancellation()
+            // Out of chats for today: commands and the on-device model still work, and the card says why.
+            let limit = refusal.message.flatMap { ServerRefusal.isLimit($0) ? $0 : nil }
             guard var reply, !reply.isEmpty else {
+                if let limit { throw StepFailure(message: limit, recoverable: false) }
                 throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true)
             }
             if !acted, ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
@@ -65,8 +72,23 @@ extension AISessionController {
             s.chat.add(question: question, answer: reply)
             if !acted, MusicChoice.asksWhatToPlay(reply) { s.askedWhatToPlay() }
             s.data.output = reply
-            s.data.result = AIResult(title: "Kiki", body: reply)
+            s.data.result = AIResult(title: "Kiki", body: limit.map { acted ? reply : reply + "\n\n" + $0 } ?? reply)
+            s.data.result?.isAnswer = !acted
+            s.answerApp = s.front
             s.data.spoken = speakAloud ? ChatPrompt.spoken(reply) : ""
+            // The model asked for a list or a reminder: show the rows or the buttons, not a paragraph.
+            if let list = turn?.asked.choices, !list.choices.isEmpty {
+                s.data.result?.body = KikiChoices.intro(list.title.lowercased())
+                s.data.result?.choices = list.choices
+                s.data.result?.isAnswer = false
+                s.data.spoken = speakAloud ? KikiChoices.spoken(list.choices) : ""
+            } else if let offer = turn?.asked.offer {
+                s.data.result?.title = "Reminder?"
+                s.data.result?.body = offer.question()
+                s.data.result?.offer = offer
+                s.data.result?.isAnswer = false
+                s.data.spoken = speakAloud ? offer.question() : ""
+            }
             return "Done"
         }]
         send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
@@ -75,10 +97,10 @@ extension AISessionController {
     }
 
     /// Streams /api/chat. Nil means fall back. Tool calls run as they arrive, before she speaks.
-    private func cloudTurn(prompt: String) async -> CloudChatResult? {
+    private func cloudTurn(prompt: String, refusal: RefusalBox) async -> CloudChatResult? {
         let headers = chatHeaders()
         let endpoint = chatEndpoint
-        let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers })
+        let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers }, onRefusal: { refusal.set(status: $0, body: $1) })
         guard (await cloud.availability()).isAvailable else { return nil }
         let box = ToolRunBox()
         let turn = await ChatRace.collectTurn(firstTokenTimeout: ChatRequest.firstTokenTimeout, onPiece: { piece in
@@ -97,7 +119,19 @@ extension AISessionController {
             Log.app.info("cloud chat empty; using on-device fallback")
             return nil
         }
-        return CloudChatResult(text: turn.text, toolSpoken: await box.joined(), didAct: !turn.toolCalls.isEmpty)
+        var asked = CloudAsk()
+        var didAct = false
+        for call in turn.toolCalls {
+            if case .reject = KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {} else { didAct = true }
+            switch KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {
+            case .run(.options(let title, let choices)): asked.choices = (title, choices)
+            case .run(.offer(let offer)): asked.offer = offer
+            default: break
+            }
+        }
+        // A list or a question replaces whatever she said around it.
+        let text = asked.choices != nil || asked.offer != nil ? "" : turn.text
+        return CloudChatResult(text: text, toolSpoken: await box.joined(), didAct: didAct, asked: asked)
     }
 
     @MainActor
@@ -125,6 +159,7 @@ extension AISessionController {
         if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature, named: intent.lockName) { return msg }
         switch v {
         case .ask(let q): return q
+        case .options, .offer: return KikiTool.spoken(v)
         case .timer(let minutes):
             guard let pro else { return nil }
             if minutes == 0 { pro.stopFocus() } else { pro.startFocus(minutes) }
@@ -192,6 +227,12 @@ private struct CloudChatResult {
     var text: String
     var toolSpoken: String?
     var didAct: Bool
+    var asked = CloudAsk()
+}
+
+private struct CloudAsk {
+    var choices: (title: String, choices: [KikiChoice])?
+    var offer: ReminderOffer?
 }
 
 /// Lets the stream callback record spoken lines from tools without racing the MainActor step.
@@ -199,4 +240,19 @@ private actor ToolRunBox {
     var lines: [String] = []
     func add(_ line: String?) { if let line, !line.isEmpty { lines.append(line) } }
     func joined() -> String? { lines.isEmpty ? nil : lines.joined(separator: " ") }
+}
+
+/// The server's reason for saying no, in plain words.
+final class RefusalBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text: String?
+    func set(status: Int, body: Data) {
+        let line = ServerRefusal.message(status: status, body: body)
+        lock.lock(); defer { lock.unlock() }
+        text = line
+    }
+    var message: String? {
+        lock.lock(); defer { lock.unlock() }
+        return text
+    }
 }

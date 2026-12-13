@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var island: IslandController!
     private var statusItem: StatusItemController!
     private var hotKey: HotKey?
+    private var screenHotKey: HotKey?
     private var preferencesWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     var assistant: AssistantService!
@@ -61,9 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.chatEndpoint = config.chatEndpoint
         ai.chatHeaders = { [weak self] in
             guard let self else { return [:] }
-            if let host = self.config.chatEndpoint.host, host == "localhost" || host == "127.0.0.1" { return [:] }
-            guard let r = self.license.record, self.license.isActive == true else { return [:] }
-            return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
+            return self.license.headers(for: self.config.chatEndpoint)
         }
         license = LicenseManager(base: VoiceRequest.serverBase(from: config.voiceEndpoint))
         // The record first: setting licenseActive reads its tier (a Basic key must not start out as Pro).
@@ -76,9 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pro.voice.extraHeaders = { [weak self] in
             guard let self else { return [:] }
             // Local speak uses the unlicensed preview path (test Dodo would 402 a live key).
-            if let host = self.config.voiceEndpoint.host, host == "localhost" || host == "127.0.0.1" { return [:] }
-            guard let r = self.license.record, self.license.isActive == true else { return [:] }
-            return ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
+            return self.license.headers(for: self.config.voiceEndpoint)
         }
         pro.post = { [weak self] n in
             guard let self else { return }
@@ -158,9 +155,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.activities.setSession(snap)
             self?.updateEscHotKey()
             guard let self, self.island.model.opensPanel else { return }
+            self.island.model.panelStatus = snap.isLooking ? AISnapshot.lookingDetail : "Thinking\u{2026}"
             if snap.stage.isTerminal {
                 self.island.model.panelThinking = false
                 self.island.model.panelAnswer = snap.result?.body ?? snap.errorMessage ?? ""
+                self.island.model.panelIsAnswer = snap.result?.isAnswer == true
+                self.island.model.panelNeedsScreen = snap.result?.needsScreenAccess == true
+                self.island.model.panelChoices = snap.result?.choices ?? []
+                self.island.model.panelOffer = snap.result?.offer != nil
             } else if snap.stage == .idle {
                 self.island.model.panelThinking = false
             } else if self.island.model.panelThinking, !snap.stage.isBusy {
@@ -196,6 +198,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onNeedsPlan = { [weak self] in self?.showActivation() }
         pro.voice.$isSpeaking.removeDuplicates()
             .sink { [weak self] on in self?.closedNotch.setSpeaking(on) }.store(in: &cancellables)
+        let reply = ReplyActions(
+            copy: { [weak self] in self?.ai.copyAnswer() },
+            insert: { [weak self] in self?.ai.insertAnswer() ?? false },
+            saveNote: { [weak self] done in
+                Task { @MainActor in done(await self?.ai.saveAnswerNote() ?? false) }
+            })
         let actions = IslandActions(
             perform: { [weak self] in self?.media.perform($0) },
             openPreferences: { [weak self] in self?.openPreferences() },
@@ -231,9 +239,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 retry: { [weak self] in self?.ai.retry() },
                 dismiss: { [weak self] in self?.ai.dismiss() },
                 viewResult: { [weak self] in self?.ai.viewResult() },
+                reply: reply,
+                pickChoice: { [weak self] i in self?.ai.pickChoice(i) },
+                answerOffer: { [weak self] yes in self?.ai.answerOffer(yes) },
+                openScreenSettings: { ScreenGrabber.openSettings() },
                             holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }),
             commandPanel: CommandPanelActions(
-                ask: { [weak self] text in self?.askFromPanel(text) },
+                ask: { [weak self] text, seeScreen in self?.askFromPanel(text, seeScreen: seeScreen) },
+                reply: reply,
+                pickChoice: { [weak self] i in self?.askFromPanel("open option \(i + 1)") },
+                answerOffer: { [weak self] yes in self?.askFromPanel(yes ? "yes" : "no") },
+                openScreenSettings: { ScreenGrabber.openSettings() },
                 startVoice: { [weak self] in self?.ai.startVoice() },
                 openPlan: { [weak self] in
                     SettingsRouter.shared.tab = .pro
@@ -262,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isPro: { [weak self] in self?.pro.isUnlocked ?? false },
                 chatsLeft: { [weak self] in
                     guard let self, self.pro.isBasic else { return nil }
-                    return "Basic · up to \(PlanCatalog.basicChatPerDay) AI chats a day"
+                    return "Basic · \(PlanCatalog.basicChatPerDay) AI chats and \(PlanCatalog.basicVisionPerDay) screen looks a day"
                 }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
         syncIslandPlan()
@@ -305,6 +321,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = UpdateController.shared
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
         if hotKey == nil { Log.app.error("Could not register ⌃⌥N hotkey (in use by another app?)") }
+        screenHotKey = HotKey(keyCode: UInt32(kVK_ANSI_S)) { [weak self] in self?.askAboutScreen() }
+        if screenHotKey == nil { Log.app.error("Could not register ⌃⌥S hotkey (in use by another app?)") }
         setUpWakeWord()
         applyVoiceShortcut()
         prefs.$aiVoiceShortcut.removeDuplicates().dropFirst()
@@ -403,6 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceHotKey?.invalidate()
         escHotKey?.invalidate()
         hotKey?.invalidate()
+        screenHotKey?.invalidate()
         media.stopAll()
         island?.teardown()
     }
@@ -590,10 +609,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func perform(_ c: MediaCommand) { media.perform(c) }
 
     /// Return in the panel's Ask box.
-    func askFromPanel(_ text: String) {
+    func askFromPanel(_ text: String, seeScreen: Bool = false) {
         island.model.panelThinking = true
         island.model.panelAnswer = ""
-        ai.submit(text: text)
+        island.model.panelIsAnswer = false
+        island.model.panelNeedsScreen = false
+        island.model.panelChoices = []
+        island.model.panelOffer = false
+        ai.submit(text: text, seeScreen: seeScreen)
+    }
+
+    /// ⌃⌥S: the Ask tab with "See screen" on.
+    func askAboutScreen() {
+        guard !Activation.isRequired(pro.planTier) else { showActivation(); return }
+        // The app you're in now, before the panel opens.
+        island.model.panelSeeScreen = true
+        island.model.panelTab = .ask
+        if !island.model.opensPanel || island.model.presentation != .expanded {
+            island.model.expand(pinned: true, wantsKeyFocus: true, panel: true)
+        }
     }
 
     func openPreferences() {

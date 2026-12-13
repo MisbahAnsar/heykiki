@@ -16,6 +16,7 @@ struct ProTab: View {
                 if let unlocked { UnlockedCard(tier: unlocked) }
                 if pro.hasPlan {
                     header
+                    if license.isActive { UsageCard(license: license) }
                     if pro.isBasic {
                         PlanCards(yearly: yearly, onYearly: { yearly = $0 }, current: pro.planTier)
                     }
@@ -66,7 +67,7 @@ struct ProTab: View {
                     info(.replies, tint: .sky, hint: "Select a message and say “draft a reply”. Kiki shows the draft; approve to copy it. Nothing is ever sent for you.")
                 }
                 HStack {
-                    Text("Kiki's memory stays on this Mac. Your voice server only ever sees the sentence Kiki is about to say.")
+                    Text("Kiki's memory stays on this Mac. What you ask (and a picture of your screen, only when you ask about it) goes to HeyKiki's server to be answered, and isn't stored.")
                         .kfont(11.5).foregroundStyle(Kiki.ink3)
                     Spacer()
                     Button("Erase Kiki's memory") { pro.eraseMemory() }.buttonStyle(KikiSecondaryButton(compact: true))
@@ -143,7 +144,7 @@ struct ProTab: View {
                         .background(Capsule().fill(pro.isUnlocked ? AnyShapeStyle(Kiki.green) : (pro.hasPlan ? AnyShapeStyle(Kiki.blue) : AnyShapeStyle(Kiki.amber))))
                 }
                 Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day."
-                     : "Command panel, typed chat and music. Voice is in Pro.")
+                     : "Command panel, typed chat, screen vision and music. Voice is in Pro.")
                     .kfont(12).foregroundStyle(Kiki.ink2)
                 if !pro.isUnlocked {
                     let left = max(0, FreeTier.monthlyVoiceLimit - pro.freeVoice.usedThisMonth())
@@ -207,5 +208,75 @@ private struct ActivityRowPublic<Extra: View>: View {
         .kpadding(15)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .kikiGlass(radius: 16, opacity: on && !locked ? 0.72 : 0.55, shadow: on && !locked)
+    }
+}
+
+/// Today's and this month's use of the plan, from the server.
+private struct UsageCard: View {
+    @ObservedObject var license: LicenseManager
+    @LocalState private var report: UsageReport?
+    @LocalState private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text("Usage").kfont(13, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
+                Spacer()
+                if let report, report.trial {
+                    Text("Free trial limits").kfont(11, .medium).foregroundStyle(Kiki.ink3)
+                }
+            }
+            if let report {
+                ForEach(report.rows) { row in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(row.title).kfont(12.5, .medium).foregroundStyle(Kiki.ink2)
+                        HStack(alignment: .top, spacing: 16) {
+                            meter(row.today, "today")
+                            meter(row.month, "this month")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text("A new day starts at \(Self.nextReset.formatted(date: .omitted, time: .shortened)).")
+                    .kfont(11).foregroundStyle(Kiki.ink3)
+            } else {
+                Text(loaded ? "Usage isn't available right now." : "Loading\u{2026}")
+                    .kfont(11.5).foregroundStyle(Kiki.ink3)
+            }
+        }
+        .kpadding(15).frame(maxWidth: .infinity, alignment: .leading).kikiGlass(radius: 16, opacity: 0.72)
+        .task(id: license.record?.instanceID) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await load() }
+        }
+    }
+
+    private func load() async {
+        let fresh = await license.usage()
+        if fresh != nil || report == nil { report = fresh }
+        loaded = true
+    }
+
+    private func meter(_ count: UsageReport.Count, _ period: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Kiki.ink.opacity(0.08))
+                    Capsule().fill(count.fraction >= 0.9 ? Kiki.amber : Kiki.ink.opacity(0.75))
+                        .frame(width: count.used == 0 ? 0 : max(5, g.size.width * count.fraction))
+                }
+            }
+            .kframe(height: 5)
+            Text("\(count.used.formatted()) of \(count.limit.formatted()) \(period)")
+                .kfont(11).foregroundStyle(Kiki.ink3).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The server counts days in UTC.
+    private static var nextReset: Date {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        return utc.startOfDay(for: Date()).addingTimeInterval(86_400)
     }
 }

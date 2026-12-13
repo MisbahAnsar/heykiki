@@ -40,6 +40,17 @@ public enum BrowserCommandParser {
         var t = utterance.trimmingCharacters(in: CharacterSet(charactersIn: " .?!"))
         while let m = take("^(?:hey,? kiki|kiki|okay|ok|please|can you|could you|would you|will you|i want you to|i need you to|just|now)\\b[,:]?\\s+", from: t) { t = m.rest }
         while let m = take("[,]?\\s+(?:please|for me)$", from: t) { t = m.rest }
+        // "give me a fresh Brave tab", "I need a new tab in Brave", "Brave, new tab": all "open a new tab".
+        t = t.replacingOccurrences(of: "^(?:i (?:need|want|would like)(?: to)?|i'd like(?: to)?|let's|lets)\\s+(?=(?:open|get|have|create|make|start|launch|a|an|one|another|new|fresh)\\b)", with: "", options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: "\\b(?:fresh|blank|empty|another new)(?= (?:\\w+ )?(?:browser )?tab\\b)", with: "new", options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: "^(?:get|have) (?=(?:a|an|one|another) )", with: "open ", options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: "\\bnew (\(plainNames)) (?:browser )?tab\\b", with: "new tab in $1", options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: "^(\(plainNames))(?: browser)?[,:]? (?:a )?new tab$", with: "open a new tab in $1", options: [.regularExpression, .caseInsensitive])
+        // "take me to GitHub", "pull up YouTube": a website you named.
+        if let m = take("^(?:take me to|pull up|bring up|head (?:over )?to)(?: the| my)? (.+?)(?: in (?:the |my )?(\(plainNames))(?: browser)?)?$", from: t) {
+            let name = clean(m.groups[1])
+            if SiteDirectory.resolve(name) != nil { return [.openSite(name, browser: m.groups[2].isEmpty ? nil : ActionClauseParser.appName(m.groups[2]))] }
+        }
         if take("\\b(?:whenever|every time|each time|from now on)\\b", from: t) != nil { return nil }
 
         var app: String?

@@ -72,6 +72,31 @@ final class LicenseManager: ObservableObject {
         }
     }
 
+    // MARK: Talking to HeyKiki's server
+
+    /// Who is asking: the licence and this Mac's activation. A local development server gets nothing unless a
+    /// developer turns it on (`NudgeDevSendLicense`), so a live key never lands on a test server by accident.
+    func headers(for endpoint: URL) -> [String: String] {
+        if let host = endpoint.host, host == "localhost" || host == "127.0.0.1",
+           !(UserDefaults.standard.bool(forKey: SettingsKeys.developerMode) && UserDefaults.standard.bool(forKey: "NudgeDevSendLicense")) { return [:] }
+        guard let r = record, isActive else { return [:] }
+        var out = ["x-heykiki-license": r.key, "x-heykiki-instance": r.instanceID]
+        if r.tier == .basic { out["x-heykiki-plan"] = "basic" }
+        return out
+    }
+
+    /// Today's and this month's usage, for Settings. Nil when the server can't say.
+    func usage() async -> UsageReport? {
+        let url = base.appendingPathComponent("api/usage")
+        let headers = headers(for: url)
+        guard !headers.isEmpty else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return UsageReport.parse(data)
+    }
+
     // MARK: Re-check
 
     /// Checks with the server when the last check is a day old (or `force`). Network trouble keeps Pro on

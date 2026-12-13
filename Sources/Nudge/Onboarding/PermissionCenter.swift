@@ -43,7 +43,7 @@ final class PermissionCenter: ObservableObject {
     }
 
     /// Permissions still waiting on the user (for the Settings sidebar badge).
-    func pendingCount(_ kinds: [PermissionKind] = PermissionKind.allCases) -> Int {
+    func pendingCount(_ kinds: [PermissionKind] = PermissionKind.allCases.filter { $0 != .screenRecording }) -> Int {
         kinds.filter { k in
             let s = states[k] ?? .notDetermined
             return s == .notDetermined || s == .denied
@@ -57,6 +57,7 @@ final class PermissionCenter: ObservableObject {
         s[.speech] = Self.map(SFSpeechRecognizer.authorizationStatus())
         s[.calendar] = Self.map(EKEventStore.authorizationStatus(for: .event))
         s[.bluetooth] = BluetoothWatcher.authorization
+        s[.screenRecording] = ScreenGrabber.isAllowed ? .granted : .notDetermined
         if s != states { states = s; NotificationCenter.default.post(name: Self.didChange, object: nil) }
         refreshNotifications()
         refreshAutomation()
@@ -162,6 +163,10 @@ final class PermissionCenter: ObservableObject {
             }
         case .bluetooth:
             BluetoothWatcher.requestPermission()
+        case .screenRecording:
+            ScreenGrabber.requestAccess()
+            // macOS only shows its own prompt the first time: take the user to the switch as well.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSWorkspace.shared.open(kind.settingsURL) }
         case .notifications:
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }

@@ -30,6 +30,10 @@ extension AISessionController {
         func go(_ e: TaskEvent) { try? m.apply(e) }
         go(.startListening(activeApp: "Xcode"))
         switch name {
+        case "looking":   // the closed-notch banner while Kiki takes a picture, without taking one
+            go(.finalTranscript("What's on my screen?"))
+            go(.plan(summary: "Look and answer", steps: [TaskStep(id: "look", title: "Look at your screen")], provider: "Kiki"))
+            go(.stepStarted("look", detail: AISnapshot.lookingDetail))
         case "listening": go(.level(0.62))
         case "typing": go(.beginTyping(activeApp: "Xcode"))
         case "transcribing": go(.level(0.48)); go(.partialTranscript("Summarize the structure of this project"))

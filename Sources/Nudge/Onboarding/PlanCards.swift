@@ -27,7 +27,7 @@ struct PlanCards: View {
                             "Typed chat and smart actions",
                             "Spotify and Apple Music",
                             "Focus timers and saved notes",
-                            "Daily AI chat cap",
+                            "Ask about your screen or selection",
                         ],
                      product: yearly ? PlanCatalog.basicYearly : PlanCatalog.basicMonthly)
                 card(tier: .pro,
@@ -36,7 +36,7 @@ struct PlanCards: View {
                      points: [
                             "Everything in Basic",
                             "Kiki talks back",
-                            "Voice commands",
+                            "Voice commands, higher daily limits",
                             "Voice choice and spoken alerts",
                             "7-day free trial of Pro",
                         ],

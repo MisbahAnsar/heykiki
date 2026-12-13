@@ -14,6 +14,10 @@ public enum ActionClauseParser {
     }
     /// `.volume(unmute)`: switch the sound back on at the level it had.
     public static let unmute = -1
+    /// "turn it up" / "turn it down": a step from wherever the volume is now.
+    public static let louder = -2
+    public static let quieter = -3
+    public static let volumeStep = 12
     private static func clean(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”'.,;:!?")) }
 
     /// Splits "a, b and c" / "a then b" into clauses without breaking quoted text.
@@ -55,6 +59,9 @@ public enum ActionClauseParser {
         case .unmute?: return [.volume(ActionClauseParser.unmute)]
         case nil: break
         }
+        let bit = "(?: (?:a bit|a little|a notch|some more|more|please))*"
+        if rx("^(?:turn (?:it|that) up|turn up(?: the music)?|(?:make|play) (?:it|that|the music) louder|(?:a (?:bit|little) )?louder|(?:it's |it is )?(?:too|very) (?:quiet|soft)|i (?:can't|cannot) hear (?:it|anything|that))\(bit)$", in: u) != nil { return [.volume(ActionClauseParser.louder)] }
+        if rx("^(?:turn (?:it|that) down|turn down(?: the music)?|(?:make|play) (?:it|that|the music) (?:quieter|softer|lower)|(?:a (?:bit|little) )?(?:quieter|softer)|(?:it's |it is |that's |that is )?(?:too|very) loud|lower (?:it|that))\(bit)$", in: u) != nil { return [.volume(ActionClauseParser.quieter)] }
         if rx("\\b(?:mute|silence)\\b(?: (?:my|the))?(?: mac| computer| sound| volume| audio)?$", in: u) != nil { return [.volume(nil)] }
         if rx("\\b(?:lower|turn down|reduce|decrease)\\b.*\\b(?:volume|sound)\\b", in: u) != nil { return [.volume(25)] }
         if rx("\\b(?:raise|turn up|increase)\\b.*\\b(?:volume|sound)\\b", in: u) != nil { return [.volume(70)] }

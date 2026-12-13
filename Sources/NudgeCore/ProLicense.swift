@@ -175,7 +175,7 @@ public enum FreeTier {
 }
 
 public enum VoiceAllowance {
-    /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 20,000 for the trial. Paid key: unlimited.
+    /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 20,000 for the trial. Paid key: no cap here; the server enforces the plan's daily and monthly limits.
     /// (The line that crosses a limit may finish.) There is no other voice to fall back to: over the limit Kiki is quiet.
     public static func canSpeak(licensed: Bool, inTrial: Bool, trialUsed: Int, freeUsedThisMonth: Int) -> Bool {
         if licensed { return !inTrial || trialUsed < TrialPolicy.voiceLimit }

@@ -248,8 +248,15 @@ private struct PermissionsTab: View {
     @ObservedObject var prefs: NudgePreferences
     @ObservedObject var permissions: PermissionCenter
 
+    /// Screen Recording sits beside Accessibility, the other half of "ask Kiki about what's in front of you".
+    private static var kinds: [PermissionKind] {
+        var list = PermissionKind.setupOrder + PermissionKind.allCases.filter { !PermissionKind.setupOrder.contains($0) && $0 != .screenRecording }
+        list.insert(.screenRecording, at: (list.firstIndex(of: .accessibility) ?? list.count - 1) + 1)
+        return list
+    }
+
     var body: some View {
-        let kinds = PermissionKind.setupOrder + PermissionKind.allCases.filter { !PermissionKind.setupOrder.contains($0) }
+        let kinds = Self.kinds
         let granted = kinds.filter { permissions.states[$0] == .granted || permissions.states[$0] == .unavailable }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -272,7 +279,7 @@ private struct PermissionsTab: View {
                 }
 
                 HStack(spacing: 12) {
-                    KikiIconTile(symbol: "folder.fill", tint: .sky, size: 32)
+                    KikiIcon(symbol: "folder.fill", size: 22).foregroundStyle(Kiki.ink).kframe(width: 34, height: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Downloads folder").kfont(13, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
                         Text("macOS asks once, the first time the Downloads activity looks at the folder.")

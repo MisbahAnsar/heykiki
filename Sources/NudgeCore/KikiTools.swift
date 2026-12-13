@@ -4,6 +4,7 @@ import Foundation
 public enum KikiTool {
     public static let names: Set<String> = [
         "browser_search", "open_url", "open_app", "spotify_play", "media_control", "set_timer", "save_note",
+        "new_tab", "set_volume", "show_options", "offer_reminder",
     ]
 
     /// Names the model is not offered. If they still arrive, the app asks before doing anything.
@@ -15,7 +16,7 @@ public enum KikiTool {
 
     /// OpenAI `tools` array. The Mac sends this; the website forwards it.
     public static let catalogJSON = """
-    [{"type":"function","function":{"name":"browser_search","description":"Open a new browser tab with a web or YouTube search.","parameters":{"type":"object","properties":{"query":{"type":"string"},"site":{"type":"string","enum":["youtube","google"]},"browser":{"type":"string","description":"Browser name such as Brave, Chrome, Safari."}},"required":["query"]}}},{"type":"function","function":{"name":"open_url","description":"Open an http or https link.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}},{"type":"function","function":{"name":"open_app","description":"Open a Mac app by name.","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},{"type":"function","function":{"name":"spotify_play","description":"Play a song, artist, playlist search or mood on Spotify. Use mood for feelings (sad, happy, focus). Use query for a title or artist.","parameters":{"type":"object","properties":{"query":{"type":"string"},"mood":{"type":"string"}}}}},{"type":"function","function":{"name":"media_control","description":"Play, pause, skip or go back in the current music player.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play","pause","next","previous"]}},"required":["action"]}}},{"type":"function","function":{"name":"set_timer","description":"Start a focus timer. 0 minutes stops it.","parameters":{"type":"object","properties":{"minutes":{"type":"integer"},"seconds":{"type":"integer"},"label":{"type":"string"}},"required":[]}}},{"type":"function","function":{"name":"save_note","description":"Save text. Use apple_notes only if the user said notes. Use kiki for Kiki's own reminders and promises. Omit destination to ask where.","parameters":{"type":"object","properties":{"text":{"type":"string"},"destination":{"type":"string","enum":["kiki","apple_notes"]}},"required":["text"]}}}]
+    [{"type":"function","function":{"name":"browser_search","description":"Open a new browser tab with a web or YouTube search.","parameters":{"type":"object","properties":{"query":{"type":"string"},"site":{"type":"string","enum":["youtube","google"]},"browser":{"type":"string","description":"Browser name such as Brave, Chrome, Safari."}},"required":["query"]}}},{"type":"function","function":{"name":"open_url","description":"Open an http or https link.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}},{"type":"function","function":{"name":"open_app","description":"Open a Mac app by name.","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},{"type":"function","function":{"name":"spotify_play","description":"Play a song, artist, playlist search or mood on Spotify. Use mood for feelings (sad, happy, focus). Use query for a title or artist.","parameters":{"type":"object","properties":{"query":{"type":"string"},"mood":{"type":"string"}}}}},{"type":"function","function":{"name":"media_control","description":"Play, pause, skip or go back in the current music player.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play","pause","next","previous"]}},"required":["action"]}}},{"type":"function","function":{"name":"set_timer","description":"Start a focus timer. 0 minutes stops it.","parameters":{"type":"object","properties":{"minutes":{"type":"integer"},"seconds":{"type":"integer"},"label":{"type":"string"}},"required":[]}}},{"type":"function","function":{"name":"save_note","description":"Save text. Use apple_notes only if the user said notes. Use kiki for Kiki's own reminders and promises. Omit destination to ask where.","parameters":{"type":"object","properties":{"text":{"type":"string"},"destination":{"type":"string","enum":["kiki","apple_notes"]}},"required":["text"]}}},{"type":"function","function":{"name":"new_tab","description":"Open a new empty browser tab, or a named website in a new tab.","parameters":{"type":"object","properties":{"browser":{"type":"string"},"site":{"type":"string"}}}}},{"type":"function","function":{"name":"set_volume","description":"Change the Mac volume.","parameters":{"type":"object","properties":{"level":{"type":"integer"},"direction":{"type":"string","enum":["up","down","mute","unmute"]}}}}},{"type":"function","function":{"name":"show_options","description":"The user wants to learn, watch, read or be recommended something. Show up to 4 real, well-known choices to pick from. Opens nothing.","parameters":{"type":"object","properties":{"title":{"type":"string","description":"The topic."},"options":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"where":{"type":"string","enum":["youtube","reddit","web","github"]},"search":{"type":"string"}},"required":["name","where","search"]}}},"required":["title","options"]}}},{"type":"function","function":{"name":"offer_reminder","description":"The user mentions a plan with a time but did not ask to save it. Ask whether to set a reminder.","parameters":{"type":"object","properties":{"task":{"type":"string"},"when":{"type":"string","description":"The time in the user's words, like tomorrow at 8 pm."}},"required":["task","when"]}}}]
     """
 
     public static func catalogObjects() -> [Any] {
@@ -34,6 +35,44 @@ public enum KikiTool {
         guard names.contains(name) else { return .reject("unknown tool") }
         let args = jsonObject(argumentsJSON) ?? [:]
         switch name {
+        case "new_tab":
+            var browser = string(args["browser"])
+            if let b = browser { browser = ActionClauseParser.appName(b) }
+            let site = string(args["site"])
+            if let site, SiteDirectory.resolve(site, guess: true) == nil { return .reject("not a website") }
+            return .run(.actions([.newTab(site: site, browser: browser)]))
+        case "set_volume":
+            switch string(args["direction"])?.lowercased() {
+            case "up": return .run(.actions([.volume(ActionClauseParser.louder)]))
+            case "down": return .run(.actions([.volume(ActionClauseParser.quieter)]))
+            case "mute": return .run(.actions([.volume(nil)]))
+            case "unmute": return .run(.actions([.volume(ActionClauseParser.unmute)]))
+            default:
+                guard let level = int(args["level"]), (0...100).contains(level) else { return .reject("volume is 0 to 100") }
+                return .run(.actions([.volume(level)]))
+            }
+        case "show_options":
+            // Small models sometimes send the list as a string, as plain names, or under other keys.
+            var raw = args["options"] ?? args["choices"] ?? args["resources"]
+            if let s = raw as? String { raw = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) ?? s }
+            let choices = (raw as? [Any] ?? []).compactMap { item -> KikiChoice? in
+                if let n = item as? String { return KikiChoices.make(name: n, place: "web", search: n) }
+                guard let o = item as? [String: Any], let n = string(o["name"]) ?? string(o["title"]) else { return nil }
+                return KikiChoices.make(name: n, place: string(o["where"]) ?? string(o["source"]) ?? string(o["platform"]) ?? "web",
+                                        search: string(o["search"]) ?? string(o["query"]) ?? n)
+            }
+            var seen = Set<String>()
+            let unique = Array(choices.filter { seen.insert($0.url).inserted }.prefix(KikiChoices.limit))
+            guard !unique.isEmpty else { return .reject("no options to show") }
+            return .run(.options(string(args["title"]) ?? "", unique))
+        case "offer_reminder":
+            guard let task = string(args["task"]), task.count <= 200 else { return .reject("nothing to remind about") }
+            let when = string(args["when"]) ?? ""
+            let (found, _) = NaturalDate.extract(from: when, now: now, calendar: calendar)
+            guard let due = found, due > now else { return .run(.ask("When should I remind you to \(task.lowercased())?")) }
+            // The model words the task to the user ("call your mom"); it is kept in their words.
+            let mine = task.replacingOccurrences(of: "\\byour\\b", with: "my", options: [.regularExpression, .caseInsensitive])
+            return .run(.offer(ReminderOffer(title: mine.capitalizedFirst, due: due)))
         case "browser_search":
             guard let query = string(args["query"]), !query.isEmpty, query.count <= 300 else { return .reject("search needs a query") }
             let siteRaw = string(args["site"])?.lowercased()
@@ -95,6 +134,8 @@ public enum KikiTool {
     public static func spoken(_ v: KikiValidated) -> String {
         switch v {
         case .ask(let q): return q
+        case .options(_, let c): return KikiChoices.spoken(c)
+        case .offer(let o): return o.question()
         case .timer(let m): return m == 0 ? "Okay, timer stopped." : "Okay, \(m) minutes. Go."
         case .save(let c): return c.spokenConfirmation()
         case .actions(let acts):
@@ -103,6 +144,12 @@ public enum KikiTool {
             case .webSearch(let q, let site, _):
                 return site == "youtube" ? "Opened \(q) on YouTube." : "Searching for \(q)."
             case .openURL: return "Opened the link."
+            case .newTab(let site, _): return site == nil ? "Opened a new tab." : "Opened it in a new tab."
+            case .volume(let v):
+                if v == ActionClauseParser.louder { return "Turned it up." }
+                if v == ActionClauseParser.quieter { return "Turned it down." }
+                if v == ActionClauseParser.unmute { return "Unmuted." }
+                return v == nil ? "Muted." : "Volume set to \(v!) percent."
             case .openApp(let n): return "Opened \(n)."
             case .playMusic(let q, _):
                 if q.lowercased().contains("upbeat") || q.lowercased().contains("happy") { return "Playing something cheerful." }
@@ -141,13 +188,15 @@ public enum KikiValidated: Equatable, Sendable {
     case timer(minutes: Int)
     case save(QuickCapture)
     case ask(String)
+    case options(String, [KikiChoice])
+    case offer(ReminderOffer)
 }
 
 extension KikiValidated {
     /// The keyword-command intent this matches, so a cloud tool call gets the same Pro check as the command would.
     public var proIntent: ProIntent? {
         switch self {
-        case .ask: return nil
+        case .ask, .options, .offer: return nil
         case .timer(let m): return .timer(minutes: m)
         case .save(let c): return .capture(c)
         case .actions(let a): return .control(a)

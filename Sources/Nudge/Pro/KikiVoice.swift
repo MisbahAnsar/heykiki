@@ -41,6 +41,8 @@ final class KikiVoice: NSObject, ObservableObject {
     var onCloudCharacters: ((Int) -> Void)?
     /// Called when Kiki could not speak (server unreachable, bad reply).
     var onFailure: ((String) -> Void)?
+    /// Called with a plain sentence when the plan's voice limit is used up: the text stays on screen.
+    var onLimit: ((String) -> Void)?
     /// Called on the main actor before a line is fetched, so the microphone can close first.
     var onSpeakStarted: () -> Void = {}
 
@@ -89,6 +91,14 @@ final class KikiVoice: NSObject, ObservableObject {
                     lastError = error
                     // A definite "no" (bad request, licence refused) won't change by retrying.
                     if case VoiceError.server(let c) = error, [400, 402, 413].contains(c) { break }
+                    if case VoiceError.refused(let message) = error, ServerRefusal.isLimit(message) {
+                        self.gate.finished()
+                        self.isSpeaking = false
+                        self.lineQueue.removeAll()
+                        self.lastStatus = "limit reached"
+                        self.onLimit?(message)
+                        return
+                    }
                     // Already started playing this attempt: let remaining buffers finish, don't overlap a retry.
                     if self.player != nil {
                         self.player?.markEnded()
@@ -295,9 +305,10 @@ final class KikiVoice: NSObject, ObservableObject {
 }
 
 private enum VoiceError: Error, CustomStringConvertible {
-    case badEndpoint, server(Int), playback
+    case badEndpoint, server(Int), playback, refused(String)
     var description: String {
         switch self {
+        case .refused(let message): return message
         case .badEndpoint: return "voice endpoint must be https"
         case .server(let c): return "voice server returned \(c)"
         case .playback: return "audio could not play"
@@ -408,6 +419,8 @@ private final class PCMStreamPlayer {
 
 private final class ByteChunks: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private(set) var status = 0
+    /// The body of a 429, which says which limit was hit.
+    private var refusal = Data()
     private var continuation: AsyncThrowingStream<Data, Error>.Continuation?
     private var session: URLSession?
     private var task: URLSessionDataTask?
@@ -434,7 +447,7 @@ private final class ByteChunks: NSObject, URLSessionDataDelegate, @unchecked Sen
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 200 {
+        if status == 200 || status == 429 {
             completionHandler(.allow)
         } else {
             continuation?.finish(throwing: VoiceError.server(status))
@@ -444,11 +457,17 @@ private final class ByteChunks: NSObject, URLSessionDataDelegate, @unchecked Sen
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if status == 429 {
+            if refusal.count < 2_048 { refusal.append(data) }
+            return
+        }
         continuation?.yield(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error {
+        if status == 429 {
+            continuation?.finish(throwing: VoiceError.refused(ServerRefusal.message(status: 429, body: refusal)))
+        } else if let error {
             let ns = error as NSError
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
                 continuation?.finish(throwing: CancellationError())

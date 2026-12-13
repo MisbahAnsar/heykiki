@@ -24,7 +24,7 @@ func islandMorphTests() {
         abs(a.minX - b.minX) < 0.01 && abs(a.minY - b.minY) < 0.01 && abs(a.width - b.width) < 0.01 && abs(a.height - b.height) < 0.01
     }
 
-    let contents: [IslandContentKind] = [.idle, .idleLive, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice, .commandPanel]
+    let contents: [IslandContentKind] = [.idle, .idleLive, .media, .mediaBump, .looking, .assistant, .aiSession, .aiApproval, .timer, .notice, .commandPanel]
     for style in IslandStyle.allCases {
         func layout(_ p: IslandPresentation, _ c: IslandContentKind) -> IslandLayout {
             IslandGeometry.layout(presentation: p, content: c, notch: notch, style: style, floatingTopOffset: 40)
