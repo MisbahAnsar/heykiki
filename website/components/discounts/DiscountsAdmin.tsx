@@ -211,7 +211,10 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
           <Link href="/" className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
             <GhostTile className="size-8" />heykiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">discounts</span>
           </Link>
-          <Pill tone={mode === 'LIVE' ? 'coral' : 'sun'}>{mode} mode</Pill>
+          <div className="flex items-center gap-4">
+            <Link href="/admin/customers" className="text-[13px] text-ink-2 hover:text-ink">Customers</Link>
+            <Pill tone={mode === 'LIVE' ? 'coral' : 'sun'}>{mode} mode</Pill>
+          </div>
         </div>
       </header>
 

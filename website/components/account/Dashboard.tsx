@@ -116,7 +116,10 @@ export function AccountDashboard({ account }: { account: AccountView }) {
         { id: 'plan', label: 'Plan', href: '#plan' },
         { id: 'mac', label: 'Mac app', href: '#mac' },
         { id: 'activity', label: 'Activity', href: '#activity' },
-        ...(account.isOwner ? [{ id: 'analytics', label: 'Analytics', href: '/analytics' }] : []),
+        ...(account.isOwner ? [
+          { id: 'customers', label: 'Customers', href: '/admin/customers' },
+          { id: 'analytics', label: 'Analytics', href: '/analytics' },
+        ] : []),
       ]}
       tools={
         <form action="/auth/signout" method="post">
