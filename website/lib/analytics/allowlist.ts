@@ -1,4 +1,13 @@
-// Who may open the analytics dashboard: an env var (ANALYTICS_ADMIN_EMAILS), read on the server only.
+// Who may open /admin and /analytics. One confirmed Google account, fixed here.
+// ANALYTICS_ADMIN_EMAILS is ignored so a deploy setting cannot add another admin.
+
+/** The only account that can open the owner pages. */
+export const OWNER_EMAIL = 'misbaansari444@gmail.com'
+
+export function ownerAllowlist(): string[] {
+  return [OWNER_EMAIL]
+}
+
 
 /** "A@x.com, b@y.com ;c@z.com" → ["a@x.com","b@y.com","c@z.com"]. Empty / missing → [] (nobody is an owner). */
 export function parseAllowlist(raw: string | null | undefined): string[] {

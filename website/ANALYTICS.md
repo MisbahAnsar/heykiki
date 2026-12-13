@@ -7,9 +7,8 @@ First-party, cookie-free analytics for the website plus a private owner dashboar
 1. **Database.** Supabase dashboard > SQL Editor > New query > paste `supabase/migrations/0002_analytics.sql` > Run. (Needs `0001_profiles.sql` first. Safe to run twice.)
 2. **Environment variables** (hosting dashboard, e.g. Vercel > Project > Settings > Environment Variables, Production; then redeploy):
    - `SUPABASE_SECRET_KEY`: Supabase > Project Settings > API Keys > the **secret** key (`sb_secret_...`). Server only, never `NEXT_PUBLIC_`.
-   - `ANALYTICS_ADMIN_EMAILS`: comma-separated Google accounts allowed to open the dashboard, e.g. `you@example.com`.
    - (already set for sign-in: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
-3. Deploy. Open `https://www.heykiki.lol/analytics` signed in with an allowlisted Google account. Everyone else (signed out or signed in) gets the normal 404.
+3. Deploy. Open `https://www.heykiki.lol/admin` signed in as the Google account in `lib/analytics/allowlist.ts` (`OWNER_EMAIL`). Everyone else, including any other signed-in account, gets the normal 404. `ANALYTICS_ADMIN_EMAILS` is not read.
 
 ## What is collected
 
@@ -24,7 +23,7 @@ Put `data-track="group:name"` on the link or button (lower-case letters, digits,
 ## Checks
 
 `npm test` (pure logic: bot filter, UTM, session, allowlist, sanitiser, aggregation) and `npx tsc --noEmit -p . && npm run build`.
-Local dev without a database: `next dev` uses an in-memory store (never in production builds) and a `hk-dev-user=<email>` cookie to simulate a signed-in user; set `ANALYTICS_ADMIN_EMAILS` to try the owner view.
+Local dev without a database: `next dev` uses an in-memory store (never in production builds) and a `hk-dev-user=<email>` cookie to simulate a signed-in user. The cookie only opens /admin when the email is `OWNER_EMAIL`.
 
 ## Remove it
 

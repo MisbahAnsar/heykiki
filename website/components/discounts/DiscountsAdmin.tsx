@@ -1,9 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import Link from 'next/link'
-import { GhostTile } from '../GhostMark'
-import { ErrorBox, Panel, Pill, Skeleton, Table, Td } from '../analytics/ui'
+import { AdminShell } from '@/components/admin/shell'
+import { ErrorBox, Panel, Skeleton, Table, Td } from '../analytics/ui'
 import { formatDiscountAmount, isUnlimitedHundredPercent } from '@/lib/discounts/amount'
 import { MISSING_KEY_MESSAGE } from '@/lib/discounts/errors'
 import { labelDiscountProducts, type DiscountPlanOption } from '@/lib/plan'
@@ -205,20 +204,16 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
   }
 
   return (
-    <div className="min-h-dvh bg-[#fbfbf9]">
-      <header className="border-b border-line bg-white">
-        <div className="wrap flex h-16 items-center justify-between gap-3">
-          <Link href="/" className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
-            <GhostTile className="size-8" />heykiki <span className="hidden font-normal text-ink-3 min-[420px]:inline">discounts</span>
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/admin/customers" className="text-[13px] text-ink-2 hover:text-ink">Customers</Link>
-            <Pill tone={mode === 'LIVE' ? 'coral' : 'sun'}>{mode} mode</Pill>
-          </div>
-        </div>
-      </header>
-
-      <main id="main" className="wrap grid gap-5 py-6 pb-16 sm:py-8">
+    <AdminShell
+      section="discounts"
+      plain
+      tools={
+        <span className={`inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-semibold ${mode === 'LIVE' ? 'bg-coral/15 text-[#b02a2a]' : 'bg-sun/15 text-[#b3510a]'}`}>
+          {mode === 'LIVE' ? 'Live' : 'Test'}
+        </span>
+      }
+    >
+      <main id="main" className="mx-auto grid w-full max-w-[1100px] gap-5 pb-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[clamp(28px,4vw,40px)] font-medium leading-[1.05] tracking-[-0.04em]">Discounts</h1>
@@ -425,6 +420,6 @@ export function DiscountsAdmin({ configured, mode, plans, defaultProductId }: {
           </>
         )}
       </main>
-    </div>
+    </AdminShell>
   )
 }

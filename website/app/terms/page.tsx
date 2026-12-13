@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { LegalPage } from '@/components/LegalPage'
+import { DEFAULT_LIMITS } from '@/lib/limits'
 import { BASIC_PRICE, BASIC_YEARLY_PRICE, CONTACT_EMAIL, PRO_PRICE, PRO_YEARLY_PRICE } from '@/lib/site'
 
 export const metadata: Metadata = { title: 'Terms', description: 'The terms for using HeyKiki and HeyKiki Pro.' }
@@ -8,7 +9,7 @@ export default function Terms() {
   return (
     <LegalPage
       title="terms."
-      updated="9 december 2026"
+      updated="13 december 2026"
       intro="by downloading or using heykiki you agree to these terms. they are written to be readable."
     >
       <section>
@@ -27,7 +28,7 @@ export default function Terms() {
       </section>
       <section>
         <h2>fair use of kiki’s voice</h2>
-        <p>kiki’s natural voice is a pro feature. the 7-day pro trial includes 20,000 characters of it, and an active pro subscription has no monthly limit. when an allowance is used up kiki stays quiet and still shows her answer as text. basic has no voice. allowances can change as we learn how people use kiki.</p>
+        <p>kiki’s natural voice is a pro feature. an active pro subscription includes {DEFAULT_LIMITS.pro.voice.day.toLocaleString('en-US')} spoken characters a day and {DEFAULT_LIMITS.pro.voice.month.toLocaleString('en-US')} a month. the 7-day trial includes {DEFAULT_LIMITS.trial.voice.day.toLocaleString('en-US')} a day and {DEFAULT_LIMITS.trial.voice.month.toLocaleString('en-US')} across the trial. chat and screen questions have their own daily and monthly limits. when an allowance is used up kiki stays quiet and still shows her answer as text. basic has no voice. allowances can change as we learn how people use kiki.</p>
       </section>
       <section>
         <h2>kiki is an ai helper</h2>

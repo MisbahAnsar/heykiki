@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { GhostTile } from '@/components/GhostMark'
+import { AdminShell } from '@/components/admin/shell'
 import { Empty, ErrorBox, Table, Td } from '@/components/analytics/ui'
 import { currentUserIsOwner } from '@/lib/analytics/auth'
 import { countBuyers, previewBuyers, type Buyer, type BuyerPlan } from '@/lib/customers'
@@ -36,7 +36,7 @@ function planLabel(buyer: Buyer): string {
   return buyer.trial ? `${name} · trial` : name
 }
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ plan?: string; preview?: string }> }) {
   if (!(await currentUserIsOwner())) notFound()
   const query = await searchParams
   const filter = query.plan
@@ -50,21 +50,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const shown = plan === 'all' ? buyers : buyers.filter((b) => b.plan === plan)
 
   return (
-    <div className="min-h-dvh bg-[#f6f6f4]">
-      <header className="border-b border-[#e6e6e2] bg-white">
-        <div className="mx-auto flex h-14 w-full max-w-[960px] items-center justify-between gap-3 px-6">
-          <Link href="/" className="flex min-w-0 items-center gap-2.5 text-[15px] font-medium tracking-[-0.02em]" aria-label="HeyKiki home">
-            <GhostTile className="size-8" />
-            Customers
-          </Link>
-          <nav className="flex items-center gap-4 text-[13px] text-ink-2">
-            <Link href="/admin/discounts" className="hover:text-ink">Discounts</Link>
-            <span className="text-ink-3">{mode === 'LIVE' ? 'Live' : 'Test'}</span>
-          </nav>
-        </div>
-      </header>
-
-      <main id="main" className="mx-auto w-full max-w-[960px] px-6 py-8 pb-16">
+    <AdminShell
+      section="customers"
+      plain
+      tools={<span className="text-[13px] text-ink-3">{mode === 'LIVE' ? 'Live' : 'Test'}</span>}
+    >
+      <main id="main" className="mx-auto w-full max-w-[960px] pb-10">
         <h1 className="text-[28px] font-medium tracking-[-0.03em] text-ink">Who bought HeyKiki</h1>
         <p className="mt-1.5 max-w-[46rem] text-[14px] leading-[1.5] text-ink-3">
           Checkout emails from Dodo. A Google sign-in on the website is not a plan. Counts are people with an active subscription. Cancelled and expired rows stay in the list.
@@ -117,7 +108,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           </>
         )}
       </main>
-    </div>
+    </AdminShell>
   )
 }
 

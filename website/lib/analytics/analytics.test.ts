@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isBot, parseUa } from './ua.ts'
 import { optedOut, sameOrigin, dayKey, visitorHash, countryFrom, requestIp } from './privacy.ts'
-import { parseAllowlist, isOwner } from './allowlist.ts'
+import { parseAllowlist, isOwner, ownerAllowlist, OWNER_EMAIL } from './allowlist.ts'
 import { cleanPath, isUntrackedPath, referrerHost, parseUtm, scrubMessage, sanitizeEvent, sanitizeBatch, MAX_EVENTS_PER_BATCH, type Context } from './sanitize.ts'
 import { touchSession, readSession, idFromBytes, SESSION_IDLE_MS, type SessionState } from './session.ts'
 import { parseRange, intParam, startOfZonedDay, rangeForPreset, ymdInZone } from './range.ts'
@@ -74,6 +74,10 @@ test('owner allowlist parsing and check', () => {
   assert.equal(isOwner({ email: 'xowner@example.com', email_confirmed_at: 'x' }, allow), false)
   assert.equal(isOwner(null, allow), false)
   assert.equal(isOwner({ email: 'owner@example.com', email_confirmed_at: 'x' }, []), false) // empty allowlist → nobody
+  const owners = ownerAllowlist()
+  assert.deepEqual(owners, [OWNER_EMAIL])
+  assert.equal(isOwner({ email: 'MisbaAnsari444@gmail.com', email_confirmed_at: 'x' }, owners), true)
+  assert.equal(isOwner({ email: 'other@gmail.com', email_confirmed_at: 'x' }, owners), false)
 })
 
 test('paths: no query strings, no off-site, dashboard excluded', () => {

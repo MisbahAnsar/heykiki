@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AppShell, KpiIcon } from '@/components/app/chrome'
+import { AdminShell } from '@/components/admin/shell'
+import { KpiIcon } from '@/components/app/chrome'
 import { clickLabel, flag, fmtDuration, fmtInt, fmtRate, plural } from '@/lib/analytics/format'
 import { rangeForPreset, TZ_COOKIE, validTimeZone, ymdInZone, type RangePreset } from '@/lib/analytics/range'
 import type { Overview, SeriesPoint } from '@/lib/analytics/types'
@@ -121,13 +122,8 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
   const siSpark = seriesOf(o, 'signins')
 
   return (
-    <AppShell
-      className="analytics-ui"
-      product="Analytics"
-      nav={[
-        { id: 'overview', label: 'Overview', active: tab === 'overview', onClick: () => setTab('overview') },
-        { id: 'users', label: 'Users', active: tab === 'users', onClick: () => setTab('users') },
-      ]}
+    <AdminShell
+      section="analytics"
       footer={
         <label className="flex cursor-pointer items-start gap-2 leading-snug">
           <input
@@ -189,7 +185,13 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
           <>
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-ink">{tab === 'overview' ? 'Overview' : 'Signed-in users'}</h1>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-ink">{tab === 'overview' ? 'Overview' : 'Signed-in users'}</h1>
+                  <div role="group" aria-label="Analytics view" className="flex gap-0.5 rounded-full bg-ink/5 p-0.5 text-[13px] font-medium">
+                    <button type="button" aria-pressed={tab === 'overview'} onClick={() => setTab('overview')} className={`${btn} h-8 rounded-full px-3 ${tab === 'overview' ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}>Overview</button>
+                    <button type="button" aria-pressed={tab === 'users'} onClick={() => setTab('users')} className={`${btn} h-8 rounded-full px-3 ${tab === 'users' ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}>Users</button>
+                  </div>
+                </div>
                 <p className="mt-1 text-[13px] text-ink-3" aria-live="polite">
                   {tab === 'overview' && rangeLabel ? `${rangeLabel} · ${tz}` : tab === 'users' ? 'People who signed in with Google, and what they did on the site' : ''}
                   {updated && tab === 'overview' && <span className="sm:hidden"> · Updated {updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>}
@@ -366,7 +368,7 @@ export function Dashboard({ storeKind, initialOverview = null, initialQs = '', i
           </>
         )}
       </main>
-    </AppShell>
+    </AdminShell>
   )
 }
 

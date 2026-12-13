@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers'
 import { createHash } from 'node:crypto'
 import { createClient } from '../supabase/server'
 import { supabaseConfigured } from '../supabase/env'
-import { isOwner, parseAllowlist, type AuthUserLike } from './allowlist.ts'
+import { isOwner, ownerAllowlist, type AuthUserLike } from './allowlist.ts'
 import { OWNER_HEADER } from './owner-header.ts'
 
 export type AuthUser = NonNullable<AuthUserLike> & { id: string }
@@ -50,10 +50,10 @@ export const getAuthUser = cache(async function getAuthUser(): Promise<AuthUser 
 })
 
 export function ownerEmails(): string[] {
-  return parseAllowlist(process.env.ANALYTICS_ADMIN_EMAILS)
+  return ownerAllowlist()
 }
 
-/** True only for a verified, signed-in user whose e-mail is on the ANALYTICS_ADMIN_EMAILS allowlist. Server-side only. */
+/** True only for the confirmed owner account. Server-side only. */
 export async function currentUserIsOwner(): Promise<boolean> {
   if ((await headers()).get(OWNER_HEADER) === '1') return true
   return isOwner(await getAuthUser(), ownerEmails())

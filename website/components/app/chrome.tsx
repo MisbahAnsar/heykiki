@@ -47,7 +47,7 @@ export function AppShell({
 }) {
   return (
     <div className={`app-ui flex min-h-dvh ${plain ? 'bg-[#f6f6f4]' : 'bg-[#efece6]'} ${className}`}>
-      <aside className="hidden w-[232px] shrink-0 flex-col bg-[#131316] text-white lg:flex">
+      <aside className="hidden w-[232px] shrink-0 flex-col bg-[#131316] text-white lg:sticky lg:top-0 lg:flex lg:h-dvh">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
           <span className="inline-grid size-8 place-items-center rounded-[28%] bg-white text-ink">
             <GhostMark className="w-[64%]" />

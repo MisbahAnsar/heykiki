@@ -1,13 +1,13 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { isOwner, parseAllowlist } from '@/lib/analytics/allowlist'
+import { isOwner, ownerAllowlist } from '@/lib/analytics/allowlist'
 import { OWNER_HEADER } from '@/lib/analytics/owner-header'
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/env'
 
 // Keeps the sign-in session fresh. Homepage is only matched to recover /?code=…; otherwise it stays static.
 //
-// For the analytics and discounts pages (and their data routes) this is also the FIRST gate: anyone who is not a signed-in,
-// allowlisted owner is rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what
+// For the owner pages (and their data routes) this is also the FIRST gate: anyone who is not the signed-in
+// owner account is rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what
 // any unknown address returns), not a hint that something is here. The page and every data route check the owner again on
 // their own (or trust OWNER_HEADER, which is stripped from the client and set here only after a verified check).
 const isPrivate = (p: string) =>
@@ -33,13 +33,19 @@ export async function middleware(request: NextRequest) {
 
   const priv = isPrivate(url.pathname)
   const hide = () => NextResponse.rewrite(new URL('/not-found-hk', request.url))
-  const allow = parseAllowlist(process.env.ANALYTICS_ADMIN_EMAILS)
+  const allow = ownerAllowlist()
 
   // `next dev` only: a cookie simulates a signed-in user so this can be tried without Google. Never true in a production build.
   if (priv && process.env.NODE_ENV === 'development') {
     const email = request.cookies.get('hk-dev-user')?.value?.trim().toLowerCase()
     const ok = !!(email && isOwner({ email, email_confirmed_at: 'dev' }, allow))
-    return ok ? pass(request, true) : hide()
+    if (!ok) return hide()
+    if (url.pathname === '/analytics' || url.pathname.startsWith('/analytics/')) {
+      const dest = url.clone()
+      dest.pathname = '/admin'
+      return NextResponse.redirect(dest)
+    }
+    return pass(request, true)
   }
 
   if (!supabaseConfigured) return priv ? hide() : NextResponse.next()
@@ -69,9 +75,17 @@ export async function middleware(request: NextRequest) {
   const owner = isOwner(user, allow)
   if (priv && !owner) return hide()
 
+  if (owner && (url.pathname === '/analytics' || url.pathname.startsWith('/analytics/'))) {
+    const dest = url.clone()
+    dest.pathname = '/admin'
+    const response = NextResponse.redirect(dest)
+    pending.forEach(({ name, value, options }) => response.cookies.set(name, value, options as never))
+    return response
+  }
+
   const response = pass(request, priv && owner)
   pending.forEach(({ name, value, options }) => response.cookies.set(name, value, options as never))
   return response
 }
 
-export const config = { matcher: ['/', '/account/:path*', '/login', '/auth/:path*', '/analytics/:path*', '/api/analytics/:path*', '/admin/:path*', '/api/admin/:path*'] }
+export const config = { matcher: ['/', '/account/:path*', '/login', '/auth/:path*', '/analytics', '/analytics/:path*', '/api/analytics/:path*', '/admin', '/admin/:path*', '/api/admin/:path*'] }

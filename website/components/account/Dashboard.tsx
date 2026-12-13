@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import { SignOutButton } from '@/components/SignOut'
 import { AppShell } from '@/components/app/chrome'
 import { AppleLogo, IconCheck, IconLock } from '@/components/Icons'
 import { BarList, Empty } from '@/components/analytics/ui'
@@ -116,22 +117,18 @@ export function AccountDashboard({ account }: { account: AccountView }) {
         { id: 'plan', label: 'Plan', href: '#plan' },
         { id: 'mac', label: 'Mac app', href: '#mac' },
         { id: 'activity', label: 'Activity', href: '#activity' },
-        ...(account.isOwner ? [
-          { id: 'customers', label: 'Customers', href: '/admin/customers' },
-          { id: 'analytics', label: 'Analytics', href: '/analytics' },
-        ] : []),
+        ...(account.isOwner ? [{ id: 'admin', label: 'Admin', href: '/admin' }] : []),
       ]}
       tools={
-        <form action="/auth/signout" method="post">
-          <button type="submit" data-track="signout:account" className="inline-flex h-8 items-center rounded-lg border border-[#ddd] bg-white px-3 text-[13px] font-medium text-ink transition hover:bg-wash">
-            Sign out
-          </button>
-        </form>
+        <SignOutButton track="signout:account" className="inline-flex h-8 items-center rounded-lg border border-[#ddd] bg-white px-3 text-[13px] font-medium text-ink transition hover:bg-wash" />
       }
       footer={
-        <div className="grid gap-2">
-          <Link href="/" className="text-white/70 hover:text-white">heykiki.lol</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`} className="text-white/70 hover:text-white">{CONTACT_EMAIL}</a>
+        <div className="grid gap-3">
+          <div className="grid gap-2">
+            <Link href="/" className="text-white/70 hover:text-white">heykiki.lol</Link>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="text-white/70 hover:text-white">{CONTACT_EMAIL}</a>
+          </div>
+          <SignOutButton track="signout:account" className="text-left text-[13px] font-medium text-white/80 hover:text-white" />
         </div>
       }
     >
@@ -154,7 +151,10 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                 <p className="mt-0.5 truncate text-[14px] text-ink-2">{account.email || 'Signed in'}</p>
               </div>
             </div>
-            <p className="text-[13px] text-ink-3">{pro ? 'Pro' : 'No Mac license'} · Google</p>
+            <div className="flex items-center gap-3">
+              <p className="text-[13px] text-ink-3">{pro ? 'Pro' : 'No Mac license'} · Google</p>
+              <SignOutButton track="signout:account" className="inline-flex h-8 items-center rounded-lg border border-[#ddd] bg-white px-3 text-[13px] font-medium text-ink transition hover:bg-wash" />
+            </div>
           </div>
           <dl className="mt-5 grid gap-4 border-t border-[#eee] pt-4 sm:grid-cols-3">
             <div>

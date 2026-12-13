@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { SignOutButton } from '@/components/SignOut'
 import { createClient } from '@/lib/supabase/client'
 import { supabaseConfigured } from '@/lib/supabase/env'
 import { GhostTile } from './GhostMark'
@@ -134,14 +135,26 @@ export function SignInButton({ className }: { className?: string }) {
   useEffect(() => {
     if (!supabaseConfigured) return
     let cancelled = false
-    createClient().auth.getSession().then(({ data }) => {
-      if (!cancelled && data.session) setSignedIn(true)
+    const supabase = createClient()
+    supabase.auth.getSession().then(({ data }) => {
+      if (!cancelled) setSignedIn(!!data.session)
     }).catch(() => {})
-    return () => { cancelled = true }
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(!!session)
+    })
+    return () => {
+      cancelled = true
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   if (signedIn) {
-    return <a href="/account" data-track="nav:account" className={className}>account</a>
+    return (
+      <>
+        <a href="/account" data-track="nav:account" className={className}>account</a>
+        <SignOutButton track="signout:nav" className={className}>sign out</SignOutButton>
+      </>
+    )
   }
   return (
     <button type="button" data-track="nav:signin" className={className} onClick={() => show()}>
