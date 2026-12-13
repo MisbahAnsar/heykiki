@@ -27,7 +27,7 @@ export function Footer() {
   // [label, href, stable analytics name]
   const cols: [string, [string, string, string][]][] = [
     ['product', [['download', DOWNLOAD_URL, 'download:footer'], ['pricing', '/#pricing', 'nav:footer-pricing'], ['kiki', '/#kiki', 'nav:footer-kiki'], ['faq', '/#faq', 'nav:footer-faq']]],
-    ['heykiki', [['contact', `mailto:${CONTACT_EMAIL}`, 'contact:footer'], ['x / twitter', 'https://x.com/Misbahtwts', 'external:x'], ['credits', '#credits', 'nav:footer-credits']]],
+    ['heykiki', [['contact', `mailto:${CONTACT_EMAIL}`, 'contact:footer'], ['x / twitter', 'https://x.com/Misbahtwts', 'external:x']]],
     ['legal', [['privacy', '/privacy', 'legal:privacy'], ['terms', '/terms', 'legal:terms'], ['refunds', '/refunds', 'legal:refunds']]],
   ]
   return (
@@ -48,9 +48,8 @@ export function Footer() {
           </nav>
         ))}
       </div>
-      <div id="credits" className="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-ink-3 sm:flex-row sm:justify-between">
+      <div className="mt-12 border-t border-line pt-6 text-[12.5px] text-ink-3">
         <span>© {new Date().getFullYear()} heykiki. made with sunshine.</span>
-        <span>sky photo: Aaron Guzman (CC0) · type: Inter, Instrument Serif, Geist Mono</span>
       </div>
     </footer>
   )
