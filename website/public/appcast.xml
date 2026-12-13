@@ -4,12 +4,12 @@
         <title>HeyKiki</title>
         <item>
             <title>1.0.0</title>
-            <pubDate>Sun, 13 Dec 2026 18:45:24 +0530</pubDate>
-            <sparkle:version>14</sparkle:version>
+            <pubDate>Sun, 13 Dec 2026 19:19:30 +0530</pubDate>
+            <sparkle:version>15</sparkle:version>
             <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://heykiki.lol/downloads/HeyKiki-1.0.0.dmg" length="5436122" type="application/octet-stream" sparkle:edSignature="9/eRLhyOantM87vtvV3W865cJiFkH4nVObvdV2FWZTYoYIdgU1QStSJ7VrSEQaXEQ1N8/0ENGfKrcQtS1EajBQ=="/>
+            <enclosure url="https://heykiki.lol/downloads/HeyKiki-1.0.0.dmg" length="5436420" type="application/octet-stream" sparkle:edSignature="m1aoIsMTfDJXdPKsh4vvvVkGlns5VGRe52BKKFepYqgiG8wpWSPDsYgkzzq2sH7loWNEOBWnHRqNRvwdSL1oBg=="/>
         </item>
     </channel>
 </rss>
