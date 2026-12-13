@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { IconChevron } from './Icons'
+import { FaqList } from './FaqList'
 import { CONTACT_EMAIL } from '@/lib/site'
 import { DEFAULT_LIMITS } from '@/lib/limits'
 
@@ -79,17 +79,7 @@ export function Faq() {
             <a data-track="contact:faq" className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </p>
         </div>
-        <div className="divide-y divide-line border-y border-line">
-          {faqs.map(([id, q, a]) => (
-            <details key={id} className="group py-1">
-              <summary data-track={`faq:${id}`} className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-4 text-[17px] font-medium tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
-                {q}
-                <IconChevron className="size-4 shrink-0 text-ink-3 transition group-open:rotate-180" />
-              </summary>
-              <p className="pb-5 pr-8 text-[15.5px] leading-[1.65] text-ink-2">{a}</p>
-            </details>
-          ))}
-        </div>
+        <FaqList items={faqs.map(([id, question, answer]) => ({ id, question, answer }))} />
       </div>
     </section>
   )

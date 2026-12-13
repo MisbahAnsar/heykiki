@@ -1,3 +1,5 @@
+import Image from 'next/image'
+
 /** Kiki the ghost - same silhouette as the app's menu bar icon. */
 export function GhostMark({ className = '', eyes = '#131316' }: { className?: string; eyes?: string }) {
   return (
@@ -13,11 +15,7 @@ export function GhostMark({ className = '', eyes = '#131316' }: { className?: st
   )
 }
 
-/** The ghost on a dark rounded tile (logo mark). */
+/** The logo mark: the Mac app's own icon, without the margin macOS adds around it. */
 export function GhostTile({ className = '' }: { className?: string }) {
-  return (
-    <span className={`inline-grid place-items-center rounded-[28%] bg-ink text-white ${className}`}>
-      <GhostMark className="w-[64%]" eyes="#131316" />
-    </span>
-  )
+  return <Image src="/icons/heykiki-mark.png" alt="" width={88} height={88} priority className={`shrink-0 ${className}`} />
 }

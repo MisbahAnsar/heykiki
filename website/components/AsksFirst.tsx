@@ -1,12 +1,12 @@
 import Image from 'next/image'
-import { Tile } from './Tile'
-import { IconCheck, IconHand, IconKey, IconLaptop, IconLock, IconMusic, IconWave } from './Icons'
+import { AppIcon } from './AppIcon'
+import { IconCheck } from './Icons'
 
 const points = [
-  { tint: 'sun' as const, icon: <IconHand />, title: 'kiki asks first', text: 'every permission gets a card that says why, in plain words, and one allow button. nothing turns on behind your back.' },
-  { tint: 'sky' as const, icon: <IconLaptop />, title: 'runs on your mac', text: 'no account needed. your speech becomes text on your mac, and your music, clips and calendar stay there.' },
-  { tint: 'grape' as const, icon: <IconLock />, title: 'secrets stay secret', text: 'copies from password managers and things that look like api keys are never shown.' },
-  { tint: 'leaf' as const, icon: <IconKey />, title: 'your say-so', text: 'no extensions or logins. before kiki sends something, replaces your text or runs a shortcut, she shows it and waits, unless you choose “always allow”.' },
+  { icon: 'privacy' as const, title: 'kiki asks first', text: 'every permission gets a card that says why, in plain words, and one allow button. nothing turns on behind your back.' },
+  { icon: 'macbook' as const, title: 'runs on your mac', text: 'no account needed. your speech becomes text on your mac, and your music, clips and calendar stay there.' },
+  { icon: 'passwords' as const, title: 'secrets stay secret', text: 'copies from password managers and things that look like api keys are never shown.' },
+  { icon: 'settings' as const, title: 'your say-so', text: 'no extensions or logins. before kiki sends something, replaces your text or runs a shortcut, she shows it and waits, unless you choose “always allow”.' },
 ]
 
 export function AsksFirst() {
@@ -21,7 +21,7 @@ export function AsksFirst() {
           <ul className="mt-9 grid gap-6">
             {points.map((p) => (
               <li key={p.title} className="flex gap-4">
-                <Tile tint={p.tint}>{p.icon}</Tile>
+                <AppIcon name={p.icon} size={46} />
                 <div>
                   <h3 className="text-[17px] font-semibold tracking-[-0.01em]">{p.title}</h3>
                   <p className="mt-1 text-[15px] leading-[1.6] text-ink-2">{p.text}</p>
@@ -39,22 +39,19 @@ export function AsksFirst() {
 function PermissionStage() {
   const cards = [
     {
-      tint: 'leaf' as const,
-      icon: <IconMusic />,
+      icon: 'spotify' as const,
       title: 'Control Spotify',
       text: 'What’s playing, plus play, pause and skip. No Spotify login.',
       status: 'allowed' as const,
     },
     {
-      tint: 'sky' as const,
-      icon: <IconHand />,
+      icon: 'accessibility' as const,
       title: 'Accessibility',
       text: 'Only if you want Kiki to read selected text or type for you.',
       status: 'ask' as const,
     },
     {
-      tint: 'rose' as const,
-      icon: <IconWave />,
+      icon: 'microphone' as const,
       title: 'Microphone',
       text: 'Pro: hold ⌃space, then talk. Off until you allow it.',
       status: 'optional' as const,
@@ -69,15 +66,13 @@ function PermissionStage() {
         <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(255_255_255/0.2),rgb(20_40_20/0.08))]" />
         <div className="px-4 pb-6 pt-7 sm:px-7 sm:pb-8 sm:pt-8">
           <div className="mx-auto mb-5 flex h-10 max-w-[280px] items-center justify-center gap-2 rounded-full bg-black px-4 text-[13px] font-medium text-white shadow-[0_16px_30px_-12px_rgb(10_20_40/0.65)]">
-            <span className="grid size-5 place-items-center rounded-full bg-white/12">
-              <IconLock className="size-3" />
-            </span>
+            <AppIcon name="heykiki" size={24} />
             kiki asks first
           </div>
           <ul className="grid gap-2.5">
             {cards.map((c) => (
               <li key={c.title} className="flex items-start gap-3 rounded-[22px] bg-white/92 px-3.5 py-3.5 shadow-[0_18px_40px_-22px_rgb(20_40_70/0.45)] ring-1 ring-white backdrop-blur-md sm:px-4">
-                <Tile tint={c.tint} size="sm">{c.icon}</Tile>
+                <AppIcon name={c.icon} size={38} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{c.title}</p>

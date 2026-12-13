@@ -1,14 +1,14 @@
 import Image from 'next/image'
 import { GhostMark } from './GhostMark'
-import { AppleLogo, IconArrow, IconBattery, IconCalendar, IconDownload, IconMusic, IconTimer } from './Icons'
+import { AppleLogo, IconArrow } from './Icons'
 import { SmartLink } from './SmartLink'
-import { Tile, type Tint } from './Tile'
+import { AppIcon, type AppIconName } from './AppIcon'
 import { DOWNLOAD_URL } from '@/lib/site'
 
-function Chip({ tint, icon, children }: { tint: Tint; icon: React.ReactNode; children: React.ReactNode }) {
+function Chip({ icon, children }: { icon: AppIconName; children: React.ReactNode }) {
   return (
     <span className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white py-0.5 pl-1 pr-2.5 align-middle text-[15px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
-      <Tile tint={tint} size="xs">{icon}</Tile>
+      <AppIcon name={icon} size={22} />
       {children}
     </span>
   )
@@ -37,8 +37,8 @@ export function Hero() {
         </h1>
 
         <p className="mt-7 max-w-[640px] text-[19px] leading-[1.6] text-ink-2 text-pretty sm:text-[20px]">
-          a tiny ghost in your notch that runs your mac’s day. <Chip tint="leaf" icon={<IconMusic />}>music</Chip> <Chip tint="sun" icon={<IconTimer />}>timers</Chip> and{' '}
-          <Chip tint="coral" icon={<IconCalendar />}>meetings</Chip> live in the island. with pro, kiki talks back: hold ⌃space and ask.
+          a tiny ghost in your notch that runs your mac’s day. <Chip icon="apple-music">music</Chip> <Chip icon="clock">timers</Chip> and{' '}
+          <Chip icon="apple-calendar">meetings</Chip> live in the island. with pro, kiki talks back: hold ⌃space and ask.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -68,11 +68,11 @@ export function Hero() {
 
 const hours = ['8am', '9', '10', '11', '12pm', '1', '2', '3', '4', '5', '6', '7pm']
 
-const moments: { time: string; title: string; detail: string; tint: Tint; icon: React.ReactNode }[] = [
-  { time: '9:41', title: 'Focus', detail: '24:58 left', tint: 'sun', icon: <IconTimer /> },
-  { time: '11:50', title: 'Design sync', detail: 'in 5 min', tint: 'coral', icon: <IconCalendar /> },
-  { time: '2:20', title: 'Quarterly report', detail: 'ready in Finder', tint: 'sky', icon: <IconDownload /> },
-  { time: '5:30', title: 'Battery', detail: 'charging · 76%', tint: 'leaf', icon: <IconBattery /> },
+const moments: { time: string; title: string; detail: string; icon: AppIconName }[] = [
+  { time: '9:41', title: 'Focus', detail: '24:58 left', icon: 'clock' },
+  { time: '11:50', title: 'Design sync', detail: 'in 5 min', icon: 'apple-calendar' },
+  { time: '2:20', title: 'Quarterly report', detail: 'ready in Finder', icon: 'downloads' },
+  { time: '5:30', title: 'Battery', detail: 'charging · 76%', icon: 'battery' },
 ]
 
 function Wave() {
@@ -90,7 +90,7 @@ function KikiNote() {
     <div className="rounded-[24px] bg-white/92 p-5 text-left shadow-[0_24px_50px_-24px_rgb(20_40_70/0.45)] ring-1 ring-white backdrop-blur-md sm:p-6">
       <div className="flex items-center justify-between gap-3 text-[12px] text-ink-3">
         <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-          <GhostMark className="size-4" eyes="#1b2a4a" />
+          <AppIcon name="heykiki" size={26} className="-mx-0.5" />
           kiki
           <span className="rounded-full bg-sun px-1.5 py-px font-mono text-[9px] font-semibold tracking-wide text-white">pro</span>
         </span>
@@ -110,10 +110,10 @@ function KikiNote() {
   )
 }
 
-function DayCard({ time, title, detail, tint, icon }: (typeof moments)[number]) {
+function DayCard({ time, title, detail, icon }: (typeof moments)[number]) {
   return (
     <div className="flex items-center gap-3 rounded-[20px] bg-white/92 px-3.5 py-3 text-left shadow-[0_18px_40px_-22px_rgb(20_40_70/0.4)] ring-1 ring-white backdrop-blur-md">
-      <Tile tint={tint} size="sm">{icon}</Tile>
+      <AppIcon name={icon} size={38} />
       <span className="min-w-0">
         <span className="block truncate text-[14px] font-medium tracking-[-0.01em] text-ink">{title}</span>
         <span className="mt-0.5 block font-mono text-[11.5px] text-ink-3">{time} · {detail}</span>

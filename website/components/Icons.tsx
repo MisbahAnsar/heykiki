@@ -80,12 +80,6 @@ export const IconArrow = ({ className }: P) => (
 export const IconChevron = ({ className }: P) => (
   <svg {...base(className)}><path d="m6 9 6 6 6-6" /></svg>
 )
-export const IconCard = ({ className }: P) => (
-  <svg {...base(className)}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 10h18M7 15h3" /></svg>
-)
-export const IconTag = ({ className }: P) => (
-  <svg {...base(className)}><path d="M12.6 3H20a1 1 0 0 1 1 1v7.4a2 2 0 0 1-.6 1.4l-7.6 7.6a2 2 0 0 1-2.8 0L3.6 14a2 2 0 0 1 0-2.8l7.6-7.6a2 2 0 0 1 1.4-.6Z" /><circle cx="16.5" cy="7.5" r="1.2" /></svg>
-)
 export const IconAirpods = ({ className }: P) => (
   <svg {...base(className)}><path d="M10 7a3.5 3.5 0 1 0-3.5 3.5H7V19a1.5 1.5 0 0 0 3 0V7Z" /><path d="M14 7a3.5 3.5 0 1 1 3.5 3.5H17V19a1.5 1.5 0 0 1-3 0V7Z" /></svg>
 )

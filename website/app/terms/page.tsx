@@ -9,7 +9,7 @@ export default function Terms() {
   return (
     <LegalPage
       title="terms."
-      updated="13 december 2026"
+      updated="14 december 2026"
       intro="by downloading or using heykiki you agree to these terms. they are written to be readable."
     >
       <section>
@@ -45,6 +45,10 @@ export default function Terms() {
       <section>
         <h2>changes</h2>
         <p>we may update the app, pro features and these terms. if a change is significant we will say so on this page. continuing to use heykiki after a change means you accept it.</p>
+      </section>
+      <section>
+        <h2>other companies’ names</h2>
+        <p>Apple, the Apple logo, Mac, MacBook, macOS, AirPods, Apple Music and Apple Calendar are trademarks of Apple Inc. Spotify, Brave, Google Meet, Zoom, Microsoft Teams and other names belong to their owners. we name them only to say what heykiki works with. heykiki is an independent app and is not affiliated with, sponsored or endorsed by any of them.</p>
       </section>
       <section>
         <h2>privacy</h2>

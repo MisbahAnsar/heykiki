@@ -1,16 +1,16 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { IconGrid, IconMusic, IconNote, IconSparkle, IconTimer } from './Icons'
+import { AppIcon, type AppIconName } from './AppIcon'
 import { NotchVideoCard } from './NotchVideoCard'
 
 /** One clip walks through the panel's five tabs; `at` is where each begins in /island/videos/panel.*, in seconds. */
-const tabs = [
-  { id: 'commands', at: 0, title: 'commands', text: 'search the web, open apps, save a note.', icon: <IconGrid className="size-[18px]" /> },
-  { id: 'music', at: 1.9, title: 'music', text: 'the song playing, with its controls.', icon: <IconMusic className="size-[18px]" /> },
-  { id: 'timer', at: 3.9, title: 'timer', text: '5, 15, 25 or 50 minutes, or your own.', icon: <IconTimer className="size-[18px]" /> },
-  { id: 'saved', at: 6.1, title: 'saved', text: 'your notes and reminders, ready to copy.', icon: <IconNote className="size-[18px]" /> },
-  { id: 'ask', at: 7.9, title: 'ask', text: 'type a question, read the answer right there.', icon: <IconSparkle className="size-[18px]" /> },
+const tabs: { id: string; at: number; title: string; text: string; icon: AppIconName }[] = [
+  { id: 'commands', at: 0, title: 'commands', text: 'search the web, open apps, save a note.', icon: 'apps' },
+  { id: 'music', at: 1.9, title: 'music', text: 'the song playing, with its controls.', icon: 'apple-music' },
+  { id: 'timer', at: 3.9, title: 'timer', text: '5, 15, 25 or 50 minutes, or your own.', icon: 'clock' },
+  { id: 'saved', at: 6.1, title: 'saved', text: 'your notes and reminders, ready to copy.', icon: 'notes' },
+  { id: 'ask', at: 7.9, title: 'ask', text: 'type a question, read the answer right there.', icon: 'heykiki' },
 ]
 /** The end of the clip is the first tab again. */
 const loopsBackAt = 11.4
@@ -58,7 +58,7 @@ export function PanelShowcase() {
             onClick={() => show(i)}
             className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-left transition lg:gap-3 lg:rounded-[16px] lg:px-3 lg:py-2.5 ${active === i ? 'bg-ink text-white lg:bg-white lg:text-ink lg:shadow-[0_1px_2px_rgb(0_0_0/0.06)]' : 'bg-white text-ink-2 hover:text-ink lg:bg-transparent lg:hover:bg-white/60'}`}
           >
-            <span className={`lg:grid lg:size-9 lg:shrink-0 lg:place-items-center lg:rounded-[11px] ${active === i ? 'lg:bg-[#ff7d1f] lg:text-white' : 'lg:bg-white lg:text-ink'}`}>{tab.icon}</span>
+            <AppIcon name={tab.icon} size={40} fluid className="size-6 lg:size-10" />
             <span>
               <span className="block text-[14.5px] font-semibold tracking-[-0.01em]">{tab.title}</span>
               <span className="hidden text-[13px] leading-[1.4] text-ink-3 lg:block">{tab.text}</span>
