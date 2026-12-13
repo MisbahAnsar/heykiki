@@ -329,10 +329,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.applyVoiceShortcut() } }.store(in: &cancellables)
 
         if CommandLine.arguments.contains("--preview") && prefs.developerMode { setMockMedia(true) }
-        // First launch: a short welcome tour (also reachable from the menu bar and Settings).
+        // A short welcome tour on first launch and until HeyKiki is unlocked (also in the menu bar and Settings).
         if MoveToApplications.offerIfNeeded() { return }
-        if OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion,
-                                     developerSkip: CommandLine.arguments.contains("--skip-onboarding")) {
+        let skipTour = CommandLine.arguments.contains("--skip-onboarding")
+        let tourPending = OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion)
+        if !skipTour && Activation.tourAtLaunch(tourPending: tourPending, hasSavedLicense: license.record != nil,
+                                                tier: pro.planTier) {
             openOnboarding()
         } else if Activation.isRequired(pro.planTier) {
             // Nothing would be visible otherwise: say why, and offer the ways to unlock.

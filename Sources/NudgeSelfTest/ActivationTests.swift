@@ -22,6 +22,10 @@ func activationTests() {
     check(Activation.destination(tourPending: true, tier: .none) == .tour, "activation: unfinished tour comes first")
     check(Activation.destination(tourPending: false, tier: .none) == .activation, "activation: closing or reopening unpaid leads to activation")
     check(Activation.destination(tourPending: false, tier: .basic) == .settings, "activation: paid reopen is Settings")
+    check(Activation.tourAtLaunch(tourPending: true, hasSavedLicense: false, tier: .none), "launch: a new user starts with the tour")
+    check(Activation.tourAtLaunch(tourPending: false, hasSavedLicense: false, tier: .none), "launch: reinstalled without a license starts with the tour")
+    check(!Activation.tourAtLaunch(tourPending: false, hasSavedLicense: true, tier: .basic), "launch: a paid user is not shown the tour again")
+    check(!Activation.tourAtLaunch(tourPending: false, hasSavedLicense: true, tier: .none), "launch: a lapsed saved license leads to activation, not the tour")
     check(SettingsPage.resolve("pro") == .pro, "activation: the plan page is reachable by URL")
 
     // A valid answer from the license server unlocks at once: record → entitlement → notch.

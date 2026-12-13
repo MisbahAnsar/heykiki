@@ -23,7 +23,14 @@ public enum Activation {
         case settings
     }
 
-    /// After the tour closes, on relaunch and on a Dock click.
+    /// What launching the app starts with: the welcome tour until it has been seen, and again for as long as
+    /// this Mac has neither a saved license nor a plan. Preferences outlive a reinstall, so "seen" alone would
+    /// drop someone who downloads HeyKiki again straight onto the activation screen.
+    public static func tourAtLaunch(tourPending: Bool, hasSavedLicense: Bool, tier: PlanTier) -> Bool {
+        tourPending || (!hasSavedLicense && isRequired(tier))
+    }
+
+    /// After the tour closes, and on a Dock click or a second open while HeyKiki is running.
     public static func destination(tourPending: Bool, tier: PlanTier) -> Destination {
         if tourPending { return .tour }
         return isRequired(tier) ? .activation : .settings
