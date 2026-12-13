@@ -38,6 +38,15 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         openWindow(page: page)
     }
 
+    /// Brings an open tour to the front, on the page it is on. False when no tour window is open.
+    func bringForward() -> Bool {
+        guard let w = window, w.isVisible || w.isMiniaturized else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        w.deminiaturize(nil)
+        w.makeKeyAndOrderFront(nil)
+        return true
+    }
+
     /// Replays the hello above the open tour (welcome page link).
     func replayIntro() {
         guard !intro.isPlaying else { return }

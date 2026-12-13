@@ -23,6 +23,8 @@ struct OnboardingView: View {
     @LocalState private var checkoutOpened = false
     /// The app unlocked while the tour was open.
     @LocalState private var unlocked: PlanTier?
+    /// Kiki has said hello in this tour (or it opened past her page), so going back is quiet.
+    @LocalState private var greeted = false
     /// The window's current size: the whole page grows with it.
     @LocalState private var window = LayoutScale.base
     @LocalState private var isFullScreen = false
@@ -43,7 +45,7 @@ struct OnboardingView: View {
                 title
                 Group {
                     switch page {
-                    case .meet: MeetPage(muted: $prefs.introMuted)
+                    case .meet: MeetPage(muted: $prefs.introMuted, greeted: $greeted)
                     case .ask: AskExamplesPage()
                     case .voice: VoicePickPage(prefs: prefs, pro: pro)
                     case .setup: SetupPage(prefs: prefs, permissions: permissions)
@@ -80,7 +82,10 @@ struct OnboardingView: View {
         .onChange(of: page) { _, p in
             if p.usesPermissions { permissions.startPolling(owner: "tour") } else { permissions.stopPolling(owner: "tour") }
         }
-        .onAppear { if page.usesPermissions { permissions.startPolling(owner: "tour") } }
+        .onAppear {
+            if page != .meet { greeted = true }
+            if page.usesPermissions { permissions.startPolling(owner: "tour") }
+        }
         .onDisappear { permissions.stopPolling(owner: "tour") }
         .onChange(of: pro.planTier) { old, new in
             if Activation.justUnlocked(from: old, to: new) { unlocked = new; enteringKey = false }
@@ -295,6 +300,7 @@ private struct TourButton: ButtonStyle {
 
 private struct MeetPage: View {
     @Binding var muted: Bool
+    @Binding var greeted: Bool
     @LocalState private var caption = 0
     @LocalState private var player = IntroAudio()
     private let captions = KikiVoices.introCaptions
@@ -324,6 +330,12 @@ private struct MeetPage: View {
             .accessibilityLabel(muted ? "Unmute intro" : "Mute intro")
         }
         .onAppear {
+            // Once per tour. Coming back to this page shows her last line without saying it again.
+            guard !greeted else {
+                if !player.isPlaying { caption = captions.count - 1 }
+                return
+            }
+            greeted = true
             player.onFinished = {
                 if caption < captions.count - 1 { caption += 1 }
             }

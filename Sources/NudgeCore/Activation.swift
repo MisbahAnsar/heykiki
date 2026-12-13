@@ -9,7 +9,7 @@ public enum Activation {
     public static let menuStatus = "Activation required"
     public static let menuAction = "Activate HeyKiki\u{2026}"
 
-    /// No plan: the notch is hidden and every way into it leads to activation instead.
+    /// No plan: the notch is hidden, Settings stays closed, and every way in leads to the welcome tour.
     public static func isRequired(_ tier: PlanTier) -> Bool { !PlanChrome.showsIsland(tier) }
 
     // MARK: Where the app leads
@@ -17,17 +17,21 @@ public enum Activation {
     public enum Destination: Equatable, Sendable {
         /// The welcome tour (first launch, not finished yet).
         case tour
-        /// Settings › Pro with the activation banner.
+        /// The welcome tour's plan step, where a license key is entered.
         case activation
         /// Settings, as usual.
         case settings
     }
 
-    /// What launching the app starts with: the welcome tour until it has been seen, and again for as long as
-    /// this Mac has neither a saved license nor a plan. Preferences outlive a reinstall, so "seen" alone would
-    /// drop someone who downloads HeyKiki again straight onto the activation screen.
-    public static func tourAtLaunch(tourPending: Bool, hasSavedLicense: Bool, tier: PlanTier) -> Bool {
-        tourPending || (!hasSavedLicense && isRequired(tier))
+    /// Settings is the app: it opens only with an active plan.
+    public static func settingsAllowed(_ tier: PlanTier) -> Bool { !isRequired(tier) }
+
+    /// The tour page launching the app opens, or nil for none. Without a plan it is always the tour, even if it has
+    /// been seen (preferences outlive a reinstall). A Mac with a saved license that stopped working starts where the
+    /// key goes.
+    public static func launchPage(tourPending: Bool, hasSavedLicense: Bool, tier: PlanTier) -> OnboardingStep? {
+        if isRequired(tier) { return hasSavedLicense ? .plan : .meet }
+        return tourPending ? .meet : nil
     }
 
     /// After the tour closes, and on a Dock click or a second open while HeyKiki is running.

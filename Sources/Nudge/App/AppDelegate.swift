@@ -187,7 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding.pro = pro
         onboarding.permissions.onRefresh = { [weak self] in self?.recheckPermissionGatedActivities() }
         onboarding.onClosed = { [weak self] in self?.pro.introduceIfNeeded() }
-        onboarding.onFinished = { [weak self] in self?.openSettingsOrActivation() }
+        // After the tour: the app if a plan is active, otherwise nothing.
+        onboarding.onFinished = { [weak self] in
+            guard let self, Activation.settingsAllowed(self.pro.planTier) else { return }
+            self.openSettingsOrActivation()
+        }
         DistributedNotificationCenter.default().addObserver(
             forName: SingleInstance.reopenNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleReopen() }
@@ -331,14 +335,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--preview") && prefs.developerMode { setMockMedia(true) }
         // A short welcome tour on first launch and until HeyKiki is unlocked (also in the menu bar and Settings).
         if MoveToApplications.offerIfNeeded() { return }
-        let skipTour = CommandLine.arguments.contains("--skip-onboarding")
         let tourPending = OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion)
-        if !skipTour && Activation.tourAtLaunch(tourPending: tourPending, hasSavedLicense: license.record != nil,
-                                                tier: pro.planTier) {
-            openOnboarding()
-        } else if Activation.isRequired(pro.planTier) {
-            // Nothing would be visible otherwise: say why, and offer the ways to unlock.
-            showActivation()
+        if !CommandLine.arguments.contains("--skip-onboarding"),
+           let page = Activation.launchPage(tourPending: tourPending, hasSavedLicense: license.record != nil,
+                                            tier: pro.planTier) {
+            openOnboarding(page: page)
         }
         // Pro: Kiki introduces itself once after the tour, and gives the day's brief once a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pro.introduceIfNeeded() }
@@ -436,6 +437,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shownPlanTier = tier
         island.model.setPlan(active: PlanChrome.showsIsland(tier), isPro: PlanChrome.showsVoiceAsk(tier))
         statusItem?.setActivationRequired(Activation.isRequired(tier))
+        // Losing the plan closes Settings: without one, the welcome tour is the only window.
+        if Activation.isRequired(tier), let w = preferencesWindow, w.isVisible || w.isMiniaturized {
+            w.close()
+            // On the next turn: the new plan status is published before it is stored.
+            DispatchQueue.main.async { [weak self] in self?.showActivation() }
+        }
         guard Activation.justUnlocked(from: previous, to: tier) else { return }
         activities.post(IslandNotice(id: "activated", symbol: "checkmark.seal.fill", title: Activation.unlockedTitle(tier),
                                      subtitle: Activation.unlockedText, tone: .positive, duration: 6, isTransient: false))
@@ -443,10 +450,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.pro.introduceIfNeeded() }
     }
 
-    /// Settings › Pro, which shows why the notch is hidden and every way to unlock it.
+    /// The welcome tour where a key is entered: the only way in without a plan.
     func showActivation() {
-        SettingsRouter.shared.tab = .pro
-        openPreferences()
+        if onboarding.bringForward() { return }
+        let tourPending = OnboardingPlan.shouldShow(completedVersion: prefs.onboardingCompletedVersion)
+        openOnboarding(page: tourPending ? .meet : .plan)
     }
 
     @objc private func openSettingsFromMenu() { openSettingsOrActivation() }
@@ -515,7 +523,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func openOnboarding(page: OnboardingView.Page = .meet) { onboarding.show(page: page) }
+    func openOnboarding(page: OnboardingView.Page = .meet) {
+        // An open tour comes forward where it is; rebuilding it would start it over.
+        if page == .meet && onboarding.bringForward() { return }
+        onboarding.show(page: page)
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         handleReopen()
@@ -633,6 +645,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openPreferences() {
+        // Every way into Settings ends here, so this is where a Mac without a plan is turned back.
+        guard Activation.settingsAllowed(pro.planTier) else { showActivation(); return }
         if preferencesWindow == nil {
             let view = PreferencesView(prefs: prefs, permissions: onboarding.permissions, pro: pro, license: license, rules: rules,
                                        showTour: { [weak self] in self?.openOnboarding() })

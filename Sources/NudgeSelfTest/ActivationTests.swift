@@ -20,12 +20,17 @@ func activationTests() {
     check(Activation.checkoutURL(.enterKey) == nil && Activation.checkoutURL(.done) == nil, "activation: in-app actions open nothing")
     check(Activation.accountURL.absoluteString == "https://heykiki.lol/account", "activation: account page")
     check(Activation.destination(tourPending: true, tier: .none) == .tour, "activation: unfinished tour comes first")
-    check(Activation.destination(tourPending: false, tier: .none) == .activation, "activation: closing or reopening unpaid leads to activation")
+    check(Activation.destination(tourPending: false, tier: .none) == .activation, "activation: reopening unpaid leads to the plan step")
     check(Activation.destination(tourPending: false, tier: .basic) == .settings, "activation: paid reopen is Settings")
-    check(Activation.tourAtLaunch(tourPending: true, hasSavedLicense: false, tier: .none), "launch: a new user starts with the tour")
-    check(Activation.tourAtLaunch(tourPending: false, hasSavedLicense: false, tier: .none), "launch: reinstalled without a license starts with the tour")
-    check(!Activation.tourAtLaunch(tourPending: false, hasSavedLicense: true, tier: .basic), "launch: a paid user is not shown the tour again")
-    check(!Activation.tourAtLaunch(tourPending: false, hasSavedLicense: true, tier: .none), "launch: a lapsed saved license leads to activation, not the tour")
+    for tier in PlanTier.allCases {
+        check(Activation.settingsAllowed(tier) == !Activation.isRequired(tier), "activation: Settings needs a plan (\(tier.rawValue))")
+    }
+    check(!Activation.settingsAllowed(.none), "activation: no Settings without a license")
+    check(Activation.launchPage(tourPending: true, hasSavedLicense: false, tier: .none) == .meet, "launch: a new user starts with the tour")
+    check(Activation.launchPage(tourPending: false, hasSavedLicense: false, tier: .none) == .meet, "launch: reinstalled without a license starts with the tour")
+    check(Activation.launchPage(tourPending: false, hasSavedLicense: true, tier: .none) == .plan, "launch: a lapsed license starts where the key goes")
+    check(Activation.launchPage(tourPending: false, hasSavedLicense: true, tier: .basic) == nil, "launch: a paid user is not shown the tour again")
+    check(Activation.launchPage(tourPending: true, hasSavedLicense: true, tier: .pro) == .meet, "launch: a paid user still sees a new tour once")
     check(SettingsPage.resolve("pro") == .pro, "activation: the plan page is reachable by URL")
 
     // A valid answer from the license server unlocks at once: record → entitlement → notch.

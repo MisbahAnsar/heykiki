@@ -119,7 +119,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if app.pro.hasPlan {
             menu.addItem(make("Type to Kiki…", #selector(askType)))
         }
-        menu.addItem(make("Settings…", #selector(openSettings), key: ","))
+        if !locked { menu.addItem(make("Settings…", #selector(openSettings), key: ",")) }
         menu.addItem(supportItem("Report a bug", #selector(reportBug), help: "Copies a short diagnostic and opens an X direct message"))
         menu.addItem(supportItem("Suggest a feature", #selector(suggestFeature), help: "Opens an X direct message"))
         let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")

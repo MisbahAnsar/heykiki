@@ -309,9 +309,9 @@ extension AppDelegate {
                 ]
                 if parts.dropFirst().first == "reset" {
                     prefs.onboardingCompletedVersion = 0
-                    openOnboarding()
+                    onboarding.show()
                 } else if parts.dropFirst().first == "close" { onboarding.close() } else {
-                    openOnboarding(page: names[parts.dropFirst().first ?? ""] ?? .meet)
+                    onboarding.show(page: names[parts.dropFirst().first ?? ""] ?? .meet)
                 }
             case "hover": island.model.setHovering(parts.dropFirst().first != "off")
             case "panel":   // heykiki://dev/panel/commands|music|timer|saved|ask: the click-to-open panel on that tab
