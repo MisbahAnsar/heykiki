@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { IconCheck, IconMinus } from './Icons'
 import { SmartLink } from './SmartLink'
+import { PricingNote } from './PricingNote'
 import {
   BASIC_CHECKOUT_URL,
   BASIC_PRICE,
@@ -128,7 +129,7 @@ export function Pricing() {
           href={basicHref}
           track={yearly ? 'checkout:pricing-basic-yearly' : 'checkout:pricing-basic'}
           cta="get basic"
-          note="license key by email. paste it in the welcome tour or heykiki › settings. no voice."
+          note="license key by email. paste it in the welcome tour. no voice."
           rows={basic}
         />
         <Card
@@ -145,9 +146,7 @@ export function Pricing() {
           featured
         />
       </div>
-      <p className="mx-auto mt-6 max-w-[620px] text-center text-[13.5px] leading-[1.6] text-ink-3">
-        checkout by Dodo Payments (cards, UPI and more). your license key arrives by email - paste it in HeyKiki › Settings. basic is ${BASIC_PRICE} a month or ${BASIC_YEARLY_PRICE} a year. pro is ${PRO_PRICE} a month or ${PRO_YEARLY_PRICE} a year, GST included. checkout may show it in your local currency.
-      </p>
+      <PricingNote />
     </section>
   )
 }

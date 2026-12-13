@@ -80,6 +80,15 @@ export const IconArrow = ({ className }: P) => (
 export const IconChevron = ({ className }: P) => (
   <svg {...base(className)}><path d="m6 9 6 6 6-6" /></svg>
 )
+export const IconCard = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 10h18M7 15h3" /></svg>
+)
+export const IconTag = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12.6 3H20a1 1 0 0 1 1 1v7.4a2 2 0 0 1-.6 1.4l-7.6 7.6a2 2 0 0 1-2.8 0L3.6 14a2 2 0 0 1 0-2.8l7.6-7.6a2 2 0 0 1 1.4-.6Z" /><circle cx="16.5" cy="7.5" r="1.2" /></svg>
+)
+export const IconAirpods = ({ className }: P) => (
+  <svg {...base(className)}><path d="M10 7a3.5 3.5 0 1 0-3.5 3.5H7V19a1.5 1.5 0 0 0 3 0V7Z" /><path d="M14 7a3.5 3.5 0 1 1 3.5 3.5H17V19a1.5 1.5 0 0 1-3 0V7Z" /></svg>
+)
 export const AppleLogo = ({ className = 'size-4' }: P) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M16.37 12.6c-.02-2.2 1.8-3.27 1.88-3.32-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.84.86-3.6 2.18-1.54 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.7 2.84-.7 1.32 0 1.7.7 2.86.68 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.32-3.5ZM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.08 1.96-.49 2.56-1.21Z" />

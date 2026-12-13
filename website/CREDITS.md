@@ -7,5 +7,7 @@
 - **Inter**, **Instrument Serif** and **Geist Mono**, SIL Open Font License, loaded with `next/font/google` (self-hosted at
   build time). General Sans was removed: its licence doesn't allow the font file in a public repo.
 - **Island images** in `public/island` and app screenshots in `public/shots` are real HeyKiki screenshots.
-- Icons are drawn for HeyKiki (`components/Icons.tsx`); the Apple logo is used only to mark the macOS download.
+- Interface icons are drawn for HeyKiki (`components/Icons.tsx`); the Apple logo is used only to mark the macOS download.
+- App icons in `public/icons` belong to their owners and are shown only to say what HeyKiki works with: Spotify, Brave,
+  Apple Music and Apple Calendar as installed on macOS; Google Meet, Zoom and Microsoft Teams from their App Store listings.
 - **Free.ai** and **Cartesia** marks in `public/sponsors` are their official site favicons, used to credit the tools that power Kiki.

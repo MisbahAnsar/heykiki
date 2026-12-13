@@ -21,7 +21,7 @@ export default function Terms() {
         <ul>
           <li>basic is ${BASIC_PRICE} a month or ${BASIC_YEARLY_PRICE} a year, GST included. pro is ${PRO_PRICE} a month or ${PRO_YEARLY_PRICE} a year, GST included. both are billed by Dodo Payments (our merchant of record) and renew until you cancel. checkout may show the price in your local currency.</li>
           <li>pro starts with a 7-day free trial at checkout. a card is required, and you are charged on day 8 unless you cancel before then (through the link in the dodo receipt email, or email us, see below). basic has no trial. without an active key, the island stays hidden.</li>
-          <li>after you pay, you receive a license key by email and paste it into settings. a key can be active on up to 2 macs; you can deactivate it on one mac to use it on another.</li>
+          <li>after you pay, you receive a license key by email and paste it into the app. a key can be active on up to 2 macs; you can deactivate it on one mac to use it on another.</li>
           <li>if your subscription is cancelled, refunded or stops renewing, the key stops working.</li>
           <li>to cancel, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you used to buy. we cancel it for you and confirm by email. see <a href="/refunds">refunds</a> for refund rules.</li>
         </ul>

@@ -15,8 +15,8 @@ const gradients: Record<Tint, string> = {
 }
 
 /** Colorful rounded icon tile - the same visual language as the app's Settings. */
-export function Tile({ tint, children, size = 'md', className = '' }: { tint: Tint; children: ReactNode; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const s = size === 'sm' ? 'size-7 rounded-[9px] [&_svg]:size-4' : size === 'lg' ? 'size-12 rounded-[15px] [&_svg]:size-6' : 'size-10 rounded-[12px] [&_svg]:size-5'
+export function Tile({ tint, children, size = 'md', className = '' }: { tint: Tint; children: ReactNode; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
+  const s = size === 'xs' ? 'size-5 rounded-[6px] [&_svg]:size-3' : size === 'sm' ? 'size-7 rounded-[9px] [&_svg]:size-4' : size === 'lg' ? 'size-12 rounded-[15px] [&_svg]:size-6' : 'size-10 rounded-[12px] [&_svg]:size-5'
   return (
     <span
       className={`inline-grid shrink-0 place-items-center bg-gradient-to-br text-white shadow-[0_4px_10px_-3px_rgb(0_0_0/0.25),inset_0_1px_0_rgb(255_255_255/0.35)] ${gradients[tint]} ${s} ${className}`}

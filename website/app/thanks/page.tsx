@@ -28,7 +28,7 @@ export default async function Thanks({ searchParams }: { searchParams: Promise<P
     ? 'nothing was charged. you can try again from pricing whenever you’re ready.'
     : pending
       ? 'we’ve emailed you your license key. if it isn’t there yet, give it a minute - and peek at spam.'
-      : 'we’ve emailed you your license key. paste it in the welcome tour or settings › pro, and the notch shows up right away. then say hi to kiki.'
+      : 'we’ve emailed you your license key. paste it in the welcome tour, and the notch shows up right away. then say hi to kiki.'
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">

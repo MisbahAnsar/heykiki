@@ -177,8 +177,8 @@ export function AccountDashboard({ account }: { account: AccountView }) {
             id="plan"
             title="Plan"
             hint={pro
-              ? `Your license key was emailed after checkout. It works on up to ${PRO_MACS} Macs. Paste it in HeyKiki → Settings.`
-              : 'This Google account does not sign you into the Mac app. Buy a key, then paste it in HeyKiki → Settings.'}
+              ? `Your license key was emailed after checkout. It works on up to ${PRO_MACS} Macs. Paste it in HeyKiki’s welcome tour.`
+              : 'This Google account does not sign you into the Mac app. Buy a key, then paste it in HeyKiki’s welcome tour.'}
           >
             {pro ? (
               <p className="text-[14px] leading-[1.55] text-ink-2">
@@ -233,7 +233,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
             <ul className="grid gap-2 text-[14px] leading-[1.55] text-ink-2">
               <li>Download the signed .dmg, open HeyKiki, and pin Kiki to the notch.</li>
               {pro
-                ? <li>Paste your emailed license key in Settings → Pro. Up to {PRO_MACS} Macs.</li>
+                ? <li>Paste your emailed license key in the welcome tour. Up to {PRO_MACS} Macs.</li>
                 : <li>The Mac app uses a license key, not this Google account.</li>}
             </ul>
             <a

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { IconArrow, IconBell, IconCheck, IconGrid, IconHand, IconKey, IconLaptop, IconSparkle } from '../Icons'
 import { describe, flag, fmtAgo } from '@/lib/analytics/format'
 import type { ActivityPage, ActivityRow } from '@/lib/analytics/types'
 import { Empty, ErrorBox, Pill, Skeleton, Table, Td } from './ui'
@@ -53,7 +54,7 @@ export function ActivityFeed({ range, refreshKey, onUser }: { range: string; ref
             </Td>
             <Td>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot(r.type) }} aria-hidden="true" />
+                <EventIcon type={r.type} />
                 <Pill tone={TYPE_TONE[r.type] ?? 'wash'}>{r.type.replace(/_/g, ' ')}</Pill>
               </span>
             </Td>
@@ -85,6 +86,17 @@ export function ActivityFeed({ range, refreshKey, onUser }: { range: string; ref
   )
 }
 
-export function dot(type: string): string {
-  return ({ pageview: '#2f7bf2', click: '#ff7d1f', section: '#17b3a6', signin_start: '#8d5cf0', signin_complete: '#1fb866', signout: '#6b6b74', error: '#ff5c5c' } as Record<string, string>)[type] ?? '#b9b9b2'
+const EVENT_ICONS: Record<string, (p: { className?: string }) => ReactNode> = {
+  pageview: IconLaptop,
+  click: IconHand,
+  section: IconGrid,
+  signin_start: IconKey,
+  signin_complete: IconCheck,
+  signout: IconArrow,
+  error: IconBell,
+}
+
+export function EventIcon({ type, className = 'size-3.5 shrink-0 text-ink-2' }: { type: string; className?: string }) {
+  const Icon = EVENT_ICONS[type] ?? IconSparkle
+  return <Icon className={className} />
 }

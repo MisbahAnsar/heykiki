@@ -1,28 +1,37 @@
+import Image from 'next/image'
 import { NotchVideoCard } from './NotchVideoCard'
 import { PanelShowcase } from './PanelShowcase'
 import { InlineTile, Tile, type Tint } from './Tile'
 import {
-  IconBattery, IconBell, IconCalendar, IconDownload, IconMusic, IconSparkle, IconTimer,
+  IconAirpods, IconBattery, IconBell, IconCalendar, IconDownload, IconMusic, IconSparkle, IconTimer,
 } from './Icons'
 
+// Each app's own icon (public/icons). AirPods are hardware with no app, so they get a drawn one.
+const worksWith: [name: string, icon: string | null][] = [
+  ['spotify app', 'spotify'], ['apple music', 'apple-music'], ['spotify in brave', 'brave'], ['apple calendar', 'apple-calendar'],
+  ['google meet', 'google-meet'], ['zoom', 'zoom'], ['teams', 'teams'], ['airpods', null],
+]
+
+/** App Store artwork is a full square; the icons taken from macOS already carry their own shape. */
+const square = new Set(['google-meet', 'zoom', 'teams'])
+
 export function WorksWith() {
-  const items: [string, string][] = [
-    ['spotify app', '#1fb866'], ['apple music', '#ff5c9d'], ['spotify in brave', '#ff7d1f'], ['apple calendar', '#ff5c5c'], ['google meet', '#2f7bf2'],
-    ['zoom', '#2f7bf2'], ['teams', '#8d5cf0'], ['airpods', '#6b6b74'],
-  ]
   return (
-    <div className="wrap mt-10 flex flex-col gap-3 sm:mt-12 md:flex-row md:items-center md:justify-between">
-      <span className="text-center text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3 md:text-left md:text-[14px] md:normal-case md:tracking-normal md:text-ink-2">works with</span>
-      {/* phones: one swipeable row of chips; desktop: a plain wrapped list */}
-      <ul className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:justify-end md:gap-x-6 md:gap-y-2 md:overflow-visible md:pb-0">
-        {items.map(([name, c]) => (
-          <li key={name} className="inline-flex shrink-0 snap-start items-center gap-2 rounded-full bg-wash px-3.5 py-2 text-[14px] font-medium text-ink md:bg-transparent md:p-0 md:text-[14.5px]">
-            <span className="size-2.5 rounded-[4px]" style={{ background: c }} aria-hidden="true" />
+    <div className="wrap mt-14 text-center sm:mt-16">
+      <p id="works-with" className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink-3">works with</p>
+      <ul aria-labelledby="works-with" className="mx-auto mt-5 flex max-w-[660px] flex-wrap justify-center gap-2 sm:gap-2.5">
+        {worksWith.map(([name, icon]) => (
+          <li key={name} className="inline-flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-2 pr-3.5 text-[14px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:text-[14.5px]">
+            {icon ? (
+              <Image src={`/icons/${icon}.png`} alt="" width={26} height={26} className={square.has(icon) ? 'm-0.5 size-[22px] rounded-[6px] ring-1 ring-black/10' : 'size-[26px]'} />
+            ) : (
+              <span className="grid size-[26px] place-items-center text-ink"><IconAirpods className="size-[21px]" /></span>
+            )}
             {name}
           </li>
         ))}
-        <li className="inline-flex shrink-0 snap-start items-center rounded-full px-3.5 py-2 text-[14px] font-medium text-ink-3 md:p-0 md:text-[14.5px]">no extensions, no logins</li>
       </ul>
+      <p className="mt-4 text-[14px] text-ink-3">no extensions, no logins</p>
     </div>
   )
 }
@@ -37,9 +46,10 @@ export function Statement() {
     <section className="wrap py-16 sm:py-24 md:py-32" aria-label="What HeyKiki does">
       {/* desktop and tablet: the big sentence */}
       <p className="hidden max-w-[1040px] text-[clamp(34px,5.2vw,64px)] font-medium leading-[1.08] tracking-[-0.045em] text-balance md:block">
-        hover the notch <InlineTile tint="ink"><IconSparkle /></InlineTile> and it opens into an island with your music{' '}
-        <InlineTile tint="leaf"><IconMusic /></InlineTile>, timers <InlineTile tint="sun"><IconTimer /></InlineTile> and the little things your mac
-        wants to tell you <InlineTile tint="sky"><IconBell /></InlineTile>.{' '}
+        hover the <span className="whitespace-nowrap">notch <InlineTile tint="ink"><IconSparkle /></InlineTile></span> and it opens into an island with your{' '}
+        <span className="whitespace-nowrap">music <InlineTile tint="leaf"><IconMusic /></InlineTile>,</span>{' '}
+        <span className="whitespace-nowrap">timers <InlineTile tint="sun"><IconTimer /></InlineTile></span> and the little things your mac
+        wants to tell <span className="whitespace-nowrap">you <InlineTile tint="sky"><IconBell /></InlineTile>.</span>{' '}
         <span className="text-ink-3">no new app to open. it’s right where you already look.</span>
       </p>
       {/* phones: a short headline and three clear cards */}
@@ -84,7 +94,7 @@ export function Features() {
           in the notch.
         </h2>
         <p className="max-w-[440px] text-[17px] leading-[1.6] text-ink-2 md:justify-self-end">
-          a native mac app, light on battery, that only shows up when there’s something worth seeing - then gets out of the way. paste a basic or pro key to show the island.
+          a native mac app, light on battery, that only shows up when there’s something worth seeing - then gets out of the way.
         </p>
       </div>
 

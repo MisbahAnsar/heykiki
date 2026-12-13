@@ -1,15 +1,14 @@
 import Image from 'next/image'
 import { GhostMark } from './GhostMark'
-import { AppleLogo, IconArrow, IconBattery, IconCalendar, IconDownload, IconTimer } from './Icons'
+import { AppleLogo, IconArrow, IconBattery, IconCalendar, IconDownload, IconMusic, IconTimer } from './Icons'
 import { SmartLink } from './SmartLink'
 import { Tile, type Tint } from './Tile'
-import { DownloadNote } from './DownloadNote'
 import { DOWNLOAD_URL } from '@/lib/site'
 
-function Chip({ dot, children }: { dot: string; children: React.ReactNode }) {
+function Chip({ tint, icon, children }: { tint: Tint; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <span className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-0.5 align-middle text-[15px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
-      <span className="size-2 rounded-full" style={{ background: dot }} aria-hidden="true" />
+    <span className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white py-0.5 pl-1 pr-2.5 align-middle text-[15px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <Tile tint={tint} size="xs">{icon}</Tile>
       {children}
     </span>
   )
@@ -19,11 +18,9 @@ export function Hero() {
   return (
     <section className="relative pt-28 sm:pt-32" aria-labelledby="hero-title">
       <div className="wrap flex flex-col items-center text-center">
-        <p className="inline-flex items-center gap-2 rounded-full border border-line bg-wash/80 px-3 py-1 text-[13px] font-medium text-ink-2">
-          available on
-          <span className="inline-flex items-center gap-1 text-ink"><AppleLogo className="size-3" /> macOS</span>
-          <span aria-hidden="true">·</span>
-          Apple silicon · macOS 14+
+        <p className="inline-flex items-center gap-1.5 rounded-full border border-line bg-wash/80 px-3 py-1 text-[13px] font-medium text-ink-2">
+          <AppleLogo className="size-3 text-ink" />
+          for Apple silicon Macs · macOS 14+
         </p>
 
         <h1 id="hero-title" className="mt-7 text-[clamp(54px,10.5vw,132px)] font-medium leading-[0.92] tracking-[-0.055em] text-balance">
@@ -40,8 +37,8 @@ export function Hero() {
         </h1>
 
         <p className="mt-7 max-w-[640px] text-[19px] leading-[1.6] text-ink-2 text-pretty sm:text-[20px]">
-          a tiny ghost in your notch that runs your mac’s day. <Chip dot="#1fb866">music</Chip> <Chip dot="#ff7d1f">timers</Chip> and{' '}
-          <Chip dot="#ff5c5c">meetings</Chip> live in the island. basic unlocks the command panel. pro is when kiki talks back — hold ⌃space, or “hey kiki” once you turn it on.
+          a tiny ghost in your notch that runs your mac’s day. <Chip tint="leaf" icon={<IconMusic />}>music</Chip> <Chip tint="sun" icon={<IconTimer />}>timers</Chip> and{' '}
+          <Chip tint="coral" icon={<IconCalendar />}>meetings</Chip> live in the island. with pro, kiki talks back: hold ⌃space and ask.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -61,8 +58,7 @@ export function Hero() {
             see pricing <IconArrow className="size-4" />
           </SmartLink>
         </div>
-        <p className="mt-4 text-[13.5px] text-ink-3">Apple silicon Macs (M1 or later) · macOS 14 or later · not on the App Store, straight from us · paste a basic or pro key to show the island</p>
-        <DownloadNote className="mt-1.5" />
+        <p className="mt-4 text-[13.5px] text-ink-3 text-balance">works with a basic or pro key · not on the App Store, straight from us</p>
       </div>
 
       <HeroStage />

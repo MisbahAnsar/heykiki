@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { describe, flag, fmtAgo, fmtInt } from '@/lib/analytics/format'
 import type { TimelinePage, TimelineRow, UserRow, UsersPage } from '@/lib/analytics/types'
-import { dot } from './ActivityFeed'
+import { EventIcon } from './ActivityFeed'
 import { useApi } from './useApi'
 import { Empty, ErrorBox, Pill, Skeleton, Table, Td } from './ui'
 
@@ -103,7 +103,7 @@ function Timeline({ id, onBack }: { id: string; onBack: () => void }) {
             <ol className="mt-4 space-y-0">
               {rows.map((r) => (
                 <li key={r.id} className={`relative flex gap-3 border-l border-line pb-4 pl-4 text-[13.5px] ${r.signed_in ? '' : 'opacity-70'}`}>
-                  <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full ring-2 ring-white" style={{ background: dot(r.type) }} aria-hidden="true" />
+                  <span className="absolute -left-[10px] top-0 grid size-5 place-items-center rounded-full bg-white"><EventIcon type={r.type} className="size-3.5 text-ink-2" /></span>
                   <div className="min-w-0">
                     <p className="break-words text-ink">{describe(r)}</p>
                     <p className="mt-0.5 text-[12px] text-ink-3">
