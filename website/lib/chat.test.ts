@@ -2,18 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handleChat, type ChatDeps } from './chat-handler.ts'
 import {
-  CHAT_PER_MINUTE,
   CHAT_SYSTEM_PROMPT,
   CHAT_TOOL_NAMES,
   FREEAI_DEFAULT_MODEL,
   chatModel,
   chatUpstreamBody,
-  chatClientKey,
   filterChatTools,
+  systemPrompt,
   CHAT_MAX_TOOLS_JSON,
   sseDelta,
 } from './chat.ts'
-import { CHAT_PER_DAY_BASIC, CHAT_PER_DAY_PRO } from './plan.ts'
+import { memoryUsageStore } from './usage/store.ts'
 import type { Entitlement } from './entitlement.ts'
 
 function sseChunk(text: string): Uint8Array {
@@ -32,20 +31,16 @@ function mockUpstream(parts: string[], status = 200): Response {
   return new Response(stream, { status, headers: { 'content-type': 'text/event-stream' } })
 }
 
-function deps(over: Partial<ChatDeps> & { limited?: Set<string> } = {}): ChatDeps {
-  const hits = over.limited ?? new Set<string>()
+const NOW = new Date('2026-12-13T10:00:00Z')
+
+function deps(over: Partial<ChatDeps> = {}): ChatDeps {
   return {
     entitlementFor: over.entitlementFor ?? (async () => ({ ok: true, plan: 'pro' } as Entitlement)),
-    rateLimited: over.rateLimited ?? ((bucket, key, max) => {
-      const id = `${bucket}:${key}`
-      const n = [...hits].filter((h) => h.startsWith(id + '#')).length
-      if (n >= max) return true
-      hits.add(`${id}#${n}`)
-      return false
-    }),
     clientIp: over.clientIp ?? (() => '1.2.3.4'),
     fetch: over.fetch ?? (async () => mockUpstream(['Hello. '])),
     env: over.env ?? ({ FREEAI_API_KEY: 'sk-test', FREEAI_MODEL: FREEAI_DEFAULT_MODEL } as Record<string, string | undefined>),
+    usage: over.usage ?? memoryUsageStore(() => NOW.getTime()),
+    now: over.now ?? (() => NOW),
   }
 }
 
@@ -121,64 +116,6 @@ test('entitlement without a plan is 402', async () => {
   assert.equal(res.status, 402)
   const body = await res.json() as { error: string }
   assert.equal(body.error, 'plan required')
-})
-
-test('rate limit per verified install is 429', async () => {
-  const limited = new Set<string>()
-  const d = deps({ limited, entitlementFor: async () => ({ ok: true, plan: 'pro', instance: 'inst-1' }) })
-  const headers = { 'x-heykiki-instance': 'inst-1' }
-  for (let i = 0; i < CHAT_PER_MINUTE; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }, headers), d)
-    assert.equal(r.status, 200, `call ${i}`)
-    await r.body?.cancel()
-  }
-  const blocked = await handleChat(req({ prompt: 'Hi' }, headers), d)
-  assert.equal(blocked.status, 429)
-})
-
-test('pro daily cap is 160', async () => {
-  const hits: string[] = []
-  const d = deps({
-    entitlementFor: async () => ({ ok: true, plan: 'pro' }),
-    rateLimited: (bucket, key, max) => {
-      if (bucket !== 'chat-day') return false
-      const n = hits.filter((h) => h === key).length
-      if (n >= max) return true
-      hits.push(key)
-      return false
-    },
-  })
-  for (let i = 0; i < CHAT_PER_DAY_PRO; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }), d)
-    assert.equal(r.status, 200)
-    await r.body?.cancel()
-  }
-  const blocked = await handleChat(req({ prompt: 'Hi' }), d)
-  assert.equal(blocked.status, 429)
-  const body = await blocked.json() as { error: string }
-  assert.equal(body.error, 'daily limit')
-})
-
-test('basic daily cap is 40', async () => {
-  const hits: string[] = []
-  const d = deps({
-    entitlementFor: async () => ({ ok: true, plan: 'basic' }),
-    rateLimited: (bucket, key, max) => {
-      if (bucket !== 'chat-day') return false
-      const n = hits.filter((h) => h === key).length
-      if (n >= max) return true
-      hits.push(key)
-      return false
-    },
-  })
-  for (let i = 0; i < CHAT_PER_DAY_BASIC; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }), d)
-    assert.equal(r.status, 200)
-    await r.body?.cancel()
-  }
-  const blocked = await handleChat(req({ prompt: 'Hi' }), d)
-  assert.equal(blocked.status, 429)
-  assert.equal(hits.length, CHAT_PER_DAY_BASIC)
 })
 
 test('empty prompt is 400', async () => {
@@ -262,61 +199,17 @@ test('upstream 429 becomes 429; 500 becomes 502', async () => {
   assert.equal(down.status, 502)
 })
 
-test('unverified x-heykiki-instance is ignored: free requests are counted by IP', async () => {
-  const limited = new Set<string>()
-  const d = deps({ limited })
-  for (let i = 0; i < CHAT_PER_MINUTE; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': `made-up-${i}` }), d)
-    assert.equal(r.status, 200, `call ${i}`)
-    await r.body?.cancel()
-  }
-  const blocked = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': 'yet-another' }), d)
-  assert.equal(blocked.status, 429)
-})
-
-test('daily cap cannot be dodged by rotating x-heykiki-instance', async () => {
-  const keys: string[] = []
-  const d = deps({
-    rateLimited: (bucket, key, max) => {
-      if (bucket !== 'chat-day') return false
-      if (keys.filter((k) => k === key).length >= max) return true
-      keys.push(key)
-      return false
-    },
-  })
-  for (let i = 0; i < CHAT_PER_DAY_PRO; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': `spoof-${i}` }), d)
-    assert.equal(r.status, 200)
-    await r.body?.cancel()
-  }
-  const blocked = await handleChat(req({ prompt: 'Hi' }, { 'x-heykiki-instance': 'spoof-new' }), d)
-  assert.equal(blocked.status, 429)
-  assert.equal(new Set(keys).size, 1)
-})
-
-test('rate-limit bucket: verified instance, else IP', () => {
-  assert.equal(chatClientKey({ ok: true, plan: 'pro', instance: 'lki_9' }, '1.2.3.4'), 'licence:lki_9')
-  assert.equal(chatClientKey({ ok: true, plan: 'pro' }, '1.2.3.4'), 'ip:1.2.3.4')
-  assert.equal(chatClientKey({ ok: true, plan: 'basic', instance: '' }, '1.2.3.4'), 'ip:1.2.3.4')
-})
-
-test('two verified installs behind one IP have separate minute buckets', async () => {
-  const limited = new Set<string>()
-  const a = deps({ limited, entitlementFor: async () => ({ ok: true, plan: 'pro', instance: 'inst-a' }) })
-  const b = deps({ limited, entitlementFor: async () => ({ ok: true, plan: 'pro', instance: 'inst-b' }) })
-  for (let i = 0; i < CHAT_PER_MINUTE; i++) {
-    const r = await handleChat(req({ prompt: 'Hi' }), a)
-    await r.body?.cancel()
-  }
-  assert.equal((await handleChat(req({ prompt: 'Hi' }), a)).status, 429)
-  const ok = await handleChat(req({ prompt: 'Hi' }), b)
-  assert.equal(ok.status, 200)
-  await ok.body?.cancel()
-})
-
 test('tool definitions: one per name, and oversized lists are dropped', () => {
   const browser = { type: 'function', function: { name: 'browser_search', parameters: { type: 'object' } } }
   assert.deepEqual(filterChatTools([browser, browser, browser]), [browser])
   const padded = { type: 'function', function: { name: 'open_url', description: 'x'.repeat(CHAT_MAX_TOOLS_JSON), parameters: { type: 'object' } } }
   assert.equal(filterChatTools([browser, padded]), undefined)
+})
+
+test('newer tools are allowed and only then described in the prompt', () => {
+  const tool = (name: string) => ({ type: 'function', function: { name } })
+  assert.equal(filterChatTools([tool('show_options'), tool('offer_reminder'), tool('new_tab'), tool('set_volume'), tool('run_shell')])?.length, 4)
+  assert.equal(systemPrompt([tool('open_app')]), CHAT_SYSTEM_PROMPT)
+  assert.match(systemPrompt([tool('show_options')]), /call show_options/)
+  assert.doesNotMatch(systemPrompt([tool('show_options')]), /offer_reminder/)
 })

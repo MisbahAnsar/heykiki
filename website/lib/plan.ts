@@ -1,3 +1,4 @@
+import { DEFAULT_LIMITS } from './limits.ts'
 import { BASIC_PRICE, BASIC_YEARLY_PRICE, PRO_PRICE, PRO_YEARLY_PRICE, liveCheckoutUrl } from './site.ts'
 
 export type PlanTier = 'none' | 'basic' | 'pro'
@@ -63,8 +64,9 @@ const PRO_IDS = new Set<string>([
   FALLBACK_IDS.proYearly,
 ])
 
-export const CHAT_PER_DAY_BASIC = 40
-export const CHAT_PER_DAY_PRO = 160
+// The full limits (screen vision, voice, months, the trial) are in limits.ts.
+export const CHAT_PER_DAY_BASIC = DEFAULT_LIMITS.basic.chat.day
+export const CHAT_PER_DAY_PRO = DEFAULT_LIMITS.pro.chat.day
 
 export function isPaidPlan(plan: PlanTier): boolean {
   return plan === 'basic' || plan === 'pro'

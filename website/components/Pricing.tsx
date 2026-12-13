@@ -25,7 +25,8 @@ const basic: Row[] = [
   ['timers', true],
   ['notes & reminders', true],
   ['browser tabs', true],
-  ['daily AI cap', true],
+  ['ask about your screen or selected text', true],
+  ['daily AI limits', true],
   ['voice in & out', false],
 ]
 const pro: Row[] = [
@@ -33,7 +34,7 @@ const pro: Row[] = [
   ['voice in & out', true],
   ['voice choice', true],
   ['spoken alerts', true],
-  ['higher AI limits', true],
+  ['much higher chat & screen limits', true],
   ['open apps & sites, type, send (asks first) & run shortcuts', true],
   ['rewrite, translate & draft replies', true],
   ['rules: say it once, it keeps working', true],

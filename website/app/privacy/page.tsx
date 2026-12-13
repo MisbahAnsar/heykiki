@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="9 december 2026"
+      updated="13 december 2026"
       intro="the short version: the mac app doesn’t need an account. the island needs a basic or pro key. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
@@ -16,8 +16,17 @@ export default function Privacy() {
           <li>everything on the island (music, timers, battery, downloads, calendar, clipboard clips, bluetooth, volume) is read and shown on your mac. none of it is sent to us. the island shows after you paste a basic or pro license key.</li>
           <li>there is no account, no analytics and no tracking in the app.</li>
           <li>one optional network call: album artwork is looked up from Apple’s public iTunes Search API using the song title and artist. you can turn it off in settings › music.</li>
-          <li><b>talking to kiki (pro).</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; nothing is saved or sent to us.</li>
+          <li><b>talking to kiki (pro).</b> your speech is turned into text on your mac and the audio isn’t recorded. kiki listens while you hold ⌃space or after you tap the mic. if you switch on hands-free “hey kiki” (off by default), the microphone stays open and sound is processed on your mac while someone is speaking; the audio is never saved or sent to us; the words of a request may be sent as described below.</li>
           <li>if you choose to connect your own ollama or openai-compatible provider for kiki’s actions, the text you ask about goes to that provider. it is off by default and heykiki shows you what will be sent and asks first.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>asking kiki (basic and pro)</h2>
+        <ul>
+          <li><b>your questions.</b> a question kiki can’t handle on your mac is sent to our server, which asks <a href="https://free.ai">Free.ai</a> to answer it. recent turns of the conversation go with it.</li>
+          <li><b>your screen.</b> screenshots are captured only when you ask (for example “what’s this error”, the see screen button or ⌃⌥S) and are never stored. it is one picture of the window you’re using, shrunk on your mac, sent with your question to our server and on to the model that answers it, then dropped. nothing watches your screen in between, and nothing is saved to disk or to a database, by the app or by us.</li>
+          <li><b>what you’re pointing at.</b> when your question refers to it (“explain this”, “fix this”, “this page”), the app also sends the name of the app in front, its window title, the selected text (up to 4,000 characters) and, in safari, brave, chrome, edge or arc where you have allowed automation, the tab’s title and address without anything after a “?”. things that look like passwords or api keys are removed first.</li>
+          <li><b>usage limits.</b> to enforce daily and monthly limits we count requests and spoken characters against a one-way hash of your license key (for voice previews without a key, of your ip address), never the key itself and never what you asked. old counts are deleted after their day or month has passed.</li>
         </ul>
       </section>
       <section>
@@ -36,7 +45,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>macOS permissions</h2>
-        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, apple music, your browser and notes (playing music, opening a site, or adding a note when you ask).</p>
+        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), screen recording (one picture of your window when you ask about it; without it kiki answers from text only), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, apple music, your browser and notes (playing music, opening a site, or adding a note when you ask).</p>
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>
@@ -44,7 +53,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>this website</h2>
-        <p>heykiki.lol measures how the site is used with a small analytics system that we run ourselves, in our own database (hosted by Supabase). there are no third-party analytics or advertising scripts, no advertising cookies and no fingerprinting. this is about the website only: the mac app sends us nothing.</p>
+        <p>heykiki.lol measures how the site is used with a small analytics system that we run ourselves, in our own database (hosted by Supabase). there are no third-party analytics or advertising scripts, no advertising cookies and no fingerprinting. this is about the website only: the mac app has no analytics.</p>
         <ul>
           <li><b>what we record.</b> for each page you open: the page address without anything after a “?”, the site you came from (only its domain, like google.com), any utm campaign tags in the link, and a rough device type (desktop, phone or tablet), browser, operating system and country. we also record clicks on our own buttons and links (download, get pro, menu links, faq questions, outside links we show, sign in and sign out), how far down a page you scroll (25, 50, 75 and 100%), roughly how long a page was open on screen, and javascript errors your browser hits (with email addresses and query strings removed).</li>
           <li><b>what we never record.</b> anything you type, form contents, the text of pages, your ip address, or your user-agent string. the country comes from a header our hosting provider adds, and your ip address is not saved by us.</li>

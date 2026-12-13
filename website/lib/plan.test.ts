@@ -15,11 +15,11 @@ import {
   resolvePlanFromDodo,
 } from './plan.ts'
 
-test('chat caps are 40 basic / 160 pro', () => {
-  assert.equal(CHAT_PER_DAY_BASIC, 40)
-  assert.equal(CHAT_PER_DAY_PRO, 160)
-  assert.equal(chatPerDay('basic'), 40)
-  assert.equal(chatPerDay('pro'), 160)
+test('chat caps are 60 basic / 200 pro', () => {
+  assert.equal(CHAT_PER_DAY_BASIC, 60)
+  assert.equal(CHAT_PER_DAY_PRO, 200)
+  assert.equal(chatPerDay('basic'), 60)
+  assert.equal(chatPerDay('pro'), 200)
   assert.equal(chatPerDay('none'), 0)
 })
 

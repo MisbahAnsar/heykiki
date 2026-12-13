@@ -1,5 +1,6 @@
-import { cleanKey, cleanText, dodoPost } from '@/lib/dodo'
+import { cleanKey, cleanText, DODO_BASE, dodoPost } from '@/lib/dodo'
 import { json } from '@/lib/http'
+import { lookupPlan } from '@/lib/license-plan'
 import { resolvePlanFromDodo } from '@/lib/plan'
 import { clientIp, rateLimited } from '@/lib/ratelimit'
 
@@ -17,7 +18,10 @@ export async function POST(req: Request) {
   const r = await dodoPost('/licenses/activate', { license_key: key, name })
   if (!r) return json(502, { error: 'license service unreachable' })
   if (r.status === 201 || r.status === 200) {
-    const { plan, productId } = resolvePlanFromDodo(r.body)
+    let { plan, productId } = resolvePlanFromDodo(r.body)
+    // With the Dodo API key, the subscription and purchase date settle it (old $9.99 Pro keys stay Pro).
+    const found = await lookupPlan({ key, instanceId: String(r.body?.id ?? '') }, { apiKey: process.env.DODO_API_KEY, base: DODO_BASE, fetch })
+    if (found) ({ plan, productId } = found)
     return json(201, {
       instance_id: r.body?.id,
       email: r.body?.customer?.email ?? null,

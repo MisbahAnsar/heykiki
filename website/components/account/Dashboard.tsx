@@ -7,6 +7,7 @@ import { describe, flag, fmtAgo, fmtInt } from '@/lib/analytics/format'
 import type { ActivityRow } from '@/lib/analytics/types'
 import type { AccountView } from '@/lib/account/data'
 import { PRO_MACS } from '@/lib/account/stats'
+import { DEFAULT_LIMITS } from '@/lib/limits'
 import { DownloadNote } from '@/components/DownloadNote'
 import {
   BASIC_CHECKOUT_URL,
@@ -186,8 +187,8 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           <Stat label="Days active · 30 days" value={account.siteLoaded ? fmtInt(site?.daysActive ?? 0) : '–'} tick={account.siteLoaded ? (site?.daysActive ?? 0) : undefined} sub="Days you opened the site" accent="#2f7bf2" icon={<KpiIcon.users />} />
           <Stat
             label="Kiki’s voice"
-            value={pro ? 'Unlimited' : 'Pro'}
-            sub={pro ? 'No monthly cap on Pro' : 'Voice in and out is Pro'}
+            value={pro ? 'On' : 'Pro'}
+            sub={pro ? `${fmtInt(DEFAULT_LIMITS.pro.voice.day)} characters a day` : 'Voice in and out is Pro'}
             accent={pro ? '#1fb866' : '#ff5c5c'}
             icon={<KpiIcon.voice />}
           />
@@ -257,7 +258,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                   <span className="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-[radial-gradient(circle,#ff7d1f88,transparent_70%)]" aria-hidden="true" />
                   <p className="relative text-[15px] font-semibold">You’re on Pro. Thank you.</p>
                   <p className="relative mt-1.5 text-[13.5px] leading-[1.55] text-white/70">
-                    Your license key was emailed when you subscribed. It works on up to {PRO_MACS} Macs. Voice in and out is unlimited.
+                    Your license key was emailed when you subscribed. It works on up to {PRO_MACS} Macs. Voice in and out is included, within generous daily limits.
                   </p>
                 </div>
               ) : (
@@ -325,7 +326,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
 
             <Card
               title="Kiki’s voice"
-              hint={pro ? `Unlimited on this account. Paste your license key in HeyKiki on your Mac.` : 'Voice is a Pro feature. Basic and no-key installs have no spoken voice.'}
+              hint={pro ? `${fmtInt(DEFAULT_LIMITS.pro.voice.day)} spoken characters a day, ${fmtInt(DEFAULT_LIMITS.pro.voice.month)} a month. Paste your license key in HeyKiki on your Mac.` : 'Voice is a Pro feature. Basic and no-key installs have no spoken voice.'}
               action={<IconWave className="size-5 text-sun" />}
             >
               <div className="rounded-xl bg-wash p-4">
@@ -333,11 +334,11 @@ export function AccountDashboard({ account }: { account: AccountView }) {
                   <div>
                     <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-3">This month</p>
                     <p className="mt-1 font-mono text-[28px] font-medium leading-none tracking-[-0.04em] text-ink tabular-nums">
-                      {pro ? 'Unlimited' : 'Locked'}
+                      {pro ? 'Included' : 'Locked'}
                     </p>
                   </div>
                   <p className="max-w-[220px] text-right text-[12.5px] leading-[1.45] text-ink-3">
-                    Used characters live in HeyKiki on your Mac. This website cannot read them.
+                    See what you’ve used in HeyKiki › Settings › Pro. This website doesn’t show it.
                   </p>
                 </div>
                 <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
