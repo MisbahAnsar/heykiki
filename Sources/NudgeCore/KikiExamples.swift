@@ -30,7 +30,7 @@ public enum KikiExamples {
         ]),
         KikiExampleGroup(title: "Your text, anywhere", symbol: "text.cursor", blurb: "Select text in any app first. Kiki shows the change and replaces it when you allow.", items: [
             KikiExample("Make this more polite", .needsSelection),
-            KikiExample("Translate this to Hindi", .needsSelection),
+            KikiExample("Make this shorter", .needsSelection),
             KikiExample("Fix the grammar", .needsSelection),
             KikiExample("Write a commit message for this", .needsSelection),
         ]),

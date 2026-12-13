@@ -91,7 +91,7 @@ final class VoiceCapture {
     private static var cachedRecognizer: SFSpeechRecognizer?
     static func recognizer() -> SFSpeechRecognizer? {
         if let c = cachedRecognizer { return c }
-        let r = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        let r = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
         guard let r, r.supportsOnDeviceRecognition else { return nil }
         cachedRecognizer = r
         return r

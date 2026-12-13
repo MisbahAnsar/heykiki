@@ -65,6 +65,8 @@ test('chat model defaults to self-hosted Qwen 3.6 35B id qwen7b', () => {
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('no markdown'))
   assert.ok(CHAT_SYSTEM_PROMPT.includes('Misbah Ansari'))
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('call a tool'))
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('Always speak English'))
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('Never use Hindi'))
   assert.ok(CHAT_TOOL_NAMES.includes('browser_search'))
 })
 

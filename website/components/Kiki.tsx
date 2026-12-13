@@ -8,7 +8,7 @@ const items: { tint: Tint; icon: React.ReactNode; title: string; text: string }[
   { tint: 'coral', icon: <IconBell />, title: 'never miss a thing', text: 'a quiet word in your ear before the meeting, the deadline or the reminder you set.' },
   { tint: 'sun', icon: <IconSparkle />, title: 'say a rule once', text: '“when my battery hits 30%, tell me to plug in.” she repeats it back, you approve, and it keeps working.' },
   { tint: 'teal', icon: <IconLaptop />, title: 'runs your apps', text: '“open github on brave”, “open spotify and notes”, “run my morning shortcut”. open sites reuse the tab you already have.' },
-  { tint: 'rose', icon: <IconWave />, title: 'writes with you', text: 'select text and say “make this polite” or “translate to hindi”. she can type it for you, and asks before sending.' },
+  { tint: 'rose', icon: <IconWave />, title: 'writes with you', text: 'select text and say “make this polite” or “make this shorter”. she can type it for you, and asks before sending. she speaks English only.' },
   { tint: 'grape', icon: <IconMoon />, title: 'deep work & wind down', text: '“start deep work” begins a 50-minute focus block and keeps everything but meetings quiet.' },
   { tint: 'sky', icon: <IconClipboard />, title: 'clipboard memory', text: '“what did i copy before lunch?” kiki finds it. it stays on your mac.' },
   { tint: 'leaf', icon: <IconNote />, title: 'quick capture', text: '“remind me to call ammi at 7.” filed to reminders or notes in one breath.' },

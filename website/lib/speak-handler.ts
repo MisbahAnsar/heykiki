@@ -84,6 +84,7 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
     body: JSON.stringify({
       model_id: 'sonic-3',
       transcript: text,
+      language: 'en',
       voice: { mode: 'id', id: cartesiaVoice },
       // 25% faster than the voice's natural pace (1.0). Kept at 1.25 on purpose: faster starts to sound rushed.
       generation_config: { speed: SPEECH_SPEED },

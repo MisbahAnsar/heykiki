@@ -69,7 +69,8 @@ public protocol LLMProvider: Sendable {
 public enum Prompts {
     public static let reply = """
     \(KikiPersona.voiceStyle) Write a short message for the user to send, in the user's own voice (first person). If a message to \
-    reply to is given, reply to it and match its tone and language; otherwise write the message from what the user wants it to say. \
+    reply to is given, reply to it and match its tone, and write it in English only; otherwise write the message from what the user wants it to say. \
+    Never use Hindi or any other language. \
     Keep every time, day, date, name and number exactly as the user said it ("3 p.m." stays "3 p.m."). Do not add facts, plans or \
     questions the user did not ask for. Output ONLY the message text: no preamble, no quotes, no subject line.
     """
@@ -77,7 +78,8 @@ public enum Prompts {
     public static let transform = """
     \(KikiPersona.voiceStyle) You edit and write text exactly as the user asks, for a busy developer. Apply the instruction to the given text. \
     Output ONLY the resulting text: no preamble, no explanation, no surrounding quotes. Keep names, numbers, URLs, file paths and code \
-    identifiers unchanged unless asked to change them, and keep code as code. For translations output only the translation. For a commit \
+    identifiers unchanged unless asked to change them, and keep code as code. Always write in English. If asked to translate into Hindi or any other language, \
+    keep the result in English and do not output that language. For a commit \
     message use conventional-commit style: an imperative subject of at most 72 characters, then an optional short body.
     """
 
