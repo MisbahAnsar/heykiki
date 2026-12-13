@@ -34,6 +34,7 @@ export function AppShell({
   children,
   footer,
   className = '',
+  plain = false,
 }: {
   product: string
   nav: ShellNavItem[]
@@ -41,9 +42,11 @@ export function AppShell({
   children: ReactNode
   footer?: ReactNode
   className?: string
+  /** Flat canvas. Account uses this; analytics keeps the dotted grid and wash. */
+  plain?: boolean
 }) {
   return (
-    <div className={`app-ui flex min-h-dvh bg-[#efece6] ${className}`}>
+    <div className={`app-ui flex min-h-dvh ${plain ? 'bg-[#f6f6f4]' : 'bg-[#efece6]'} ${className}`}>
       <aside className="hidden w-[232px] shrink-0 flex-col bg-[#131316] text-white lg:flex">
         <Link href="/" className="flex items-center gap-2.5 px-5 py-5 text-[15px] font-semibold tracking-[-0.02em]" aria-label="HeyKiki home">
           <span className="inline-grid size-8 place-items-center rounded-[28%] bg-white text-ink">
@@ -73,9 +76,13 @@ export function AppShell({
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="pointer-events-none absolute inset-0 app-grid opacity-70" aria-hidden="true" />
-        <div className="pointer-events-none absolute -top-24 left-1/3 h-[380px] w-[640px] rounded-full bg-[radial-gradient(closest-side,rgb(255_157_80/0.28),transparent_72%)] blur-2xl" aria-hidden="true" />
-        <header className={`relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#e4e0d8] bg-[#efece6]/85 px-4 py-3 backdrop-blur-md lg:px-7 ${tools ? '' : 'lg:hidden'}`}>
+        {!plain && (
+          <>
+            <div className="pointer-events-none absolute inset-0 app-grid opacity-70" aria-hidden="true" />
+            <div className="pointer-events-none absolute -top-24 left-1/3 h-[380px] w-[640px] rounded-full bg-[radial-gradient(closest-side,rgb(255_157_80/0.28),transparent_72%)] blur-2xl" aria-hidden="true" />
+          </>
+        )}
+        <header className={`relative z-20 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 lg:px-7 ${plain ? 'border-[#e8e8e4] bg-[#f6f6f4]' : 'border-[#e4e0d8] bg-[#efece6]/85 backdrop-blur-md'} ${tools ? '' : 'lg:hidden'}`}>
           <div className="flex min-w-0 items-center gap-3 lg:hidden">
             <Link href="/" className="flex items-center gap-2 text-[15px] font-semibold" aria-label="HeyKiki home">
               <GhostTile className="size-8" />

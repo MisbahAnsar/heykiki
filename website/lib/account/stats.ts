@@ -106,7 +106,7 @@ export function summariseSite(rows: RawAccountEvent[], now = new Date(), windowD
 export const ACCOUNT_FEATURES: { id: string; label: string; hint: string; free: boolean; voice?: boolean }[] = [
   { id: 'island', label: 'Island & closed notch', hint: 'Music, timers, battery, downloads, clipboard — needs a Basic or Pro key', free: true },
   { id: 'talk', label: 'Talk with ⌃space or “Hey Kiki”', hint: 'Pro. Speech stays on your Mac', free: false },
-  { id: 'voice', label: 'Kiki’s natural voice', hint: 'Pro. No monthly cap', free: false, voice: true },
+  { id: 'voice', label: 'Kiki’s natural voice', hint: 'Pro. Daily and monthly limits', free: false, voice: true },
   { id: 'ask', label: 'Typed chat in the command panel', hint: 'Basic. Answers on the island', free: true },
   { id: 'apps', label: 'Open apps, type, send & shortcuts', hint: 'Kiki asks first', free: false },
   { id: 'rewrite', label: 'Rewrite, translate & draft replies', hint: 'From anything on screen', free: false },

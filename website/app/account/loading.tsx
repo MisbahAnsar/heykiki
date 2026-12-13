@@ -1,8 +1,11 @@
 import { AppShell } from '@/components/app/chrome'
 
+const bone = 'rounded-xl border border-[#e6e6e2] bg-white'
+
 export default function AccountLoading() {
   return (
     <AppShell
+      plain
       product="Account"
       nav={[
         { id: 'profile', label: 'Profile', active: true },
@@ -11,15 +14,13 @@ export default function AccountLoading() {
         { id: 'activity', label: 'Activity' },
       ]}
     >
-      <main className="mx-auto w-full max-w-[1180px]" aria-busy="true">
-        <div className="app-surface h-44 animate-pulse rounded-[28px]" />
-        <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => <div key={i} className="app-surface h-28 animate-pulse rounded-[22px]" />)}
+      <main className="mx-auto w-full max-w-[920px]" aria-busy="true">
+        <div className={`${bone} h-36 animate-pulse`} />
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className={`${bone} h-72 animate-pulse`} />
+          <div className={`${bone} h-72 animate-pulse`} />
         </div>
-        <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.9fr)]">
-          <div className="app-surface h-80 animate-pulse rounded-[24px]" />
-          <div className="app-surface h-80 animate-pulse rounded-[24px]" />
-        </div>
+        <div className={`${bone} mt-8 h-24 animate-pulse`} />
       </main>
     </AppShell>
   )
