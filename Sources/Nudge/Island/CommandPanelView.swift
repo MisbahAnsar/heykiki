@@ -473,19 +473,34 @@ private struct CommandRow: View {
 private struct CustomTimerField: View {
     var start: (Int) -> Void
     @LocalState private var minutes = "20"
+    @LocalState private var problem: String?
     var body: some View {
-        HStack(spacing: 8) {
-            TextField("Minutes", text: $minutes)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 72)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
-            Button("Start") {
-                if let n = Int(minutes), (1...180).contains(n) { start(n) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("Minutes", text: $minutes)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 72)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                    .onSubmit(submit)
+                    .onChange(of: minutes) { _, _ in problem = nil }
+                Button("Start", action: submit)
+                    .buttonStyle(KikiSecondaryButton(compact: true))
             }
-            .buttonStyle(KikiSecondaryButton(compact: true))
+            // Never a silent no: say why the timer didn't start.
+            if let problem {
+                Text(problem).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.orange)
+            }
+        }
+    }
+
+    private func submit() {
+        switch TimerInput.parse(minutes) {
+        case .minutes(let n): problem = nil; start(n)
+        case .outOfRange: problem = TimerInput.rangeHint
+        case .invalid: problem = "Type minutes, like 20, 90 or 1h 30m."
         }
     }
 }

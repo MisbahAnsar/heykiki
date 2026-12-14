@@ -125,7 +125,9 @@ public enum TimerParser {
         let u = NaturalDate.normalizeRelative(utterance.lowercased().replacingOccurrences(of: " for ", with: " in ").replacingOccurrences(of: "timer for", with: "timer in"))
         let timeMe = u.range(of: "\\btime me\\b|\\b(?:start|begin|set) (?:a |an )?(?:\\d{1,3}[ -]?(?:minute|min|hour)s? )?(?:focus|countdown)\\b|\\bfocus (?:in|on me for) \\d", options: .regularExpression) != nil
         guard u.contains("timer") || u.contains("pomodoro") || timeMe else { return nil }
-        if ["stop the timer", "cancel the timer", "stop my timer", "cancel my timer", "end the timer", "clear the timer", "stop timer", "cancel timer"].contains(where: u.contains) { return 0 }
+        if ["stop the timer", "cancel the timer", "stop my timer", "cancel my timer", "end the timer", "clear the timer", "stop timer", "cancel timer"].contains(where: u.contains)
+            || u.range(of: "\\b(?:stop|cancel|end|clear|kill|turn off|switch off)\\s+(?:the |my |this |that )?(?:focus |pomodoro |countdown )?timer\\b|\\btimer off\\b",
+                       options: .regularExpression) != nil { return 0 }
         guard ["set", "start", "begin", "run", "put", "give", "create", "need", "make", "pomodoro", "timer in", "timer of", "new timer", "time me", "focus"].contains(where: u.contains) else { return nil }
         if let re = try? NSRegularExpression(pattern: "(\\d{1,3})\\s?-?\\s?(minutes?|mins?|hours?|hrs?)", options: []),
            let m = re.firstMatch(in: u, range: NSRange(u.startIndex..., in: u)),

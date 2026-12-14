@@ -9,6 +9,7 @@ func testerFixTests() {
     chatPromptTests()
     chatHistoryTests()
     macQueryTests()
+    timerTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -109,4 +110,21 @@ func macQueryTests() {
     check(MacQuery.tabsAnswer(browser: "Safari", windows: []) == "Safari has no tabs open right now.", "image 8: no tabs")
     check(MacQuery.appsAnswer(["Safari", "Notes"]) == "You have 2 apps open:\n- Safari\n- Notes", "image 10: app list")
     check(MacQuery.appsSpoken(["A", "B", "C", "D", "E"]).hasPrefix("You have 5 apps open, including"), "image 10: spoken summary")
+}
+
+/// Image 11: the timer box ignored what it couldn't read; "stop the focus timer" started one.
+func timerTests() {
+    // The timer box says why it didn't start.
+    check(TimerInput.parse("25") == .minutes(25) && TimerInput.parse(" 90 min ") == .minutes(90), "image 11: minutes")
+    check(TimerInput.parse("1h 30m") == .minutes(90) && TimerInput.parse("1:30") == .minutes(90) && TimerInput.parse("2h") == .minutes(120), "image 11: hours")
+    check(TimerInput.parse("1000") == .outOfRange && TimerInput.parse("0") == .outOfRange && TimerInput.parse("4h") == .outOfRange, "image 11: out of range is explained")
+    check(TimerInput.parse("abc") == .invalid && TimerInput.parse("") == .invalid && TimerInput.parse("-5") == .invalid, "image 11: not a number")
+
+    // Found in the production run: "stop the focus timer" started a 25-minute timer.
+    for u in ["ok stop the focus timer", "cancel my pomodoro timer", "turn off the timer", "kill the focus timer", "turn the timer off", "stop the timer"] {
+        check(TimerParser.minutes(u) == 0, "timer: \"\(u)\" stops it")
+    }
+    check(TimerParser.minutes("start a 25 minute focus timer") == 25, "timer: starting still works")
+    check(TimerParser.minutes("start a focus timer") == 25, "timer: a plain focus timer is 25 minutes")
+    check(TimerParser.minutes("set a timer for 10 minutes") == 10, "timer: set for 10 minutes")
 }
