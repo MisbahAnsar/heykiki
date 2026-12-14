@@ -4,6 +4,8 @@ import { isPaidPlan } from './plan.ts'
 import { burstPerMinute, limitsFor, limitTier } from './limits.ts'
 import { spend, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
+import { redactSecrets } from './redact.ts'
+import { readJson } from './body.ts'
 import {
   CHAT_MAX_BODY_BYTES,
   CHAT_MAX_PROMPT,
@@ -35,20 +37,17 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   if (!isPaidPlan(ent.plan)) return json(402, { error: 'plan required' })
   const tier = limitTier(ent.plan, ent.trial === true)!
 
-  if (Number(req.headers.get('content-length') ?? 0) > CHAT_MAX_BODY_BYTES) return json(413, { error: 'request is too large' })
-
   // Apps before screen vision send only {prompt, tools}: both extra fields are optional.
-  let body: { prompt?: unknown; text?: unknown; tools?: unknown; context?: unknown; image?: unknown }
-  try {
-    body = (await req.json()) as typeof body
-    if (!body || typeof body !== 'object') return json(400, { error: 'bad request' })
-  } catch {
-    return json(400, { error: 'bad request' })
-  }
+  const read = await readJson(req, CHAT_MAX_BODY_BYTES)
+  if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
+  const body = read.body as { prompt?: unknown; text?: unknown; tools?: unknown; context?: unknown; image?: unknown } | null
+  if (!body || typeof body !== 'object') return json(400, { error: 'bad request' })
   const raw = typeof body.prompt === 'string' ? body.prompt : typeof body.text === 'string' ? body.text : ''
-  const prompt = raw.trim()
-  if (!prompt) return json(400, { error: 'text is required' })
-  if (prompt.length > CHAT_MAX_PROMPT) return json(413, { error: `text is limited to ${CHAT_MAX_PROMPT} characters` })
+  const asked = raw.trim()
+  if (!asked) return json(400, { error: 'text is required' })
+  if (asked.length > CHAT_MAX_PROMPT) return json(413, { error: `text is limited to ${CHAT_MAX_PROMPT} characters` })
+  // Keys, tokens and passwords never go to the model provider, whatever the app already removed.
+  const prompt = redactSecrets(asked)
   const checked = cleanImage(body.image)
   if (!checked.ok) return json(checked.status, { error: checked.error })
   const image = checked.image

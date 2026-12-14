@@ -1,4 +1,5 @@
 // HeyKiki conversational chat via free.ai (OpenAI-compatible). The key stays on the server.
+import { redactSecrets } from './redact.ts'
 
 export const FREEAI_CHAT_URL = 'https://api.free.ai/v1/chat/completions'
 /** Self-hosted Qwen 3.6 35B (non-thinking). GET /v1/models id `qwen7b`. Startup tokens cover self-hosted models. */
@@ -45,13 +46,27 @@ export const ASSIST_SYSTEM_PROMPT =
 const CONTEXT_CAPS = { app: 80, window: 200, url: 500, title: 200, selection: 4_000 } as const
 export type ChatContext = Partial<Record<keyof typeof CONTEXT_CAPS, string>>
 
-/** Keeps only the known context fields, as trimmed and capped strings. */
+/** A web address without sign-in details, query or fragment (where tokens live), as the app sends it; else nothing. */
+export function contextURL(raw: string): string | undefined {
+  try {
+    const u = new URL(raw)
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return undefined
+    return redactSecrets(`${u.protocol}//${u.host}${u.pathname}`)
+  } catch {
+    return undefined
+  }
+}
+
+/** Keeps only the known context fields, as trimmed and capped strings with credentials removed. */
 export function cleanContext(raw: unknown): ChatContext | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const out: ChatContext = {}
   for (const [name, cap] of Object.entries(CONTEXT_CAPS) as [keyof typeof CONTEXT_CAPS, number][]) {
     const v = (raw as Record<string, unknown>)[name]
-    if (typeof v === 'string' && v.trim()) out[name] = v.trim().slice(0, cap)
+    if (typeof v !== 'string' || !v.trim()) continue
+    const text = v.trim().slice(0, cap)
+    const clean = name === 'url' ? contextURL(text) : redactSecrets(text)
+    if (clean) out[name] = clean
   }
   return Object.keys(out).length ? out : undefined
 }

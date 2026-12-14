@@ -215,3 +215,30 @@ test('newer tools are allowed and only then described in the prompt', () => {
   assert.match(systemPrompt([tool('show_options')]), /call show_options/)
   assert.doesNotMatch(systemPrompt([tool('show_options')]), /offer_reminder/)
 })
+
+test('credentials in the question and the pointed-at context never reach the model provider', async () => {
+  const fakeKey = 'FAKEkey9f8e7d6c5b4a3'
+  const fakeToken = 'sk-proj-FAKEfakeFAKEfake1234567890abcd'
+  let sent = ''
+  const res = await handleChat(req({
+    prompt: `explain this, my token is ${fakeToken}`,
+    context: {
+      app: 'Code',
+      window: '.env — heykiki',
+      url: `https://me:pw123@example.com/settings?api_key=${fakeKey}#token=abc`,
+      selection: `api_key=${fakeKey}\nDB_PASSWORD=sunshine\nPORT=3000`,
+    },
+  }), deps({
+    fetch: async (_url, init) => {
+      sent = String(init?.body)
+      return mockUpstream(['That is an environment file.'])
+    },
+  }))
+  assert.equal(res.status, 200)
+  await res.body?.cancel()
+  for (const secret of [fakeKey, fakeToken, 'sunshine', 'pw123', 'token=abc']) assert.ok(!sent.includes(secret), secret)
+  const text = JSON.parse(sent).messages[1].content as string
+  assert.match(text, /api_key=\[REDACTED\]\nDB_PASSWORD=\[REDACTED\]\nPORT=3000/)
+  assert.match(text, /Page address: https:\/\/example\.com\/settings\n/)
+  assert.match(text, /my token is \[REDACTED\]$/)
+})
