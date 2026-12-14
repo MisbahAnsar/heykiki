@@ -179,16 +179,18 @@ struct AISessionView: View {
     }
 
     private var subtitle: String {
-        let provider = s.provider.isEmpty ? "On-device" : s.provider
+        // Before a plan there is no provider yet: name none rather than say "On-device", since most requests go to
+        // Kiki's server.
+        let parts = [s.provider, s.activeApp ?? ""].filter { !$0.isEmpty }
         let app = s.activeApp.map { " · \($0)" } ?? ""
         switch s.stage {
         case .listening where !s.typing: return "On-device speech\(app)"
         case .transcribing: return "On-device speech\(app)"
         case .running:
             let n = s.steps.count, i = min(n, s.completedSteps + 1)
-            return "Step \(i) of \(n) · \(provider)\(app)"
+            return (["Step \(i) of \(n)"] + parts).joined(separator: " · ")
         case .completed: return ""
-        default: return "\(provider)\(app)"
+        default: return parts.joined(separator: " · ")
         }
     }
 
