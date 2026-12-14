@@ -1,29 +1,264 @@
 import Foundation
 
-// MARK: - Secret redaction (logs and anything shown as "context to be sent")
+// MARK: - Secret redaction (logs, prompts, and anything shown as "context to be sent")
 
+/// Credentials and personal numbers removed before text leaves the Mac or reaches a log: API keys, tokens, passwords,
+/// .env-style assignments, private keys, JWTs, credentials in connection strings, card, Aadhaar and PAN numbers and
+/// one-time codes. Mirrors the server's `website/lib/redact.ts` case for case (same tests in NudgeSelfTest), so the
+/// Ollama and OpenAI-compatible providers, which never pass through that server, get the same protection.
 public enum Redactor {
-    private static let patterns: [(String, String)] = [
-        (#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"#, "[REDACTED PRIVATE KEY]"),
-        (#"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{16,}"#, "[REDACTED]"),
-        (#"\bgh[pousr]_[A-Za-z0-9]{20,}"#, "[REDACTED]"),
-        (#"\bgithub_pat_[A-Za-z0-9_]{20,}"#, "[REDACTED]"),
-        (#"\bxox[abprs]-[A-Za-z0-9\-]{10,}"#, "[REDACTED]"),
-        (#"\bAKIA[0-9A-Z]{16}\b"#, "[REDACTED]"),
-        (#"\bAIza[0-9A-Za-z_\-]{30,}"#, "[REDACTED]"),
-        (#"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{12,}"#, "Bearer [REDACTED]"),
-        (#"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"#, "[REDACTED JWT]"),
-        (#"(?i)\b((?:api[_-]?key|secret|token|password|passwd|pwd|client[_-]?secret|access[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}"#, "$1[REDACTED]"),
-        (#"(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+@"#, "$1[REDACTED]@"),
-    ]
+    public static let redacted = "[REDACTED]"
 
     public static func redact(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
         var out = text
-        for (p, template) in patterns {
-            guard let re = try? NSRegularExpression(pattern: p) else { continue }
-            out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: template)
-        }
+        for rule in tokenRules { out = rule.apply(out) }
+        out = redactAssignments(out)
+        for rule in personalRules { out = rule.apply(out) }
         return out
+    }
+
+    // MARK: Rules
+
+    private struct Rule {
+        let re: NSRegularExpression
+        let replace: (_ groups: [String?]) -> String
+
+        init(_ pattern: String, caseInsensitive: Bool = false, template: String) {
+            self.init(pattern, caseInsensitive: caseInsensitive) { g in
+                var out = template
+                for i in stride(from: 9, through: 1, by: -1) where out.contains("$\(i)") {
+                    out = out.replacingOccurrences(of: "$\(i)", with: i < g.count ? (g[i] ?? "") : "")
+                }
+                return out
+            }
+        }
+
+        init(_ pattern: String, caseInsensitive: Bool = false, replace: @escaping (_ groups: [String?]) -> String) {
+            re = try! NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
+            self.replace = replace
+        }
+
+        func apply(_ text: String) -> String {
+            let ns = text as NSString
+            let matches = re.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            guard !matches.isEmpty else { return text }
+            var out = ""
+            var copied = 0
+            for m in matches {
+                let groups: [String?] = (0..<m.numberOfRanges).map { i in
+                    let r = m.range(at: i)
+                    return r.location == NSNotFound ? nil : ns.substring(with: r)
+                }
+                out += ns.substring(with: NSRange(location: copied, length: m.range.location - copied)) + replace(groups)
+                copied = m.range.location + m.range.length
+            }
+            return out + ns.substring(from: copied)
+        }
+    }
+
+    /// Tokens whose format alone says what they are.
+    private static let tokenRules: [Rule] = [
+        Rule(#"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)"#,
+             template: "[REDACTED PRIVATE KEY]"),
+        // Authorization headers: anything after a scheme, or a bare token ("Authorization: the act of..." stays).
+        Rule(#"\b((?:Proxy-)?Authorization["']?[ \t]*[:=][ \t]*["']?)((?:Bearer|Basic|Digest|Token|Bot)[ \t]+)?([^\s"',;]+)"#,
+             caseInsensitive: true) { g in
+            let scheme = g[2]
+            return scheme != nil || looksLikeToken(g[3] ?? "") ? (g[1] ?? "") + (scheme ?? "") + redacted : g[0] ?? ""
+        },
+        Rule(#"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"#, template: "[REDACTED JWT]"),
+        Rule(#"\bsk-(?:proj-|ant-|svcacct-|admin-|free-|or-v1-)?[A-Za-z0-9_-]{16,}"#, template: redacted),
+        Rule(#"\b(?:sk|rk|pk)_(?:live|test|prod|car)_[A-Za-z0-9_-]{10,}"#, template: redacted),
+        Rule(#"\bwhsec_[A-Za-z0-9+/=_-]{16,}"#, template: redacted),
+        Rule(#"\bgh[pousr]_[A-Za-z0-9]{20,}"#, template: redacted),
+        Rule(#"\bgithub_pat_[A-Za-z0-9_]{20,}"#, template: redacted),
+        Rule(#"\bglpat-[A-Za-z0-9_-]{20,}"#, template: redacted),
+        Rule(#"\bxox[abposer]-[A-Za-z0-9-]{10,}"#, template: redacted),
+        Rule(#"\bhooks\.slack\.com/services/[A-Za-z0-9/]+"#, template: "hooks.slack.com/services/" + redacted),
+        Rule(#"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b"#, template: redacted),
+        Rule(#"\bAIza[0-9A-Za-z_-]{30,}"#, template: redacted),
+        Rule(#"\bya29\.[0-9A-Za-z_-]{20,}"#, template: redacted),
+        Rule(#"\bnpm_[A-Za-z0-9]{30,}"#, template: redacted),
+        Rule(#"\bpypi-[A-Za-z0-9_-]{40,}"#, template: redacted),
+        Rule(#"\bhf_[A-Za-z0-9]{30,}"#, template: redacted),
+        Rule(#"\bsb_secret_[A-Za-z0-9_-]{16,}"#, template: redacted),
+        Rule(#"\bdodo_(?:live|test)_[A-Za-z0-9_-]{10,}"#, template: redacted),
+        Rule(#"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"#, template: redacted),
+        Rule(#"\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b"#, template: redacted),
+        Rule(#"\bdop_v1_[a-f0-9]{64}\b"#, template: redacted),
+        Rule(#"\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}\b"#, template: redacted),
+        // user:password@ in a connection string or URL (postgres://, mongodb+srv://, redis://:pw@, https://u:p@).
+        Rule(#"\b([a-z][a-z0-9+.-]*://[^\s:/@]*:)[^\s@/]+@"#, caseInsensitive: true, template: "$1" + redacted + "@"),
+        // A bearer token anywhere else. It has a digit in it (or is long and mixed-case), so "Bearer bonds" stays.
+        Rule(#"\b(Bearer)(\s+)([A-Za-z0-9._~+/-]{12,}=*)"#) { g in
+            looksLikeToken(g[3] ?? "") ? (g[1] ?? "") + (g[2] ?? "") + redacted : g[0] ?? ""
+        },
+    ]
+
+    /// Card numbers, Aadhaar and PAN numbers, and one-time codes.
+    private static let personalRules: [Rule] = [
+        // 13 to 19 digits with an issuer's first digit (2-6, or 81/82 RuPay), spaces or dashes allowed, Luhn-valid.
+        Rule(#"\b(?:[2-6]|8[12])[0-9](?:[ -]?[0-9]){11,17}\b"#) { g in
+            let d = digits(g[0] ?? "")
+            return (13...19).contains(d.count) && luhn(d) ? redacted : g[0] ?? ""
+        },
+        // Aadhaar: 12 digits starting 2-9 with a Verhoeff check digit, written 4-4-4, or run together after the word.
+        Rule(#"\b[2-9][0-9]{3}([ -])[0-9]{4}\1[0-9]{4}\b"#) { g in verhoeff(digits(g[0] ?? "")) ? redacted : g[0] ?? "" },
+        Rule(#"(\b(?:aadhaa?r|uidai|uid)\b[^0-9\n]{0,20})([2-9][0-9]{11})\b"#, caseInsensitive: true) { g in
+            verhoeff(digits(g[2] ?? "")) ? (g[1] ?? "") + redacted : g[0] ?? ""
+        },
+        // PAN: five letters (the fourth says who holds it), four digits, a letter.
+        Rule(#"\b[A-Z]{3}[ABCFGHJLPT][A-Z][0-9]{4}[A-Z]\b"#, template: redacted),
+        // One-time codes and PINs: "OTP is 482913", "verification code: 4821", "PIN 4821", "482913 is your code".
+        Rule(#"(\b(?:OTP|PIN|passcode|one[- ]time (?:password|passcode|code)|(?:verification|security|login|sign[- ]?in|auth(?:entication)?|confirmation|2FA|access|one[- ]time|your) code)(?:[ \t]*(?:is|was|:|=|-)?[ \t]*))([0-9]{4,8})\b"#,
+             caseInsensitive: true, template: "$1" + redacted),
+        Rule(#"\b[0-9]{4,8}(?=[ \t]+is[ \t]+your[ \t]+(?:[A-Za-z-]+[ \t]+){0,2}(?:OTP|code|passcode|password|PIN)\b)"#,
+             caseInsensitive: true, template: redacted),
+    ]
+
+    // MARK: Checks
+
+    private static func digits(_ s: String) -> [Int] { s.compactMap { $0.isASCII ? $0.wholeNumberValue : nil } }
+
+    /// Luhn check, so only real-looking card numbers are removed (not order numbers or timestamps).
+    static func luhn(_ d: [Int]) -> Bool {
+        var sum = 0
+        for (i, digit) in d.reversed().enumerated() {
+            var x = digit
+            if i % 2 == 1 { x *= 2; if x > 9 { x -= 9 } }
+            sum += x
+        }
+        return sum % 10 == 0
+    }
+
+    private static let verhoeffD: [[Int]] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+        [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1], [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+        [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ]
+    private static let verhoeffP: [[Int]] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+        [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1], [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    ]
+
+    /// Verhoeff check (Aadhaar's last digit).
+    static func verhoeff(_ d: [Int]) -> Bool {
+        var c = 0
+        for (i, digit) in d.reversed().enumerated() { c = verhoeffD[c][verhoeffP[i % 8][digit]] }
+        return c == 0
+    }
+
+    private static func has(_ s: String, _ pattern: String, _ options: NSRegularExpression.Options = []) -> Bool {
+        s.range(of: pattern, options: options.contains(.caseInsensitive) ? [.regularExpression, .caseInsensitive] : .regularExpression) != nil
+    }
+
+    static func looksLikeToken(_ v: String) -> Bool {
+        if has(v, "[0-9]"), has(v, "[A-Za-z]") { return true }
+        return v.utf16.count >= 24 && has(v, "[a-z]") && has(v, "[A-Z]")
+    }
+
+    static func looksSecret(_ value: String) -> Bool {
+        let n = value.utf16.count
+        if n < 6 { return false }
+        let digit = has(value, "[0-9]"), letter = has(value, "[A-Za-z]"), lower = has(value, "[a-z]"), upper = has(value, "[A-Z]")
+        if digit && letter { return true }
+        if has(value, #"[^A-Za-z0-9\s]"#), letter, n >= 8, !has(value, #"^[a-z]+(?:[._-][a-z]+)*[.!?]?$"#, .caseInsensitive) { return true }
+        return n >= 16 && lower && upper
+    }
+
+    // MARK: name = value
+
+    /// Names whose value is a credential whatever it looks like.
+    private static let strongName = #"(api[_-]?key|apikey|secret|token|passw(?:or)?d|passwd|passphrase|pwd|credential|creds|private[_-]?key|privatekey|access[_-]?key|accesskey|auth[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|session[_-]?key)"#
+    /// Name parts that are only a credential when the value looks like one (`sort_key=name` and `key: Enter` stay).
+    private static let weakParts: Set<String> = ["key", "pass", "pw", "auth", "authorization", "cookie", "session", "sessionid", "sid",
+                                                 "sig", "signature", "dsn", "pin", "otp", "salt", "jwt", "bearer", "license", "licence"]
+    /// Counters and settings that merely mention tokens (`max_tokens = 400`).
+    private static let notSecretName = #"(?:^|[_.-])(?:max|num|total|count|limit|type|length|size|ttl|expiry|expires|endpoint|url|uri|path|file|name|id|header|prefix|format|usage|budget)(?:$|[_.-])|tokenizer|tokens?_?(?:count|limit|used|budget|usage|per)"#
+    private static let placeholder = #"^(?:null|none|nil|undefined|true|false|yes|no|on|off|required|optional|string|\*+|x{3,}|\.{2,}|<[^>]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|%[A-Za-z_][A-Za-z0-9_]*%|\{\{[^\}]*\}\}|\[REDACTED[^\]]*\]|(?:process\.env|os\.environ|os\.getenv|ENV|env|import\.meta\.env|System\.getenv|Deno\.env)\b.*)$"#
+
+    private enum Strength { case strong, weak }
+
+    private static func nameParts(_ name: String) -> [String] {
+        name.replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1_$2", options: .regularExpression).lowercased()
+            .split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).map(String.init)
+    }
+
+    private static func secretName(_ name: String) -> Strength? {
+        if has(name, strongName, .caseInsensitive) { return has(name, notSecretName, .caseInsensitive) ? nil : .strong }
+        return nameParts(name).contains { weakParts.contains($0) } ? .weak : nil
+    }
+
+    private static let nameSep = try! NSRegularExpression(pattern: #"(["']?)([A-Za-z_][A-Za-z0-9_.-]{0,80})\1([ \t]*(?::=|=>|=|:)[ \t]*)"#)
+    private static let quotedValue = try! NSRegularExpression(pattern: #"(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`\n]*`)"#)
+    private static let bareValue = try! NSRegularExpression(pattern: #"[^\s,;&#"'`()\{\}\[\]<>]+"#)
+    /// What may follow a bare value in a config line, a query string or a connection string (not more code).
+    private static let valueEnd = #"^[ \t]*(?:$|[\r\n&;,#"'`)\}\]<>|])"#
+    private static let identifier = #"^[A-Za-z_][A-Za-z_.]*$"#
+
+    private static func isSecretValue(_ kind: Strength, name: String, sep: String, value: String, quoted: Bool, after: String, lineHead: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || has(trimmed, placeholder, .caseInsensitive) || has(value, #"^(?:bearer|basic|digest|token)$"#, .caseInsensitive) { return false }
+        if has(name, "credentials$", .caseInsensitive), ["same-origin", "include", "omit"].contains(value) { return false }
+        if has(value, "^[0-9]+$") { return has(value, "^[0-9]{4,8}$") && has(name, "pin|otp|pass|pwd|code", .caseInsensitive) }
+        if kind == .weak { return looksSecret(value) }
+        if quoted { return true }
+        // Code that reads a value (`token = getToken()`, `password = os.environ["PW"]`) is not a credential.
+        if has(after, #"^[(\[.]"#) { return false }
+        if sep.trimmingCharacters(in: .whitespaces) == ":" {
+            // "Token: the smallest unit" and "The secret: love." are prose; "password: hunter2" and a YAML line are not.
+            if looksSecret(value) { return true }
+            let firstLine = after.components(separatedBy: "\n")[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            return firstLine.isEmpty && has(lineHead, #"^[ \t]*(?:-[ \t]*)?["']?$"#)
+        }
+        // KEY=value with nothing around the `=` is an .env line or a query string: always a credential.
+        if !has(sep, #"\s"#) { return true }
+        // `token = await fetchToken()` and `self.token = token` are code; `password = hunter2` in a config file is not.
+        if !has(after, valueEnd) { return false }
+        return !has(value, identifier) || looksSecret(value)
+    }
+
+    private static func redactAssignments(_ text: String) -> String {
+        let ns = text as NSString
+        let length = ns.length
+        var out = ""
+        var copied = 0
+        var from = 0
+        while from < length,
+              let m = nameSep.firstMatch(in: text, options: [.withTransparentBounds, .withoutAnchoringBounds],
+                                         range: NSRange(location: from, length: length - from)) {
+            from = m.range.location + m.range.length
+            let name = ns.substring(with: m.range(at: 2)), sep = ns.substring(with: m.range(at: 3))
+            let start = from
+            guard let kind = secretName(name) else { continue }
+            let restRange = NSRange(location: start, length: length - start)
+            let q = quotedValue.firstMatch(in: text, options: [.anchored, .withTransparentBounds], range: restRange)
+            let b = q == nil ? bareValue.firstMatch(in: text, options: [.anchored, .withTransparentBounds], range: restRange) : nil
+            guard let valueMatch = q ?? b, valueMatch.range.length > 0 else { continue }
+            var raw = ns.substring(with: valueMatch.range)
+            let lineStart = ns.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: m.range.location)).location
+            let lineHead = ns.substring(with: NSRange(location: lineStart == NSNotFound ? 0 : lineStart + 1,
+                                                      length: m.range.location - (lineStart == NSNotFound ? 0 : lineStart + 1)))
+            // An unquoted .env value runs to the end of its line (minus a trailing comment).
+            if b != nil, !has(sep, #"\s"#), sep.trimmingCharacters(in: .whitespaces) == "=", has(lineHead, #"^[ \t]*(?:export[ \t]+)?$"#) {
+                let rest = ns.substring(from: start)
+                var line = rest.components(separatedBy: "\n")[0]
+                if line.hasSuffix("\r") { line.removeLast() }
+                raw = line.replacingOccurrences(of: #"[ \t]+#.*$"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
+            }
+            let rawLength = (raw as NSString).length
+            let quoted = q != nil
+            let value = quoted ? (raw as NSString).substring(with: NSRange(location: 1, length: rawLength - 2)) : raw
+            let after = ns.substring(from: start + rawLength)
+            guard isSecretValue(kind, name: name, sep: sep, value: value, quoted: quoted, after: after, lineHead: lineHead) else { continue }
+            let replaced = quoted ? (raw as NSString).substring(to: 1) + redacted + (raw as NSString).substring(from: rawLength - 1) : redacted
+            out += ns.substring(with: NSRange(location: copied, length: start - copied)) + replaced
+            copied = start + rawLength
+            from = copied
+        }
+        return out + ns.substring(from: copied)
     }
 }
 
