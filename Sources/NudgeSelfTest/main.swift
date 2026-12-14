@@ -1195,6 +1195,7 @@ musicChoiceTests()
 settingsTests()
 responseTests()
 redactorParityTests()
+testerFixTests()
 stabilityTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")

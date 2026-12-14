@@ -17,6 +17,9 @@ public struct LicenseRecord: Codable, Equatable, Sendable {
     public var email: String?
     /// `basic` or `pro`. Missing on licenses activated before plans existed: those stay Pro.
     public var plan: String?
+    /// The server said the subscription isn't active (cancelled, on hold, refunded). The key is kept, so the next check
+    /// after a renewal turns Pro back on without pasting it again.
+    public var rejectedAt: Date?
 
     public init(key: String, instanceID: String, activatedAt: Date, lastValidAt: Date, email: String? = nil, plan: String? = nil) {
         self.key = key; self.instanceID = instanceID; self.activatedAt = activatedAt; self.lastValidAt = lastValidAt
@@ -44,13 +47,17 @@ public enum LicensePolicy {
     /// Keep Pro working this long without being able to reach the server (planes, bad Wi-Fi).
     public static let offlineGrace: TimeInterval = 7 * 24 * 3600
 
+    /// A rejected key is asked about again this often, so a renewal turns Pro back on soon.
+    public static let recheckRejectedAfter: TimeInterval = 3600
+
     public static func needsRevalidation(_ r: LicenseRecord, now: Date = Date()) -> Bool {
-        now.timeIntervalSince(r.lastValidAt) >= revalidateAfter
+        if let rejected = r.rejectedAt { return now.timeIntervalSince(rejected) >= recheckRejectedAfter }
+        return now.timeIntervalSince(r.lastValidAt) >= revalidateAfter
     }
 
-    /// True while the last successful check is recent enough.
+    /// True while the last successful check is recent enough and the server hasn't since said no.
     public static func isActive(_ r: LicenseRecord?, now: Date = Date()) -> Bool {
-        guard let r else { return false }
+        guard let r, r.rejectedAt == nil else { return false }
         return now.timeIntervalSince(r.lastValidAt) < offlineGrace
     }
 
@@ -80,6 +87,7 @@ public enum LicenseFailure: Error, Equatable, Sendable, CustomStringConvertible 
         case .inactive: return "That license key isn't active (it may have been cancelled or refunded)."
         case .limitReached: return "That key is already active on the maximum number of Macs. Deactivate it on another Mac first."
         case .network: return "Couldn't reach the HeyKiki server. Check your connection and try again."
+        case .server(502), .server(503): return "Can't reach the license server right now. Your key is fine; try again in a minute."
         case .server(let c): return "The license server returned an error (\(c)). Try again in a minute."
         }
     }
@@ -137,14 +145,23 @@ public enum LicenseAPI {
     }
 
     /// HeyKiki server reply to /api/license/validate. `.success` with `valid == false` means "answered: not valid".
+    /// A 403 or 404 counts only when it is the server's own `{"error":"rejected"}`: a captive portal, a proxy, a firewall
+    /// or a missing deployment answers 403/404 too, and must never take a paying user's key away.
     public static func parseValidation(status: Int, data: Data) -> Result<Validation, LicenseFailure> {
         if status == 200 {
             guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let v = o["valid"] as? Bool else { return .failure(.server(status)) }
             return .success(Validation(valid: v, plan: o["plan"] as? String, productID: o["product_id"] as? String))
         }
+        if status == 403 || status == 404 {
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            guard o?["error"] as? String == "rejected" else { return .failure(.server(status)) }
+        }
         if let f = failure(forStatus: status) { return .failure(f) }
         return .failure(.server(status))
     }
+
+    /// "license check unavailable" (502/503) from chat or voice: the server couldn't confirm the key just now.
+    public static let checkUnavailable = "Can't reach the license server right now. Your key is fine; try again in a minute."
 
     static func failure(forStatus s: Int) -> LicenseFailure? {
         switch s {

@@ -107,6 +107,7 @@ final class LicenseManager: ObservableObject {
         switch await post("api/license/validate", LicenseAPI.validateBody(key: r.key, instanceID: r.instanceID), parse: LicenseAPI.parseValidation) {
         case .success(let v) where v.valid:
             record?.lastValidAt = Date()
+            record?.rejectedAt = nil
             if let plan = v.plan, !plan.isEmpty {
                 let tier = PlanCatalog.resolve(productID: v.productID, metadataPlan: plan, entitlement: plan,
                                                existing: record?.tier)
@@ -116,20 +117,28 @@ final class LicenseManager: ObservableObject {
             message = nil
             onChange?()
         case .success:
-            revoke("Your license is no longer active. If you just subscribed or renewed, try again in a minute.")
+            suspend()
         case .failure(let f) where f.revokesAccess:
-            revoke("Your license is no longer active.")
+            suspend()
         case .failure(let f):
             Log.app.notice("License check skipped (\(String(describing: f), privacy: .public)); grace period still applies")
             onChange?()   // grace may have run out
         }
     }
 
-    private func revoke(_ why: String) {
-        record = nil; Self.save(nil); message = why
-        Log.app.notice("Pro license revoked")
+    /// The server said the subscription isn't active. The key stays on this Mac (inactive) and is checked again, so a
+    /// renewal brings Pro back without pasting the key; "Remove" in Settings still deletes it.
+    private func suspend() {
+        record?.rejectedAt = Date()
+        Self.save(record)
+        message = Self.rejectedMessage
+        Log.app.notice("Pro license not active on the server; key kept for a later check")
         onChange?()
     }
+
+    static let rejectedMessage = "Your subscription isn't active right now. Check it at customer.dodopayments.com or email us. If you just renewed, press Check again."
+
+    var isRejected: Bool { record?.rejectedAt != nil }
 
     // MARK: Network
 

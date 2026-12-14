@@ -104,7 +104,8 @@ struct ActivationCard: View {
             }
             if license.record != nil && !license.isActive {
                 HStack(spacing: 8) {
-                    Text("This Mac has a license that couldn't be checked for a week. Connect to the internet, then check again.")
+                    Text(license.isRejected ? LicenseManager.rejectedMessage
+                         : "This Mac has a license that couldn't be checked for a week. Connect to the internet, then check again.")
                         .kfont(11.5, .medium).foregroundStyle(Kiki.amber)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)

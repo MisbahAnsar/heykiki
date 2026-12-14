@@ -21,5 +21,6 @@
   `open -a build/HeyKiki.app --args -HandsFreeWake NO -ProVoice NO -FocusTimerSound NO --skip-onboarding`.
 - Several dev hooks write real user data (focus log, promises, rules, clipboard memory, settings). Back up
   `~/Library/Application Support/HeyKiki` and `defaults export lol.heykiki.app` first and restore afterwards.
-- The licence is re-checked against the host in `config.json`'s `voiceURL`; any 404 from that host revokes the
-  local licence (`license.json` is deleted), even when another app is serving that port.
+- The licence is re-checked against the host in `config.json`'s `voiceURL`. Only the server's own rejection
+  (`{"valid":false}`, or a 403/404 with `{"error":"rejected"}`) turns Pro off; the key stays in `license.json`
+  (marked rejected) so a later check can restore it. Any other 403/404 counts as "couldn't check".

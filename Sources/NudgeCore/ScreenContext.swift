@@ -239,6 +239,9 @@ public enum ServerRefusal {
             return limit(bucket: o["bucket"] as? String ?? "", period: o["period"] as? String ?? "day", plan: o["plan"] as? String ?? "",
                          resetAt: (o["resetAt"] as? String).flatMap(date), now: now, calendar: calendar, locale: locale)
         }
+        if status == 502 || status == 503, (o["error"] as? String)?.hasPrefix("license check unavailable") == true {
+            return LicenseAPI.checkUnavailable
+        }
         switch status {
         case 429: return "Kiki is busy right now. Try again in a moment."
         case 402, 403: return "Your license key doesn't include this. Check it in Settings \u{203A} Pro."
