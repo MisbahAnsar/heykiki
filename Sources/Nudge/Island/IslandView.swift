@@ -289,9 +289,13 @@ struct Wings<Leading: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            leading.frame(width: layout.wingWidth, alignment: .center)
-            Spacer(minLength: 0)
-            trailing.frame(width: layout.wingWidth, alignment: .center)
+            if !attached || layout.wingWidth >= MenuBarRoom.minimumWing {
+                leading.frame(width: layout.wingWidth, alignment: .center)
+                Spacer(minLength: 0)
+                trailing.frame(width: layout.wingWidth, alignment: .center)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, attached ? 2 : 6)
         .frame(height: attached ? layout.notchInset : min(layout.size.height, 34))

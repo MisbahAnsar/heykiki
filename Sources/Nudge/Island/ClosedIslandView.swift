@@ -80,13 +80,18 @@ struct ClosedIslandView: View {
 
     private func row(_ signal: ClosedSignal) -> some View {
         HStack(spacing: 0) {
-            ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
-                .frame(width: 22, height: 16)
-                .frame(width: layout.wingWidth, alignment: .center)
-                .accessibilityHidden(true)
-            Spacer(minLength: 0)
-            trailing(signal)
-                .frame(width: layout.wingWidth, alignment: .center)
+            // No room beside the notch (a menu or icon sits right against it): the wings and what they show step aside.
+            if layout.wingWidth >= MenuBarRoom.minimumWing {
+                ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
+                    .frame(width: 22, height: 16)
+                    .frame(width: layout.wingWidth, alignment: .center)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                trailing(signal)
+                    .frame(width: layout.wingWidth, alignment: .center)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, attached ? 2 : 6)
         .frame(height: attached ? layout.notchInset : min(layout.size.height, 34))

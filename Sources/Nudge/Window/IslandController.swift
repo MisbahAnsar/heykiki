@@ -76,7 +76,46 @@ final class IslandController {
         prefs.objectWillChange
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.reposition() }.store(in: &cancellables)
+        // Menus change with the front app; menu bar icons come and go on their own, so look again every few seconds.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .delay(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.updateMenuBarRoom() }.store(in: &cancellables)
+        Timer.publish(every: 4, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in self?.updateMenuBarRoom() }.store(in: &cancellables)
+        updateMenuBarRoom()
     }
+
+    /// Narrows (or hides) the closed Island's wings so they don't cover the menus left of the notch or the menus and icons
+    /// right of it. Menu and icon frames come through Accessibility (when allowed), and icons also from the window list
+    /// before macOS 26. The scan runs off the main thread, one at a time.
+    func updateMenuBarRoom() {
+        guard model.style == .attached, let screen = targetScreen(), let l = screen.auxiliaryTopLeftArea,
+              let r = screen.auxiliaryTopRightArea else { model.setMenuBarWing(nil); return }
+        guard !scanningMenuBar else { return }
+        let frame = screen.frame
+        let notchLeft = frame.minX + (l.maxX - l.minX), notchRight = frame.minX + (r.minX - l.minX)
+        let query = MenuBarScanner.query(screen: frame, menuBarHeight: max(frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness),
+                                         notchLeft: notchLeft, notchRight: notchRight)
+        scanningMenuBar = true
+        Task { [weak self] in
+            let started = Date()
+            let room = await Task.detached(priority: .utility) { MenuBarScanner.room(query) }.value
+            guard let self else { return }
+            self.scanningMenuBar = false
+            self.menuBarScanMs = Int(Date().timeIntervalSince(started) * 1000)
+            self.menuBarRoom = room
+            guard self.model.style == .attached else { self.model.setMenuBarWing(nil); return }
+            self.model.setMenuBarWing(room.left == nil && room.right == nil ? nil
+                : MenuBarRoom.wing(wanted: IslandGeometry.wing, leftRoom: room.left, rightRoom: room.right))
+        }
+    }
+
+    private var scanningMenuBar = false
+    /// How long the last scan took (for the developer state file).
+    private(set) var menuBarScanMs = 0
+
+    /// The last room measured beside the notch (for the developer state file).
+    private(set) var menuBarRoom: (left: CGFloat?, right: CGFloat?) = (nil, nil)
 
     func teardown() {
         settleWork?.cancel(); settleWork = nil

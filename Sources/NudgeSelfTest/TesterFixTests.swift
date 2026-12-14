@@ -10,6 +10,7 @@ func testerFixTests() {
     chatHistoryTests()
     macQueryTests()
     timerTests()
+    menuBarRoomTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -127,4 +128,17 @@ func timerTests() {
     check(TimerParser.minutes("start a 25 minute focus timer") == 25, "timer: starting still works")
     check(TimerParser.minutes("start a focus timer") == 25, "timer: a plain focus timer is 25 minutes")
     check(TimerParser.minutes("set a timer for 10 minutes") == 10, "timer: set for 10 minutes")
+}
+
+/// Image 4: the closed Island covered menus and menu bar icons beside the notch.
+func menuBarRoomTests() {
+    check(MenuBarRoom.wing(wanted: 40, leftRoom: nil, rightRoom: nil) == 40, "image 4: unknown room keeps the wings")
+    check(MenuBarRoom.wing(wanted: 40, leftRoom: 120, rightRoom: 300) == 40, "image 4: plenty of room keeps the wings")
+    let tight = MenuBarRoom.wing(wanted: 40, leftRoom: 36, rightRoom: 300)
+    check(tight < 40 && tight >= MenuBarRoom.minimumWing && tight + 5 + MenuBarRoom.gap <= 36, "image 4: a tight menu narrows the wings")
+    check(MenuBarRoom.wing(wanted: 40, leftRoom: 3, rightRoom: 300) == 0, "image 4: a menu against the notch hides the wings")
+    check(MenuBarRoom.wing(wanted: 40, leftRoom: 300, rightRoom: -5) == 0, "image 4: an icon against the notch hides the wings")
+    let notch = NotchInfo(hasNotch: true, width: 185, height: 32)
+    let none = IslandGeometry.layout(presentation: .compact, content: .timer, notch: notch, style: .attached, floatingTopOffset: 0, compactWing: 0)
+    check(none.bodyWidth == 185, "image 4: with no room the closed Island is just the notch")
 }

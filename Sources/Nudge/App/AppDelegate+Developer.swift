@@ -98,6 +98,8 @@ extension AppDelegate {
         var o: [String: Any] = [
             "presentation": "\(m.presentation)", "contentKind": "\(m.contentKind)", "style": m.style.rawValue, "panelTab": m.panelTab.rawValue, "opensPanel": m.opensPanel,
             "notch": ["hasNotch": m.notch.hasNotch, "width": m.notch.width, "height": m.notch.height],
+            "menuBarRoom": ["left": Double(island.menuBarRoom.left ?? -1), "right": Double(island.menuBarRoom.right ?? -1),
+                            "wing": Double(m.menuBarWing ?? -1), "scanMs": island.menuBarScanMs],
             "islandRect": [r.minX, r.minY, r.width, r.height], "panelFrame": [f.minX, f.minY, f.width, f.height],
             "ignoresMouseEvents": island.ignoresMouseEvents,
             "spotifyInstalled": SpotifySource.isInstalled, "spotifyRunning": SpotifySource.isRunningNow, "braveRunning": SpotifyWebSource.isBraveRunning, "braveAutomationDenied": SpotifyWebSource.lastAutomationDenied, "braveJavaScript": SpotifyWebSource.lastJSStatus.rawValue, "mediaKeysPermission": MediaKeys.hasPermission, "accessibilityTrustedNow": AXIsProcessTrusted(), "islandStickySpace": island?.isPinnedInOwnSpace ?? false, "islandFrame": island.map { NSStringFromRect($0.panelFrame) } ?? "", "spotifyWebControlPath": SpotifyWebSource.lastControlPath.rawValue, "spotifyWebControlHint": SpotifyWebSource.controlHint ?? "", "artworkLookupEnabled": prefs.artworkLookup, "artworkLookupLast": ArtworkLookup.shared.lastStatus,

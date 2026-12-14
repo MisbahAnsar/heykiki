@@ -136,10 +136,19 @@ final class IslandViewModel: ObservableObject {
         if case .assistant(let a) = activity, let session = a.session {
             hint = AISizing.hint(for: session, showAll: expandedAnswerID == session.id)
         }
+        var wing = usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing
+        // Beside the notch, the closed Island never covers the front app's menus or the menu bar icons.
+        if style == .attached, presentation == .compact, let limit = menuBarWing { wing = min(wing, limit) }
         return IslandGeometry.layout(presentation: presentation, content: contentKind, notch: notch, style: style,
-                                     floatingTopOffset: floatingTopOffset, ai: hint,
-                                     compactWing: usesLiveView ? IslandGeometry.liveWing : IslandGeometry.wing,
-                                     bounds: maxSize)
+                                     floatingTopOffset: floatingTopOffset, ai: hint, compactWing: wing, bounds: maxSize)
+    }
+
+    /// The widest wing that clears the menus and icons beside the notch (`MenuBarRoom`), nil when unknown.
+    @Published private(set) var menuBarWing: CGFloat?
+
+    func setMenuBarWing(_ wing: CGFloat?) {
+        guard wing != menuBarWing else { return }
+        withAnimation(subtleAnimation) { menuBarWing = wing }
     }
 
     /// The size the Island may never exceed: the screen's bounds when known, otherwise what the panel can hold.
