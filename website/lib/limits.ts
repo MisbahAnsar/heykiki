@@ -21,6 +21,8 @@ export const DEFAULT_BURST_PER_MINUTE = 12
 export const DEFAULT_VOICE_BURST_PER_MINUTE = 20
 /** Voice characters a day for one unlicensed address (the website preview and the app's introduction). */
 export const DEFAULT_PREVIEW_VOICE_DAY = 5_000
+/** Voice characters a day for all previews together (about 500 introductions), so the bill has a ceiling. */
+export const DEFAULT_PREVIEW_VOICE_GLOBAL_DAY = 100_000
 
 type Env = Record<string, string | undefined>
 
@@ -51,3 +53,4 @@ export function limitsFor(tier: LimitTier, env: Env = {}): TierLimits {
 export const burstPerMinute = (env: Env = {}) => count(env, 'LIMIT_BURST_PER_MINUTE', DEFAULT_BURST_PER_MINUTE)
 export const voiceBurstPerMinute = (env: Env = {}) => count(env, 'LIMIT_VOICE_BURST_PER_MINUTE', DEFAULT_VOICE_BURST_PER_MINUTE)
 export const previewVoicePerDay = (env: Env = {}) => count(env, 'LIMIT_PREVIEW_VOICE_DAY', DEFAULT_PREVIEW_VOICE_DAY)
+export const previewVoiceGlobalPerDay = (env: Env = {}) => count(env, 'LIMIT_PREVIEW_VOICE_GLOBAL_DAY', DEFAULT_PREVIEW_VOICE_GLOBAL_DAY)

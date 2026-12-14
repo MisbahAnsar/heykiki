@@ -239,11 +239,74 @@ test('Basic voice is still 402, and a failed voice call is not counted', async (
   assert.equal((await handleSpeak(speakReq('0123456789'), w.speak)).status, 200)
 })
 
+const INTRO = "Hi there! I'm Kiki. I live in your notch. I'll keep an eye on your day and tell you what matters. Hold control and space whenever you want to talk to me, and let go when you are done."
+const NAMED_INTRO = INTRO.replace('Hi there!', 'Hi Misbah!')
+
 test('unlicensed previews are capped per address', async () => {
-  const w = world('basic', { LIMIT_PREVIEW_VOICE_DAY: '10' })
+  const w = world('basic', { LIMIT_PREVIEW_VOICE_DAY: String(INTRO.length) })
   w.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
-  assert.equal((await handleSpeak(speakReq('0123456789', {}), w.speak)).status, 200)
-  assert.equal((await handleSpeak(speakReq('x', {}), w.speak)).status, 429)
+  assert.equal((await handleSpeak(speakReq(INTRO, {}), w.speak)).status, 200)
+  assert.equal((await handleSpeak(speakReq(INTRO, {}), w.speak)).status, 429)
+})
+
+test('without a voice licence only Kiki\'s introduction is spoken (the Hear Kiki preview)', async () => {
+  const w = world('basic')
+  let calls = 0
+  w.speak.fetch = (async () => { calls += 1; return new Response(new Uint8Array([1, 2, 3]), { status: 200 }) }) as typeof fetch
+  w.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
+  assert.equal((await handleSpeak(speakReq('Say anything I like, for free.', {}), w.speak)).status, 402)
+  assert.equal((await handleSpeak(speakReq(INTRO.replace('notch', 'menu bar'), {}), w.speak)).status, 402)
+  assert.equal(calls, 0)
+  assert.equal((await handleSpeak(speakReq(INTRO, {}), w.speak)).status, 200)
+  assert.equal((await handleSpeak(speakReq(NAMED_INTRO, {}), w.speak)).status, 200)
+  // A Basic licence may preview the voice too, and nothing else.
+  w.speak.entitlementFor = async () => who.basic
+  assert.equal((await handleSpeak(speakReq(NAMED_INTRO), w.speak)).status, 200)
+  assert.equal((await handleSpeak(speakReq('hello'), w.speak)).status, 402)
+  assert.equal(calls, 3)
+})
+
+test('ALLOW_UNLICENSED_VOICE: 0 turns previews off, any lets old apps speak freely (still capped)', async () => {
+  const off = world('basic', { ALLOW_UNLICENSED_VOICE: '0' })
+  off.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
+  assert.equal((await handleSpeak(speakReq(INTRO, {}), off.speak)).status, 402)
+  const any = world('basic', { ALLOW_UNLICENSED_VOICE: 'any', LIMIT_PREVIEW_VOICE_DAY: '20' })
+  any.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
+  assert.equal((await handleSpeak(speakReq('Your timer is done.', {}), any.speak)).status, 200)
+  assert.equal((await handleSpeak(speakReq('Your timer is done.', {}), any.speak)).status, 429)
+})
+
+test('all previews together stop at the daily ceiling, whatever the address', async () => {
+  const w = world('basic', { LIMIT_PREVIEW_VOICE_GLOBAL_DAY: String(INTRO.length * 2) })
+  w.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
+  for (const ip of ['1.1.1.1', '2.2.2.2']) {
+    w.speak.clientIp = () => ip
+    assert.equal((await handleSpeak(speakReq(INTRO, {}), w.speak)).status, 200, ip)
+  }
+  w.speak.clientIp = () => '3.3.3.3'
+  const res = await handleSpeak(speakReq(INTRO, {}), w.speak)
+  assert.equal(res.status, 429)
+  assert.equal((await res.json() as { code: string }).code, 'limit_reached')
+})
+
+test('voice text has credentials and codes removed before it goes to the voice provider', async () => {
+  const w = world('pro')
+  let transcript = ''
+  w.speak.fetch = (async (_url: string, init?: RequestInit) => {
+    transcript = JSON.parse(String(init?.body)).transcript
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200 })
+  }) as typeof fetch
+  await (await handleSpeak(speakReq('Your OTP is 482913 and the key is sk-proj-FAKEfakeFAKEfake1234567890abcd.'), w.speak)).body?.cancel()
+  assert.equal(transcript, 'Your OTP is hidden and the key is hidden.')
+})
+
+test('an oversized voice request is 413 and costs nothing', async () => {
+  const w = world('pro')
+  let calls = 0
+  w.speak.fetch = (async () => { calls += 1; return new Response(new Uint8Array([1]), { status: 200 }) }) as typeof fetch
+  const big = new Request('http://localhost/api/speak', { method: 'POST', headers: { 'content-type': 'application/json', 'x-heykiki-license': KEY }, body: JSON.stringify({ text: 'a', pad: 'x'.repeat(20_000) }) })
+  assert.equal((await handleSpeak(big, w.speak)).status, 413)
+  assert.equal(calls, 0)
 })
 
 test('addresses are counted under a keyed hash, not a plain SHA-256 anyone could reverse', () => {

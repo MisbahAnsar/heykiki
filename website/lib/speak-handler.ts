@@ -1,14 +1,20 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
-import { limitsFor, limitTier, previewVoicePerDay, voiceBurstPerMinute } from './limits.ts'
-import { speakFormatFor, speakVoiceId } from './speak.ts'
+import { limitsFor, limitTier, previewVoiceGlobalPerDay, previewVoicePerDay, voiceBurstPerMinute } from './limits.ts'
+import { isIntroLine, speakFormatFor, speakVoiceId } from './speak.ts'
 import { dayKey, ipSubject, limitResponse, nextDay, spend, usageSubject } from './usage/meter.ts'
-import type { UsageStore } from './usage/store.ts'
+import type { Counter, UsageStore } from './usage/store.ts'
+import { redactSecrets } from './redact.ts'
+import { readJson } from './body.ts'
 
 export const SPEAK_MAX_CHARS = 600
+/** The app's body is {"text"} of at most 600 characters. */
+export const SPEAK_MAX_BODY_BYTES = 16 * 1024
 const WINDOW_MS = 60_000
 const MAX_PER_WINDOW = 20
 const SPEECH_SPEED = 1.25
+/** Counter owner for the daily total of all voice previews. */
+const PREVIEW_SUBJECT = 'voice-previews'
 
 export type SpeakDeps = {
   entitlementFor: (req: Request) => Promise<Entitlement>
@@ -29,26 +35,29 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   const ent = await deps.entitlementFor(req)
   const entMs = Date.now() - entStarted
   if (!ent.ok) return json(ent.status, { error: ent.reason })
-  // Pro speaks. Unlicensed website previews (no license header) stay allowed unless ALLOW_UNLICENSED_VOICE=0.
-  // A Basic license is 402.
-  const unlicensedPreview = !req.headers.get('x-heykiki-license') && deps.env.ALLOW_UNLICENSED_VOICE !== '0'
-  if (ent.plan !== 'pro' && !unlicensedPreview) return json(402, { error: 'pro required' })
 
   const ip = deps.clientIp(req)
   if (deps.rateLimited('speak', ip, MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
 
-  let text = ''
-  let requestedVoice: unknown
-  try {
-    const body = (await req.json()) as { text?: unknown; voice_id?: unknown }
-    text = typeof body.text === 'string' ? body.text.trim() : ''
-    requestedVoice = body.voice_id
-  } catch {
-    return json(400, { error: 'bad request' })
+  const read = await readJson(req, SPEAK_MAX_BODY_BYTES)
+  if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
+  const body = (read.body ?? {}) as { text?: unknown; voice_id?: unknown }
+  const raw = typeof body.text === 'string' ? body.text.trim() : ''
+  if (!raw) return json(400, { error: 'text is required' })
+  if (raw.length > SPEAK_MAX_CHARS) return json(413, { error: `text is limited to ${SPEAK_MAX_CHARS} characters` })
+  // Keys, codes and card numbers are never sent to the voice provider; Kiki says "hidden" instead.
+  const text = redactSecrets(raw).replace(/\[REDACTED[^\]]*\]/g, 'hidden')
+  const cartesiaVoice = speakVoiceId(body.voice_id, voiceId)
+
+  // Pro speaks anything. Without a licence that includes voice (no key, or Basic), only Kiki's introduction is spoken:
+  // the "Hear Kiki" preview. ALLOW_UNLICENSED_VOICE=0 turns previews off for callers with no key; =any lets them say
+  // anything again (apps before 1.0.0 (12) had a free voice allowance), still capped per address and per day.
+  const licensed = Boolean(req.headers.get('x-heykiki-license'))
+  const previewMode = (deps.env.ALLOW_UNLICENSED_VOICE ?? '').trim()
+  if (ent.plan !== 'pro') {
+    if (!licensed && previewMode === '0') return json(402, { error: 'pro required' })
+    if (!isIntroLine(text) && (licensed || previewMode !== 'any')) return json(402, { error: 'pro required' })
   }
-  if (!text) return json(400, { error: 'text is required' })
-  if (text.length > SPEAK_MAX_CHARS) return json(413, { error: `text is limited to ${SPEAK_MAX_CHARS} characters` })
-  const cartesiaVoice = speakVoiceId(requestedVoice, voiceId)
 
   // Characters are what Cartesia bills, so they are what is counted.
   const now = deps.now?.() ?? new Date()
@@ -66,14 +75,22 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
     if (!spent.ok) return spent.response
     refund = spent.refund
   } else {
-    const counter = {
-      key: `voice-preview:d:${dayKey(now)}`, amount: text.length, limit: previewVoicePerDay(deps.env),
-      expiresAt: nextDay(now).getTime() + 86_400_000,
-    }
+    const expiresAt = nextDay(now).getTime() + 86_400_000
+    const mine: Counter = { key: `voice-preview:d:${dayKey(now)}`, amount: text.length, limit: previewVoicePerDay(deps.env), expiresAt }
+    // All previews together, so many addresses can't run up the voice bill either.
+    const everyone: Counter = { key: `voice-preview-all:d:${dayKey(now)}`, amount: text.length, limit: previewVoiceGlobalPerDay(deps.env), expiresAt }
     const subject = ipSubject(ip, deps.env)
-    const result = await deps.usage.consume(subject, [counter])
+    const result = await deps.usage.consume(subject, [mine])
     if (!result.ok) return limitResponse('voice', 'day', 'preview', now)
-    refund = () => deps.usage.refund(subject, [counter]).catch(() => {})
+    const shared = await deps.usage.consume(PREVIEW_SUBJECT, [everyone])
+    if (!shared.ok) {
+      await deps.usage.refund(subject, [mine]).catch(() => {})
+      return limitResponse('voice', 'day', 'preview', now)
+    }
+    refund = async () => {
+      await deps.usage.refund(subject, [mine]).catch(() => {})
+      await deps.usage.refund(PREVIEW_SUBJECT, [everyone]).catch(() => {})
+    }
   }
 
   const format = speakFormatFor(req.headers)

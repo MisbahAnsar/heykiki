@@ -27,3 +27,15 @@ export const KIKI_VOICE_ID = '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc'
 export function speakVoiceId(requested: unknown, fallback: string): string {
   return typeof requested === 'string' && requested.trim() === KIKI_VOICE_ID ? KIKI_VOICE_ID : fallback
 }
+
+// Kiki's introduction, the one line the app speaks for someone whose licence doesn't include her voice: the "Hear Kiki"
+// button (any plan, or none). Same text as KikiPersona.intro in Sources/NudgeCore/Pro.swift, after VoiceRequest.speakable.
+const INTRO_REST = " I'm Kiki. I live in your notch. I'll keep an eye on your day and tell you what matters. " +
+  'Hold control and space whenever you want to talk to me, and let go when you are done.'
+
+/** "Hi there! I'm Kiki. …" or "Hi <first name>! I'm Kiki. …", exactly as the app sends it. */
+export function isIntroLine(text: string): boolean {
+  const t = text.replace(/\u2019/g, "'")
+  if (!t.endsWith(INTRO_REST)) return false
+  return /^Hi [^\n]{1,80}!$/.test(t.slice(0, -INTRO_REST.length))
+}
