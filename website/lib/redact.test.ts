@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { REDACTED, redactSecrets } from './redact.ts'
 import { ASSIST_SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT } from './chat.ts'
+import { CHAT_TOOL_CATALOG } from './chat-tools.ts'
 
 // Made-up credentials in the shapes real ones have. None of them is real.
 const FAKE = {
@@ -88,8 +89,8 @@ test('redacting twice changes nothing more', () => {
   assert.equal(redactSecrets(once), once)
 })
 
-test('the prompts hold no credential', () => {
-  for (const text of [CHAT_SYSTEM_PROMPT, ASSIST_SYSTEM_PROMPT]) {
+test('the prompts and tool definitions hold no credential', () => {
+  for (const text of [CHAT_SYSTEM_PROMPT, ASSIST_SYSTEM_PROMPT, JSON.stringify(CHAT_TOOL_CATALOG)]) {
     assert.equal(redactSecrets(text), text)
     assert.doesNotMatch(text, /sk-|sk_|eyJ|api[_-]?key\s*[=:]|BEGIN .*PRIVATE KEY/i)
   }

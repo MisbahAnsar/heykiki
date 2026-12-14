@@ -1,4 +1,5 @@
 // HeyKiki conversational chat via free.ai (OpenAI-compatible). The key stays on the server.
+import { CHAT_TOOL_CATALOG, type ChatTool } from './chat-tools.ts'
 import { redactSecrets } from './redact.ts'
 
 export const FREEAI_CHAT_URL = 'https://api.free.ai/v1/chat/completions'
@@ -119,28 +120,19 @@ export function chatModel(env: Record<string, string | undefined> = process.env)
   return m || FREEAI_DEFAULT_MODEL
 }
 
-/** Upper bound on the tool definitions a client may forward (the app's catalog is about 2 KB). */
-export const CHAT_MAX_TOOLS_JSON = 8_000
-
 /**
- * Keeps only allowlisted tools, one per name, and drops the lot if it is oversized, so a client can't
- * pad free.ai requests with huge tool schemas. Chat still works without tools.
+ * The tools on offer: the server's own definition of each allowlisted tool the client named, one per name. What the
+ * client sent as a description or schema is ignored. Chat still works without tools.
  */
-export function filterChatTools(tools: unknown): unknown[] | undefined {
+export function filterChatTools(tools: unknown): ChatTool[] | undefined {
   if (!Array.isArray(tools) || tools.length === 0) return undefined
-  const out: unknown[] = []
-  const seen = new Set<string>()
+  const named = new Set<string>()
   for (const t of tools) {
     const name = (t as { function?: { name?: unknown } } | null)?.function?.name
-    if (typeof name === 'string' && (CHAT_TOOL_NAMES as readonly string[]).includes(name) && !seen.has(name)) {
-      seen.add(name)
-      out.push(t)
-    }
+    if (typeof name === 'string' && (CHAT_TOOL_NAMES as readonly string[]).includes(name)) named.add(name)
   }
-  if (!out.length) return undefined
-  let size = 0
-  try { size = JSON.stringify(out).length } catch { return undefined }
-  return size <= CHAT_MAX_TOOLS_JSON ? out : undefined
+  const out = CHAT_TOOL_CATALOG.filter((t) => named.has(t.function.name))
+  return out.length ? out : undefined
 }
 
 export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }

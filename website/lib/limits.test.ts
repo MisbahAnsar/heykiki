@@ -8,6 +8,7 @@ import { memoryUsageStore, type UsageStore } from './usage/store.ts'
 import { ipSubject, sha256, usageSubject } from './usage/meter.ts'
 import { CHAT_MAX_IMAGE_CHARS, FREEAI_CHAT_URL, ASSIST_SYSTEM_PROMPT, visionTargets } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
+import { CHAT_TOOL_CATALOG } from './chat-tools.ts'
 
 const KEY = 'lk_made_up_key_for_tests'
 const IMAGE = `data:image/jpeg;base64,${'A'.repeat(1000)}`
@@ -182,7 +183,7 @@ test('an app from before screen vision works as before', async () => {
   const [{ body }] = w.sent
   assert.equal(body.messages[1].content, 'open example.com')
   assert.equal(body.max_tokens, 400)
-  assert.deepEqual(body.tools, [tool])
+  assert.deepEqual(body.tools, CHAT_TOOL_CATALOG.filter((t) => t.function.name === 'open_url'))
 })
 
 test('vision model and fallback provider come from the environment', async () => {

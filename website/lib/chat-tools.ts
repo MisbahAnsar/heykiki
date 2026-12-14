@@ -1,0 +1,19 @@
+// The tool definitions the model sees. The server always sends these, never the ones in the request: a client only picks
+// which of them are on offer (by name), so nobody can slip instructions into a tool description or schema.
+// Same as the Mac app's KikiTool.catalogJSON (Sources/NudgeCore/KikiTools.swift); a test keeps the two in step.
+
+export type ChatTool = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }
+
+export const CHAT_TOOL_CATALOG: readonly ChatTool[] = [
+  {"type":"function","function":{"name":"browser_search","description":"Open a new browser tab with a web or YouTube search.","parameters":{"type":"object","properties":{"query":{"type":"string"},"site":{"type":"string","enum":["youtube","google"]},"browser":{"type":"string","description":"Browser name such as Brave, Chrome, Safari."}},"required":["query"]}}},
+  {"type":"function","function":{"name":"open_url","description":"Open an http or https link.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}},
+  {"type":"function","function":{"name":"open_app","description":"Open a Mac app by name.","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}},
+  {"type":"function","function":{"name":"spotify_play","description":"Play a song, artist, playlist search or mood on Spotify. Use mood for feelings (sad, happy, focus). Use query for a title or artist.","parameters":{"type":"object","properties":{"query":{"type":"string"},"mood":{"type":"string"}}}}},
+  {"type":"function","function":{"name":"media_control","description":"Play, pause, skip or go back in the current music player.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play","pause","next","previous"]}},"required":["action"]}}},
+  {"type":"function","function":{"name":"set_timer","description":"Start a focus timer. 0 minutes stops it.","parameters":{"type":"object","properties":{"minutes":{"type":"integer"},"seconds":{"type":"integer"},"label":{"type":"string"}},"required":[]}}},
+  {"type":"function","function":{"name":"save_note","description":"Save text. Use apple_notes only if the user said notes. Use kiki for Kiki's own reminders and promises. Omit destination to ask where.","parameters":{"type":"object","properties":{"text":{"type":"string"},"destination":{"type":"string","enum":["kiki","apple_notes"]}},"required":["text"]}}},
+  {"type":"function","function":{"name":"new_tab","description":"Open a new empty browser tab, or a named website in a new tab.","parameters":{"type":"object","properties":{"browser":{"type":"string"},"site":{"type":"string"}}}}},
+  {"type":"function","function":{"name":"set_volume","description":"Change the Mac volume.","parameters":{"type":"object","properties":{"level":{"type":"integer"},"direction":{"type":"string","enum":["up","down","mute","unmute"]}}}}},
+  {"type":"function","function":{"name":"show_options","description":"The user wants to learn, watch, read or be recommended something. Show up to 4 real, well-known choices to pick from. Opens nothing.","parameters":{"type":"object","properties":{"title":{"type":"string","description":"The topic."},"options":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"where":{"type":"string","enum":["youtube","reddit","web","github"]},"search":{"type":"string"}},"required":["name","where","search"]}}},"required":["title","options"]}}},
+  {"type":"function","function":{"name":"offer_reminder","description":"The user mentions a plan with a time but did not ask to save it. Ask whether to set a reminder.","parameters":{"type":"object","properties":{"task":{"type":"string"},"when":{"type":"string","description":"The time in the user's words, like tomorrow at 8 pm."}},"required":["task","when"]}}},
+]
