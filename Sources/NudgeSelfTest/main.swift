@@ -364,13 +364,13 @@ do {
     check(OnboardingPlan.shouldShow(completedVersion: 0) && !OnboardingPlan.shouldShow(completedVersion: OnboardingPlan.version), "onboarding: first launch only")
     check(!OnboardingPlan.shouldShow(completedVersion: 0, developerSkip: true), "onboarding: developer skip")
     let all = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: true, bluetooth: true))
-    // Screen Recording is asked for the first time you ask about your screen, never in the tour.
-    check(all == PermissionKind.allCases.filter { $0 != .screenRecording }, "onboarding: everything on lists every permission in order")
+    // Screen Recording is asked for in the tour too (tester request): screen questions are on every plan.
+    check(all == PermissionKind.allCases, "onboarding: everything on lists every permission in order")
     let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false, musicInstalled: false))
-    check(minimal == [.notifications], "onboarding: nothing chosen still offers notifications")
+    check(minimal == [.notifications, .screenRecording], "onboarding: nothing chosen still offers notifications and Screen Recording")
     let noBrave = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: false, bluetooth: false,
                                                                      voice: false, spotifyInstalled: false, braveInstalled: false, musicInstalled: false))
-    check(noBrave == [.accessibility, .notifications], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
+    check(noBrave == [.accessibility, .notifications, .screenRecording], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
     check(!OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: false, calendar: false, bluetooth: false)).contains(.calendar), "onboarding: calendar only when chosen")
     check(OnboardingPlan.requiredGranted([.calendar: .granted, .microphone: .notDetermined], for: [.calendar, .microphone]), "onboarding: optional perms don't block")
     check(!OnboardingPlan.requiredGranted([.calendar: .denied], for: [.calendar]), "onboarding: denied required perm blocks")

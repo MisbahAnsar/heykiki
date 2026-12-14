@@ -126,7 +126,11 @@ private func screenPermissionTests() {
     check(!denied.capture && denied.needsAccess, "permission: denied means text only, with the prompt to turn it on")
     check(!ScreenPlan.decide(need: .pointed, asked: false, permitted: false, hasSelection: true).needsAccess, "permission: no prompt when the selection answers it")
     check(!ScreenPlan.enablePrompt.isEmpty && PermissionKind.screenRecording.settingsURL.absoluteString.hasSuffix("Privacy_ScreenCapture"), "permission: opens the Screen Recording pane")
-    check(PermissionKind.screenRecording.isOptional && !PermissionKind.setupOrder.contains(.screenRecording), "permission: optional, never in the tour")
+    check(PermissionKind.screenRecording.isOptional && PermissionKind.setupOrder.firstIndex(of: .screenRecording) == 2, "permission: optional, in the tour after Accessibility")
+    let fromPage = ScreenPlan.blindNotice(context: ["app": "Chrome", "window": "X", "title": "Inbox", "url": "https://x.com"])
+    check(fromPage.hasPrefix("I couldn't see your screen, so I answered from the page's title and address."), "image 5: the card says what Kiki used instead")
+    check(ScreenPlan.blindNotice(context: ["window": "notes.txt"]).contains("the window's title"), "image 5: window title")
+    check(ScreenPlan.blindNotice(context: [:]).contains("your question alone"), "image 5: nothing but the question")
     var result = AIResult(title: "Kiki", body: "Text only.")
     result.needsScreenAccess = true
     var snap = AISnapshot(); snap.stage = .completed; snap.result = result

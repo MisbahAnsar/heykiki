@@ -161,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.island.model.panelAnswer = snap.result?.body ?? snap.errorMessage ?? ""
                 self.island.model.panelIsAnswer = snap.result?.isAnswer == true
                 self.island.model.panelNeedsScreen = snap.result?.needsScreenAccess == true
+                self.island.model.panelScreenNote = snap.result?.screenAccessNote
                 self.island.model.panelChoices = snap.result?.choices ?? []
                 self.island.model.panelOffer = snap.result?.offer != nil
             } else if snap.stage == .idle {

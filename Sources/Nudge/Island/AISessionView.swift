@@ -244,7 +244,7 @@ struct AISessionView: View {
                     AnswerView(text: answerText, large: answerFits, showAll: showAll, reduceMotion: reduceMotion,
                                onScroll: answerScrolled)
                 }
-                if s.result?.needsScreenAccess == true { ScreenAccessPrompt(open: ai.openScreenSettings) }
+                if s.result?.needsScreenAccess == true { ScreenAccessPrompt(text: s.result?.screenAccessNote, open: ai.openScreenSettings) }
             }
         case .failed:
             VStack(alignment: .leading, spacing: 6) {

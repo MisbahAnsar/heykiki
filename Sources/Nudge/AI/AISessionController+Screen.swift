@@ -93,6 +93,7 @@ extension AISessionController {
             var result = AIResult(title: "Kiki", body: [answer.text, answer.notice].compactMap { $0 }.joined(separator: "\n\n"))
             result.isAnswer = true
             result.needsScreenAccess = screen.needsAccess
+            if screen.needsAccess { result.screenAccessNote = ScreenPlan.blindNotice(context: context.fields) }
             s.data.result = result
             s.data.spoken = speakAloud ? ChatPrompt.spoken(answer.text) : ""
             return "Done"

@@ -77,6 +77,8 @@ public struct AIResult: Equatable, Sendable {
     public var isAnswer = false
     /// The request wanted to see the screen and macOS hasn't allowed it: the card offers to turn it on.
     public var needsScreenAccess = false
+    /// With `needsScreenAccess`: what Kiki answered from instead of a picture (`ScreenPlan.blindNotice`).
+    public var screenAccessNote: String?
     /// Things to pick from: nothing is opened until one is chosen.
     public var choices: [KikiChoice] = []
     /// "Do you want me to set a reminder?": the card offers yes and no.

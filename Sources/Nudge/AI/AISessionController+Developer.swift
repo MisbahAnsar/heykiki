@@ -15,6 +15,10 @@ extension AISessionController {
 
     func devPreview(_ name: String) {
         if let body = Self.devAnswers[name] { devShowAnswer(body); return }
+        if name == "screen-blind" {   // an answer given without Screen Recording: the honest note and "Turn on"
+            devShowAnswer("This looks like a GitHub pull request page titled \"Fix the notch wings\".", needsScreen: true)
+            return
+        }
         // "<answer>-all": the same answer with "Show more" pressed.
         if name.hasSuffix("-all"), let body = Self.devAnswers[String(name.dropLast(4))] {
             devShowAnswer(body)
@@ -66,7 +70,7 @@ extension AISessionController {
     // MARK: Answer previews (heykiki://dev/ai/preview/answer-<case>): the response cases from the brief.
 
     /// A finished spoken-style answer, built from real events like a chat reply.
-    func devShowAnswer(_ body: String, title: String = "Kiki") {
+    func devShowAnswer(_ body: String, title: String = "Kiki", needsScreen: Bool = false) {
         cancel()
         var m = TaskMachine()
         func go(_ e: TaskEvent) { try? m.apply(e) }
@@ -76,6 +80,10 @@ extension AISessionController {
         go(.stepCompleted("answer", detail: ""))
         var result = AIResult(title: title, body: body)
         result.isAnswer = true
+        if needsScreen {
+            result.needsScreenAccess = true
+            result.screenAccessNote = ScreenPlan.blindNotice(context: ["title": "Fix the notch wings", "url": "https://github.com"])
+        }
         go(.complete(result))
         showDeveloperState(m)
         onNeedsAttention?()

@@ -43,6 +43,7 @@ final class IslandViewModel: ObservableObject {
     /// The answer offers Copy / Insert / Save note; it may also offer Screen Recording.
     @Published var panelIsAnswer = false
     @Published var panelNeedsScreen = false
+    @Published var panelScreenNote: String?
     /// Options to pick from, or a reminder question, under the panel's answer.
     @Published var panelChoices: [KikiChoice] = []
     @Published var panelOffer = false

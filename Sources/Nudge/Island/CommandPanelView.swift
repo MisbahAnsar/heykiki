@@ -151,7 +151,7 @@ struct CommandPanelView: View {
             } else if !model.panelAnswer.isEmpty {
                 AnswerView(text: model.panelAnswer, large: false, showAll: true, reduceMotion: reduceMotion)
                     .frame(maxHeight: .infinity)
-                if model.panelNeedsScreen { ScreenAccessPrompt(open: actions.openScreenSettings) }
+                if model.panelNeedsScreen { ScreenAccessPrompt(text: model.panelScreenNote, open: actions.openScreenSettings) }
                 if model.panelOffer {
                     HStack(spacing: 8) {
                         PillButton(title: "Set reminder", symbol: "checkmark", prominent: true) { actions.answerOffer(true) }

@@ -179,6 +179,17 @@ public struct ScreenPlan: Equatable, Sendable {
     /// Added to the question when the picture could not be taken, so Kiki doesn't pretend to see.
     public static let blindNote = "(There is no screenshot this time, so you cannot see my screen. Do not say or imply that you can; answer from the text you have, or say you need screen access.) "
     public static let enablePrompt = "Turn on Screen Recording so Kiki can see your screen when you ask."
+
+    /// Under an answer given without a picture: says what Kiki used instead, so an answer built from a window title
+    /// never looks as if she saw the screen.
+    public static func blindNotice(context fields: [String: String]) -> String {
+        var used: [String] = []
+        if fields["selection"] != nil { used.append("the text you selected") }
+        if fields["url"] != nil || fields["title"] != nil { used.append("the page's title and address") }
+        else if fields["window"] != nil { used.append("the window's title") }
+        let from = used.isEmpty ? "your question alone" : used.joined(separator: " and ")
+        return "I couldn't see your screen, so I answered from \(from). Turn on Screen Recording so Kiki can see it."
+    }
 }
 
 // MARK: - The picture

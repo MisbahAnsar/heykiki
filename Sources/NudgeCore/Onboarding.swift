@@ -103,7 +103,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
 
     /// Rows the welcome tour and the redesigned Permissions page lead with.
     public static let setupOrder: [PermissionKind] = [
-        .microphone, .accessibility, .automationSpotify, .automationMusic, .automationBrave, .notifications,
+        .microphone, .accessibility, .screenRecording, .automationSpotify, .automationMusic, .automationBrave, .notifications,
     ]
 }
 
@@ -181,7 +181,7 @@ public enum OnboardingPlan {
             case .notifications: return true
             case .calendar: return c.calendar
             case .bluetooth: return c.bluetooth
-            case .screenRecording: return false   // asked for when you first ask about your screen
+            case .screenRecording: return true   // Kiki's screen questions are on every plan: asked for up front
             }
         }
     }

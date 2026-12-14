@@ -60,15 +60,16 @@ struct ReplyButtons: View {
 
 /// Shown when a request wanted the screen and macOS hasn't allowed it.
 struct ScreenAccessPrompt: View {
+    var text: String? = nil
     let open: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            KikiIcon(symbol: "eye", size: 16).foregroundStyle(Color.white.opacity(0.8))
-            Text(ScreenPlan.enablePrompt)
+            KikiIcon(symbol: "eye.slash", size: 16).foregroundStyle(Color.white.opacity(0.8))
+            Text(text ?? ScreenPlan.enablePrompt)
                 .font(.system(size: 11))
                 .foregroundStyle(Color.white.opacity(0.65))
-                .lineLimit(2)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             PillButton(title: "Turn on", symbol: nil, action: open)

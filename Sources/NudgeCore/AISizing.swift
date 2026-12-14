@@ -67,7 +67,7 @@ public enum AISizing {
             var hint = answer(s.result?.body ?? "", showAll: showAll)
             // Room for Copy / Insert / Save note, and for the Screen Recording prompt.
             if s.result?.isAnswer == true { hint.width = Swift.max(hint.width, 450) }
-            if s.result?.needsScreenAccess == true { hint.contentHeight += 40 }
+            if s.result?.needsScreenAccess == true { hint.contentHeight += s.result?.screenAccessNote == nil ? 40 : 54 }
             return hint
         case .failed:
             let l = lines(s.errorMessage ?? "", perLine: 64, max: 5)
