@@ -22,6 +22,6 @@ export async function handleUsage(req: Request, deps: UsageDeps): Promise<Respon
   if (!ent.ok) return json(ent.status, { error: ent.reason })
   const tier = limitTier(ent.plan, ent.trial === true)
   if (!tier) return json(402, { error: 'plan required' })
-  const buckets = await usageSummary(deps.usage, usageSubject(ent, ip), limitsFor(tier, deps.env), deps.now?.() ?? new Date())
+  const buckets = await usageSummary(deps.usage, usageSubject(ent, ip, deps.env), limitsFor(tier, deps.env), deps.now?.() ?? new Date())
   return json(200, { plan: ent.plan, trial: tier === 'trial', buckets })
 }

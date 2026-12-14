@@ -5,7 +5,7 @@ import { handleChat, type ChatDeps } from './chat-handler.ts'
 import { handleSpeak, type SpeakDeps } from './speak-handler.ts'
 import { handleUsage } from './usage-handler.ts'
 import { memoryUsageStore, type UsageStore } from './usage/store.ts'
-import { sha256, usageSubject } from './usage/meter.ts'
+import { ipSubject, sha256, usageSubject } from './usage/meter.ts'
 import { CHAT_MAX_IMAGE_CHARS, FREEAI_CHAT_URL, ASSIST_SYSTEM_PROMPT, visionTargets } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
 
@@ -243,6 +243,16 @@ test('unlicensed previews are capped per address', async () => {
   w.speak.entitlementFor = async () => ({ ok: true, plan: 'none' })
   assert.equal((await handleSpeak(speakReq('0123456789', {}), w.speak)).status, 200)
   assert.equal((await handleSpeak(speakReq('x', {}), w.speak)).status, 429)
+})
+
+test('addresses are counted under a keyed hash, not a plain SHA-256 anyone could reverse', () => {
+  const env = { SUPABASE_SECRET_KEY: 'sb_secret_made_up_for_tests_1234567890' }
+  const subject = ipSubject('203.0.113.7', env)
+  assert.match(subject, /^ip-[0-9a-f]{64}$/)
+  assert.notEqual(subject, `ip-${sha256('203.0.113.7')}`)
+  assert.equal(subject, ipSubject('203.0.113.7', env))
+  assert.notEqual(subject, ipSubject('203.0.113.7', { IP_HASH_SECRET: 'another-secret-for-tests-0001' }))
+  assert.notEqual(subject, ipSubject('203.0.113.8', env))
 })
 
 test('usage summary counts by a hash of the key, never the key', async () => {

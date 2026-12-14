@@ -1,5 +1,5 @@
 // Turning a plan's limits into counters, and a full counter into the 429 the app understands.
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { json } from '../http.ts'
 import type { Bucket, LimitTier, TierLimits } from '../limits.ts'
 import type { Counter, UsageStore } from './store.ts'
@@ -11,9 +11,25 @@ const DAY = 86_400_000
 
 export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
-/** Whose counters: the licence once Dodo has confirmed it, otherwise the caller's address. Both are hashed. */
-export function usageSubject(ent: { instance?: string; keyHash?: string }, ip: string): string {
-  return ent.instance && ent.keyHash ? ent.keyHash : `ip-${sha256(ip)}`
+type Env = Record<string, string | undefined>
+
+/**
+ * An address as a counter name: an HMAC keyed by a server-only secret, so the stored value can't be turned back into
+ * the address by hashing every IPv4 address. IP_HASH_SECRET if set, else the Supabase secret key (or another server
+ * key). Changing the secret only restarts the per-address counts.
+ */
+export function ipSubject(ip: string, env: Env = process.env): string {
+  const secret = [env.IP_HASH_SECRET, env.SUPABASE_SECRET_KEY, env.CARTESIA_API_KEY, env.FREEAI_API_KEY]
+    .map((v) => (v ?? '').trim()).find((v) => v.length >= 16)
+  const digest = secret
+    ? createHmac('sha256', secret).update(`heykiki-ip:${ip}`).digest('hex')
+    : sha256(`heykiki-ip:${ip}`)
+  return `ip-${digest}`
+}
+
+/** Whose counters: the licence once Dodo has confirmed it (its key hashed), otherwise the caller's address (keyed hash). */
+export function usageSubject(ent: { instance?: string; keyHash?: string }, ip: string, env: Env = process.env): string {
+  return ent.instance && ent.keyHash ? ent.keyHash : ipSubject(ip, env)
 }
 
 // Days and months are UTC, so nobody can gain quota by changing their clock; the app shows the reset in local time.

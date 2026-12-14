@@ -2,7 +2,7 @@ import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
 import { limitsFor, limitTier, previewVoicePerDay, voiceBurstPerMinute } from './limits.ts'
 import { speakFormatFor, speakVoiceId } from './speak.ts'
-import { dayKey, limitResponse, nextDay, sha256, spend, usageSubject } from './usage/meter.ts'
+import { dayKey, ipSubject, limitResponse, nextDay, spend, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 
 export const SPEAK_MAX_CHARS = 600
@@ -55,7 +55,7 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   let refund = async () => {}
   if (ent.plan === 'pro') {
     const tier = limitTier('pro', ent.trial === true)!
-    const spent = await spend(deps.usage, usageSubject(ent, ip), {
+    const spent = await spend(deps.usage, usageSubject(ent, ip, deps.env), {
       bucket: 'voice',
       tier,
       limits: limitsFor(tier, deps.env),
@@ -70,7 +70,7 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
       key: `voice-preview:d:${dayKey(now)}`, amount: text.length, limit: previewVoicePerDay(deps.env),
       expiresAt: nextDay(now).getTime() + 86_400_000,
     }
-    const subject = `ip-${sha256(ip)}`
+    const subject = ipSubject(ip, deps.env)
     const result = await deps.usage.consume(subject, [counter])
     if (!result.ok) return limitResponse('voice', 'day', 'preview', now)
     refund = () => deps.usage.refund(subject, [counter]).catch(() => {})

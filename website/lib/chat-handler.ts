@@ -58,7 +58,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const tools = image || context?.selection ? undefined : filterChatTools(body.tools)
 
   const bucket = image ? 'vision' : 'chat'
-  const spent = await spend(deps.usage, usageSubject(ent, deps.clientIp(req)), {
+  const spent = await spend(deps.usage, usageSubject(ent, deps.clientIp(req), deps.env), {
     bucket,
     tier,
     limits: limitsFor(tier, deps.env),
