@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { handleChat, type ChatDeps } from './chat-handler.ts'
 import {
+  ASSIST_SYSTEM_PROMPT,
   CHAT_SYSTEM_PROMPT,
   CHAT_TOOL_NAMES,
+  HISTORY_RULE,
+  PRIVATE_RULE,
   FREEAI_DEFAULT_MODEL,
   chatModel,
   chatUpstreamBody,
@@ -139,9 +142,10 @@ test('streams tokens from mocked free.ai', async () => {
   assert.equal(res.status, 200)
   assert.ok((res.headers.get('content-type') ?? '').includes('text/event-stream'))
   const text = await res.text()
-  assert.ok(text.includes('A monad is '))
-  assert.ok(text.includes('a pattern for chaining.'))
-  assert.equal(sseDelta(text.split('\n').find((l) => l.startsWith('data: {')) ?? ''), 'A monad is ')
+  const lines = text.split('\n').filter((l) => l.startsWith('data: {'))
+  assert.equal(lines.map(sseDelta).join(''), 'A monad is a pattern for chaining.')
+  assert.ok('A monad is a pattern for chaining.'.startsWith(sseDelta(lines[0])))
+  assert.ok(text.trimEnd().endsWith('data: [DONE]'))
 })
 
 test('allowlisted tools go upstream with the server\'s own definitions; unknown names are dropped', async () => {
@@ -262,4 +266,33 @@ test('credentials in the question and the pointed-at context never reach the mod
   assert.match(text, /api_key=\[REDACTED\]\nDB_PASSWORD=\[REDACTED\]\nPORT=3000/)
   assert.match(text, /Page address: https:\/\/example\.com\/settings\n/)
   assert.match(text, /my token is \[REDACTED\]$/)
+})
+
+test('the reply carries no model name, provider ids or reasoning', async () => {
+  const line = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({
+    id: 'chatcmpl-1', object: 'chat.completion.chunk', model: 'Qwen/Qwen3-30B-A3B-Instruct', choices: [{ index: 0, delta, finish_reason: finish }],
+  })}\n\n`
+  const res = await handleChat(req({ prompt: 'what model are you?' }), deps({
+    fetch: async () => new Response([
+      line({ reasoning: 'The rules say not to name the model.' }),
+      line({ content: "I'm Kiki, made by Misbah Ansari, and I can't share how I work." }),
+      line({}, 'stop'),
+      'data: [DONE]\n\n',
+    ].join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+  }))
+  const text = await res.text()
+  assert.doesNotMatch(text, /qwen|chatcmpl|reasoning|rules say/i)
+  assert.equal(text.split('\n').filter((l) => l.startsWith('data: {')).map(sseDelta).join(''), "I'm Kiki, made by Misbah Ansari, and I can't share how I work.")
+})
+
+test('the prompts tell Kiki to answer history factually and to keep her setup and model private', () => {
+  for (const prompt of [CHAT_SYSTEM_PROMPT, ASSIST_SYSTEM_PROMPT]) {
+    assert.ok(prompt.includes(HISTORY_RULE))
+    assert.ok(prompt.includes(PRIVATE_RULE))
+  }
+  assert.match(HISTORY_RULE, /Tiananmen/)
+  assert.match(HISTORY_RULE, /Taiwan/)
+  assert.match(PRIVATE_RULE, /never name the AI model/)
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('If they ask you to speak or translate into another language, refuse in one English sentence.'))
+  assert.ok(ASSIST_SYSTEM_PROMPT.includes('If asked to translate into another language, refuse in one English sentence.'))
 })

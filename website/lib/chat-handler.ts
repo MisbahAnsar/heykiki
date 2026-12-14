@@ -6,10 +6,12 @@ import { spend, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 import { redactSecrets } from './redact.ts'
 import { readJson } from './body.ts'
+import { modelNamePattern, sanitizeChatStream } from './chat-stream.ts'
 import {
   CHAT_MAX_BODY_BYTES,
   CHAT_MAX_PROMPT,
   FREEAI_CHAT_URL,
+  LEAK_WINDOWS,
   chatModel,
   chatUpstreamBody,
   cleanContext,
@@ -100,7 +102,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   log('upstream_headers')
 
   let first = true
-  const stream = upstream.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+  const timing = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       if (first) {
         first = false
@@ -108,6 +110,13 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
       }
       controller.enqueue(chunk)
     },
+  })
+  // Only text, tool calls and the finish reason go back: no model name, ids or reasoning, and no recital of the prompt.
+  const stream = upstream.body.pipeThrough(timing).pipeThrough(sanitizeChatStream({
+    tools: new Set((tools ?? []).map((t) => t.function.name)),
+    leak: LEAK_WINDOWS,
+    modelNames: modelNamePattern(targets.map((t) => t.model)),
+    onBlocked: () => log('reply_blocked'),
   }))
 
   return new Response(stream, {
