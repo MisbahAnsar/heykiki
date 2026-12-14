@@ -24,6 +24,9 @@ struct CommandPanelActions {
     var saved: () -> [SavedItem] = { [] }
     var isPro: () -> Bool = { false }
     var chatsLeft: () -> String? = { nil }
+    /// Past chats kept on this Mac, oldest first.
+    var history: () -> [ChatLog.Entry] = { [] }
+    var clearHistory: () -> Void = {}
 }
 
 /// Black command panel that grows out of the notch. Tabs, search, tiles, keyboard hints.
@@ -155,10 +158,20 @@ struct CommandPanelView: View {
                         PillButton(title: "No thanks", symbol: nil) { actions.answerOffer(false) }
                     }
                 } else if model.panelIsAnswer {
-                    ReplyButtons(actions: actions.reply)
+                    HStack(spacing: 8) {
+                        ReplyButtons(actions: actions.reply)
+                        Spacer(minLength: 0)
+                        if !actions.history().isEmpty {
+                            PillButton(title: "History", symbol: "clock.arrow.circlepath") { model.panelAnswer = "" }
+                                .help("Past chats with Kiki")
+                        }
+                    }
                 } else if ServerRefusal.isLimit(model.panelAnswer), model.panelAnswer.contains("Upgrade to Pro") {
                     PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: actions.openPlan)
                 }
+            } else if !model.panelSeeScreen, !actions.history().isEmpty {
+                ChatHistoryList(entries: actions.history(), clear: actions.clearHistory)
+                    .frame(maxHeight: .infinity)
             } else {
                 Text(model.panelSeeScreen ? "Kiki takes one picture of the window you were in when you press Return. It isn't saved."
                      : "Ask about your screen or selected text, play a song, or save a note.")
@@ -473,6 +486,58 @@ private struct CustomTimerField: View {
                 if let n = Int(minutes), (1...180).contains(n) { start(n) }
             }
             .buttonStyle(KikiSecondaryButton(compact: true))
+        }
+    }
+}
+
+/// Past chats on this Mac, newest first. A row opens to the whole answer.
+private struct ChatHistoryList: View {
+    let entries: [ChatLog.Entry]
+    let clear: () -> Void
+    @LocalState private var open: String?
+    @LocalState private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Recent chats").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.5))
+                Spacer()
+                Button(confirming ? "Clear all chats?" : "Clear") {
+                    if confirming { clear(); confirming = false } else { confirming = true }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(confirming ? Color.orange : Color.white.opacity(0.5))
+                .help("Delete the chat history kept on this Mac")
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(entries.reversed()) { e in
+                        let isOpen = open == e.id
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(e.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                                    .lineLimit(isOpen ? nil : 1)
+                                Spacer(minLength: 6)
+                                Text(e.at, format: .relative(presentation: .named)).font(.system(size: 10))
+                                    .foregroundStyle(Color.white.opacity(0.35)).lineLimit(1).fixedSize()
+                            }
+                            Text(e.answer).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.72))
+                                .lineLimit(isOpen ? nil : 2)
+                                .fixedSize(horizontal: false, vertical: isOpen)
+                                .textSelection(.enabled)
+                        }
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(isOpen ? 0.09 : 0.05)))
+                        .contentShape(Rectangle())
+                        .onTapGesture { open = isOpen ? nil : e.id }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
+            }
+            .scrollIndicators(.automatic)
         }
     }
 }

@@ -39,15 +39,17 @@ public struct ConversationHistory: Equatable, Sendable {
     /// The server refuses a prompt over 4,000 characters (UTF-16). Leaves room for redaction to lengthen it a little.
     public static let maxPromptChars = 3_800
 
-    /// The text sent to the model: the date, earlier turns, then the new question.
-    /// Always under `maxChars`: the oldest turns go first, then the start of the question.
-    public func prompt(for question: String, now: Date = Date(), calendar: Calendar = .current,
+    /// The text sent to the model: the date, any earlier chats recalled, earlier turns, then the new question.
+    /// Always under `maxChars`: the oldest turns go first, then the recalled chats, then the start of the question.
+    public func prompt(for question: String, now: Date = Date(), calendar: Calendar = .current, recall: String = "",
                        maxChars: Int = ConversationHistory.maxPromptChars) -> String {
         let head = "Today is " + now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()) + ".\n"
         var past = recent(now: now)
+        var recalled = recall
         var q = question
         func build() -> String {
             var p = head
+            if !recalled.isEmpty { p += "\n" + recalled }
             if !past.isEmpty {
                 p += "\nEarlier in this chat:\n"
                 for t in past { p += "User: \(t.question)\nKiki: \(t.answer)\n" }
@@ -56,6 +58,7 @@ public struct ConversationHistory: Equatable, Sendable {
         }
         var p = build()
         while p.utf16.count > maxChars, !past.isEmpty { past.removeFirst(); p = build() }
+        if p.utf16.count > maxChars, !recalled.isEmpty { recalled = ""; p = build() }
         if p.utf16.count > maxChars {
             let room = max(0, maxChars - (p.utf16.count - q.utf16.count))
             q = String(q.suffix(room))

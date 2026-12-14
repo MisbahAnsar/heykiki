@@ -7,6 +7,7 @@ func testerFixTests() {
     licenceTests()
     answerCardTests()
     chatPromptTests()
+    chatHistoryTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -61,4 +62,29 @@ func chatPromptTests() {
     let huge = h.prompt(for: String(repeating: "x", count: 6_000), now: t0.addingTimeInterval(30))
     check(huge.utf16.count <= ConversationHistory.maxPromptChars && huge.hasPrefix("Today is"), "image 2: a huge question is shortened, not refused")
     check(ChatRequest.firstTokenTimeout(onDeviceFallback: false) > ChatRequest.firstTokenTimeout(onDeviceFallback: true), "image 2: waits longer without an on-device model")
+}
+
+/// Chat history kept on this Mac, and recalling it when asked.
+func chatHistoryTests() {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    var h = ConversationHistory()
+    h.add(question: "tell me a joke", answer: "Why did the ghost...", at: t0)
+    let recalled = h.prompt(for: "what did we talk about yesterday?", now: t0.addingTimeInterval(30), recall: "Earlier chats with this user (for context only):\nx\n")
+    check(recalled.contains("Earlier chats with this user"), "memory: recalled chats go in the prompt")
+    var log = ChatLog()
+    log.add(question: "What's the capital of Peru?", answer: "Lima.", at: t0)
+    log.add(question: " ", answer: "nothing", at: t0)
+    check(log.entries.count == 1 && log.newestFirst.first?.answer == "Lima.", "history: keeps a real exchange, skips an empty one")
+    for i in 0..<(ChatLog.maxEntries + 5) { log.add(question: "q\(i)", answer: "a\(i)", at: t0.addingTimeInterval(Double(i))) }
+    check(log.entries.count == ChatLog.maxEntries && log.entries.last?.question == "q\(ChatLog.maxEntries + 4)", "history: capped, newest kept")
+    let data = try? JSONEncoder().encode(log)
+    check(data.flatMap { try? JSONDecoder().decode(ChatLog.self, from: $0) } == log, "history: survives a save and load")
+    let block = log.recallBlock(before: t0.addingTimeInterval(10_000))
+    check(block.hasPrefix("Earlier chats") && block.count < 1_300, "memory: recall block is short")
+    check(ChatLog().recallBlock(before: t0).isEmpty, "memory: nothing to recall")
+    log.clear(); check(log.entries.isEmpty, "history: clear")
+    for q in ["what did we talk about earlier?", "Do you remember what I asked you before?", "what did you tell me last time", "show me our chat history"] {
+        check(ChatMemory.wantsRecall(q), "memory: recall asked (\(q))")
+    }
+    for q in ["what is the capital of france", "play some music", "set a timer for 5 minutes"] { check(!ChatMemory.wantsRecall(q), "memory: not recall (\(q))") }
 }

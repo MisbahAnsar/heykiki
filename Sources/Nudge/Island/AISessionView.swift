@@ -377,7 +377,10 @@ extension AISessionView {
                 }
             }
             PillButton(title: "Done", symbol: nil, prominent: !asksYou, action: ai.dismiss)
-            if asksYou { PillButton(title: "Reply", symbol: "keyboard", prominent: true, action: ai.startTyping) }
+            // Any answer can be followed up, not only one that ends with a question.
+            if asksYou || s.result?.isAnswer == true {
+                PillButton(title: "Reply", symbol: "keyboard", prominent: asksYou, action: ai.startTyping)
+            }
         }
     }
 }

@@ -283,8 +283,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 chatsLeft: { [weak self] in
                     guard let self, self.pro.isBasic else { return nil }
                     return "Basic · \(PlanCatalog.basicChatPerDay) AI chats and \(PlanCatalog.basicVisionPerDay) screen looks a day"
-                }))
+                },
+                history: { [weak self] in self?.ai.chatLog.entries ?? [] },
+                clearHistory: { [weak self] in self?.ai.clearChatHistory() }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
+        // The panel reads the history when it draws: redraw it when a chat is added or the history is cleared.
+        ai.onChatLogChange = { [weak model] in model?.objectWillChange.send() }
         syncIslandPlan()
         pro.$status.removeDuplicates()
             // The value, not pro.planTier: @Published calls this before the property changes.

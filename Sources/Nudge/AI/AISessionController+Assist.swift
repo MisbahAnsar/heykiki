@@ -91,7 +91,7 @@ extension AISessionController {
         plan = [PlannedStep(step: TaskStep(id: "offer", title: "Check the time"), startDetail: "Reminders") { s in
             s.data.keepLast = true
             let line = offer.question()
-            s.chat.add(question: question, answer: line)
+            s.remember(question: question, answer: line)
             var result = AIResult(title: "Reminder?", body: line)
             result.offer = offer
             s.data.result = result
@@ -125,12 +125,12 @@ extension AISessionController {
         let question = data.utterance
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Find a few options"), startDetail: "Thinking…") { s in
-            let suggested = await s.cloudOptions(prompt: Redactor.redact(s.chat.prompt(for: question)))
+            let suggested = await s.cloudOptions(prompt: Redactor.redact(s.chatPrompt(for: question)))
             try Task.checkCancellation()
             let choices = suggested ?? KikiChoices.fallback(ask)
             var result = AIResult(title: "Kiki", body: KikiChoices.intro(ask.topic))
             result.choices = choices
-            s.chat.add(question: question, answer: "Options: " + choices.map { "\($0.name) (\($0.source))" }.joined(separator: "; "))
+            s.remember(question: question, answer: "Options: " + choices.map { "\($0.name) (\($0.source))" }.joined(separator: "; "))
             s.data.result = result
             s.data.spoken = speakAloud ? KikiChoices.spoken(choices) : ""
             s.data.keepLast = true

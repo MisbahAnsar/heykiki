@@ -8,7 +8,7 @@ extension AISessionController {
     func runFixedAnswer(_ line: String, detail: String) async {
         let question = data.utterance
         plan = [PlannedStep(step: TaskStep(id: "about", title: "Answer"), startDetail: detail) { s in
-            s.chat.add(question: question, answer: line)
+            s.remember(question: question, answer: line)
             s.data.output = line
             s.data.result = AIResult(title: "Kiki", body: line)
             s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
@@ -22,7 +22,7 @@ extension AISessionController {
         // "Who made you?": a fixed answer, not the model's guess.
         if let line = KikiIdentity.answer(for: data.utterance) { await runFixedAnswer(line, detail: "About Kiki"); return }
         let question = data.utterance
-        let prompt = String(Redactor.redact(chat.prompt(for: question)).suffix(ConversationHistory.maxPromptChars))
+        let prompt = String(Redactor.redact(chatPrompt(for: question)).suffix(ConversationHistory.maxPromptChars))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
             let refusal = RefusalBox()
@@ -72,7 +72,7 @@ extension AISessionController {
             if !acted, ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
                 reply += " I can't check live information, so double-check that."
             }
-            s.chat.add(question: question, answer: reply)
+            s.remember(question: question, answer: reply)
             if !acted, MusicChoice.asksWhatToPlay(reply) { s.askedWhatToPlay() }
             s.data.output = reply
             s.data.result = AIResult(title: "Kiki", body: limit.map { acted ? reply : reply + "\n\n" + $0 } ?? reply)

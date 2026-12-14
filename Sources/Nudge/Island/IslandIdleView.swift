@@ -51,6 +51,13 @@ struct ExpandedIdleView: View {
                             .fixedSize()
                             .help("Hold ⌃Space to talk, let go to send")
                     }
+                    // Typing works on every plan and in places where talking doesn't.
+                    Button(action: actions.ai.startTyping) {
+                        Image(systemName: "keyboard").font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(IslandButtonStyle(diameter: 30))
+                    .help("Type to Kiki")
+                    .accessibilityLabel("Type to Kiki")
                     if actions.timerAvailable() {
                         Button { withAnimation(.easeInOut(duration: 0.18)) { choosingTimer = true } } label: {
                             Image(systemName: "timer").font(.system(size: 13, weight: .semibold))

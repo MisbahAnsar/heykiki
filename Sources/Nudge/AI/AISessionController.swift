@@ -36,6 +36,10 @@ final class AISessionController: ObservableObject {
     var runner: ActionRunner?
     /// Short rolling memory so follow-up questions work. In memory only.
     var chat = ConversationHistory()
+    /// Every chat, kept on this Mac for the history list and for "what did we talk about?".
+    private(set) var chatLog = ProStore.load(ChatLog.self, AISessionController.chatLogFile) ?? ChatLog()
+    static let chatLogFile = "chat-history.json"
+    var onChatLogChange: (() -> Void)?
     /// True when the current request was spoken (not typed): chat answers are then spoken back.
     var requestWasSpoken = false
     /// The last thing Kiki produced (answer, draft, rewrite): what "paste that", "copy that" and "make that shorter" refer to.
@@ -363,9 +367,34 @@ final class AISessionController: ObservableObject {
         }
     }
 
-    /// The Island collapsed: a finished session goes away so music/timer come back.
+    /// The Island collapsed: a finished session goes away so music/timer come back. An answer stays for as long as it
+    /// would have on screen, so clicking away to look at something doesn't lose it (it is also in the chat history).
     func islandCollapsed() {
-        if snapshot.stage.isTerminal { scheduleAutoReset(after: 0.5) }
+        guard snapshot.stage.isTerminal else { return }
+        scheduleAutoReset(after: snapshot.result?.isAnswer == true ? autoResetDelay : 0.5)
+    }
+
+    // MARK: Chat history
+
+    /// Remembers one exchange: for follow-ups now, and in the history kept on this Mac.
+    func remember(question: String, answer: String) {
+        chat.add(question: question, answer: answer)
+        chatLog.add(question: question, answer: answer)
+        ProStore.save(chatLog, Self.chatLogFile)
+        onChatLogChange?()
+    }
+
+    func clearChatHistory() {
+        chat.reset()
+        chatLog.clear()
+        ProStore.wipe(Self.chatLogFile)
+        onChatLogChange?()
+    }
+
+    /// The prompt for `question`: recent turns, plus earlier chats when the user asks Kiki to remember them.
+    func chatPrompt(for question: String) -> String {
+        let recall = ChatMemory.wantsRecall(question) ? chatLog.recallBlock(before: Date()) : ""
+        return chat.prompt(for: question, recall: recall)
     }
 
     /// When the finished card will go away by itself (nil: no timer running, e.g. while held).

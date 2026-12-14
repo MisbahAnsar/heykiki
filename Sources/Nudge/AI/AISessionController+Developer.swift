@@ -74,7 +74,9 @@ extension AISessionController {
         go(.plan(summary: "", steps: [TaskStep(id: "answer", title: "Answer")], provider: "On-device model"))
         go(.stepStarted("answer", detail: ""))
         go(.stepCompleted("answer", detail: ""))
-        go(.complete(AIResult(title: title, body: body)))
+        var result = AIResult(title: title, body: body)
+        result.isAnswer = true
+        go(.complete(result))
         showDeveloperState(m)
         onNeedsAttention?()
     }
