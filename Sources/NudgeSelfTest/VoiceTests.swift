@@ -341,7 +341,7 @@ func chatRaceTests() async {
     var (r, secs) = await timed(3, stream(["Hello", " there."]))
     check(r == "Hello there." && secs < 0.5, "chat race: fast reply returns at once, not after the 3s timer")
     (r, secs) = await timed(ChatRequest.firstTokenTimeout, stream(["Hi."], firstDelay: 0.05))
-    check(r == "Hi." && secs < 1, "chat race: real 6s timeout doesn't delay a 50ms reply")
+    check(r == "Hi." && secs < 1, "chat race: real 8s timeout doesn't delay a 50ms reply")
     (r, secs) = await timed(0.3, stream(["A", "B", "C"], firstDelay: 0.05, gap: 0.2))
     check(r == "ABC" && secs > 0.4 && secs < 1.5, "chat race: once a token arrived, a reply longer than the timer still finishes")
     (r, secs) = await timed(0.2, stream(["late"], firstDelay: 1.0))
@@ -352,7 +352,11 @@ func chatRaceTests() async {
     check(r == "Partial answer", "chat race: error after tokens keeps what arrived")
     (r, secs) = await timed(3, stream([]))
     check(r == "" && secs < 0.5, "chat race: empty stream ends at once (caller treats empty as fallback)")
-    check(ChatRequest.firstTokenTimeout == 6, "chat race: first-token timeout is 6s")
+    // The server sends a tool call only once it is whole and holds back the last words of text, so its first event can
+    // take 6 s; with no on-device model there is nothing to fall back to, so it waits longer still.
+    check(ChatRequest.firstTokenTimeout == 8, "chat race: first-token timeout is 8s")
+    check(ChatRequest.firstTokenTimeout(onDeviceFallback: true) == 8 && ChatRequest.firstTokenTimeout(onDeviceFallback: false) == 20,
+          "chat race: waits longer when there is no on-device fallback")
 }
 
 /// "Play another music": she asks which, waits for the answer, and plays that.

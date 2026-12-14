@@ -82,8 +82,9 @@ extension AISessionController {
         }
 
         steps.append(PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: screen.capture ? AISnapshot.lookingDetail : "Thinking…") { s in
-            var prompt = String(Redactor.redact(s.chat.prompt(for: question)).suffix(3_900))
-            if screen.needsAccess || (screen.capture && shot.dataURL == nil) { prompt = ScreenPlan.blindNote + prompt }
+            // The server refuses more than 4,000 characters: the note about the missing picture counts too.
+            let note = screen.needsAccess || (screen.capture && shot.dataURL == nil) ? ScreenPlan.blindNote : ""
+            let prompt = note + String(Redactor.redact(s.chat.prompt(for: question)).suffix(ConversationHistory.maxPromptChars - note.count))
             let answer = try await s.askAbout(prompt: prompt, context: context.fields, image: shot.dataURL, availability: availability)
             shot.dataURL = nil   // done with it
             s.chat.add(question: question, answer: answer.text)

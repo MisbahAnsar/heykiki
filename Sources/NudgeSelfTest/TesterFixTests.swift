@@ -6,6 +6,7 @@ import NudgeCore
 func testerFixTests() {
     licenceTests()
     answerCardTests()
+    chatPromptTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -46,4 +47,18 @@ func answerCardTests() {
         check(h.contentHeight + 1 >= CGFloat(real) * (AnswerFormatting.isShort(text) ? AISizing.shortAnswerFont : AISizing.longAnswerFont) * 1.25, "image 1: no cut-off (\(text.prefix(20)))")
     }
     check(TextMeasure.lines("a\nb\n\nc", width: 400, fontSize: 14) == 4, "measure: line breaks and blank lines count")
+}
+
+/// Image 2: long chats failed with a reason-less error.
+func chatPromptTests() {
+    // The prompt never goes over the server's 4,000 characters, however long the chat.
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    var h = ConversationHistory()
+    for i in 0..<4 { h.add(question: String(repeating: "tell me more \(i) ", count: 60), answer: String(repeating: "a long answer. ", count: 60), at: t0) }
+    let long = h.prompt(for: "and then?", now: t0.addingTimeInterval(30))
+    check(long.utf16.count <= ConversationHistory.maxPromptChars, "image 2: a long chat fits the server's limit (\(long.utf16.count))")
+    check(long.hasSuffix("User: and then?") && long.contains("Earlier in this chat"), "image 2: the newest turns and the question are kept")
+    let huge = h.prompt(for: String(repeating: "x", count: 6_000), now: t0.addingTimeInterval(30))
+    check(huge.utf16.count <= ConversationHistory.maxPromptChars && huge.hasPrefix("Today is"), "image 2: a huge question is shortened, not refused")
+    check(ChatRequest.firstTokenTimeout(onDeviceFallback: false) > ChatRequest.firstTokenTimeout(onDeviceFallback: true), "image 2: waits longer without an on-device model")
 }

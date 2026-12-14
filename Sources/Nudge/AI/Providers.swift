@@ -145,7 +145,7 @@ struct HeyKikiChatProvider: LLMProvider {
             let task = Task.detached {
                 do {
                     guard OpenAIWire.isAllowedEndpoint(url) else { throw ProviderError.notConfigured("chat endpoint must be https or localhost") }
-                    var req = URLRequest(url: url, timeoutInterval: image == nil ? 20 : 30)
+                    var req = URLRequest(url: url, timeoutInterval: 30)
                     req.httpMethod = "POST"
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.setValue("text/event-stream", forHTTPHeaderField: "Accept")

@@ -22,11 +22,12 @@ extension AISessionController {
         // "Who made you?": a fixed answer, not the model's guess.
         if let line = KikiIdentity.answer(for: data.utterance) { await runFixedAnswer(line, detail: "About Kiki"); return }
         let question = data.utterance
-        let prompt = Redactor.redact(chat.prompt(for: question))
+        let prompt = String(Redactor.redact(chat.prompt(for: question)).suffix(ConversationHistory.maxPromptChars))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
             let refusal = RefusalBox()
-            let turn = await s.cloudTurn(prompt: prompt, refusal: refusal)
+            let turnTimedOut = FlagBox()
+            let turn = await s.cloudTurn(prompt: prompt, refusal: refusal, timedOut: turnTimedOut)
             // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
             try Task.checkCancellation()
             var reply: String?
@@ -64,7 +65,9 @@ extension AISessionController {
             let limit = refusal.message.flatMap { ServerRefusal.isLimit($0) ? $0 : nil }
             guard var reply, !reply.isEmpty else {
                 if let limit { throw StepFailure(message: limit, recoverable: false) }
-                throw StepFailure(message: "I couldn't come up with an answer. Press Retry.", recoverable: true)
+                // Say what the server said (busy, licence, too big) rather than a reason-less failure.
+                if let why = refusal.message { throw StepFailure(message: why, recoverable: true) }
+                throw StepFailure(message: turnTimedOut.value ? ChatRequest.slowMessage : "I couldn't come up with an answer. Press Retry.", recoverable: true)
             }
             if !acted, ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
                 reply += " I can't check live information, so double-check that."
@@ -97,13 +100,17 @@ extension AISessionController {
     }
 
     /// Streams /api/chat. Nil means fall back. Tool calls run as they arrive, before she speaks.
-    private func cloudTurn(prompt: String, refusal: RefusalBox) async -> CloudChatResult? {
+    private func cloudTurn(prompt: String, refusal: RefusalBox, timedOut: FlagBox) async -> CloudChatResult? {
         let headers = chatHeaders()
         let endpoint = chatEndpoint
         let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers }, onRefusal: { refusal.set(status: $0, body: $1) })
         guard (await cloud.availability()).isAvailable else { return nil }
         let box = ToolRunBox()
-        let turn = await ChatRace.collectTurn(firstTokenTimeout: ChatRequest.firstTokenTimeout, onPiece: { piece in
+        // Without Apple's on-device model there is nothing to fall back to, so a slow first word is worth waiting for.
+        let onDevice = await AppleOnDeviceProvider().availability().isAvailable
+        let wait = ChatRequest.firstTokenTimeout(onDeviceFallback: onDevice)
+        let started = Date()
+        let turn = await ChatRace.collectTurn(firstTokenTimeout: wait, onPiece: { piece in
             if case .tool(let call) = piece {
                 let line = await self.applyToolCalls([call])
                 await box.add(line)
@@ -112,6 +119,7 @@ extension AISessionController {
             cloud.streamTurn(prompt: prompt, tools: true)
         }
         guard let turn else {
+            if Date().timeIntervalSince(started) >= wait - 0.5 { timedOut.set() }
             Log.app.info("cloud chat using on-device fallback")
             return nil
         }
@@ -240,6 +248,14 @@ private actor ToolRunBox {
     var lines: [String] = []
     func add(_ line: String?) { if let line, !line.isEmpty { lines.append(line) } }
     func joined() -> String? { lines.isEmpty ? nil : lines.joined(separator: " ") }
+}
+
+/// Set once from the stream task, read by the step.
+final class FlagBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = false
+    func set() { lock.lock(); on = true; lock.unlock() }
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return on }
 }
 
 /// The server's reason for saying no, in plain words.

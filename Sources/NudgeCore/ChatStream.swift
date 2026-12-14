@@ -7,7 +7,15 @@ public enum ChatRequest {
     public static let developmentEndpoint = URL(string: "http://localhost:3000/api/chat")!
     /// Give up on the cloud and use Apple's on-device model if the first token takes longer than this.
     /// free.ai's first SSE line is often 1.5–4s through /api/chat, so 2.5s always lost to Apple.
-    public static let firstTokenTimeout: TimeInterval = 6
+    public static let firstTokenTimeout: TimeInterval = 8
+    /// With no on-device model to fall back to, giving up early only turns a slow answer into an error.
+    public static let firstTokenTimeoutWithoutFallback: TimeInterval = 20
+
+    public static func firstTokenTimeout(onDeviceFallback: Bool) -> TimeInterval {
+        onDeviceFallback ? firstTokenTimeout : firstTokenTimeoutWithoutFallback
+    }
+
+    public static let slowMessage = "Kiki's server is slow to answer right now. Press Retry in a moment."
 
     public static func endpoint(besideVoice voice: URL) -> URL {
         VoiceRequest.serverBase(from: voice).appendingPathComponent("api/chat")
