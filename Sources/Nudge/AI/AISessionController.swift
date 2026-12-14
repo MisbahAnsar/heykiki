@@ -468,6 +468,12 @@ final class AISessionController: ObservableObject {
             await runFixedAnswer(line, detail: "Clock")
             return
         }
+        // "What tabs do I have open?", "Which apps are open?": read from this Mac, never guessed by the model.
+        if !screenAsked, data.pasted == nil, let query = MacQuery.parse(data.utterance) {
+            lastPlanSource = "mac"
+            await runMacQuery(query)
+            return
+        }
         // "Open the second one", "yes": the answer to a list or a reminder question.
         if await runPendingAnswer(provider: provider, availability: availability) { return }
         guard !Task.isCancelled else { return }

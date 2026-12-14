@@ -8,6 +8,7 @@ func testerFixTests() {
     answerCardTests()
     chatPromptTests()
     chatHistoryTests()
+    macQueryTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -87,4 +88,25 @@ func chatHistoryTests() {
         check(ChatMemory.wantsRecall(q), "memory: recall asked (\(q))")
     }
     for q in ["what is the capital of france", "play some music", "set a timer for 5 minutes"] { check(!ChatMemory.wantsRecall(q), "memory: not recall (\(q))") }
+}
+
+/// Images 8 and 10: "what tabs do I have open?" and "which apps are open?" were guessed by the model.
+func macQueryTests() {
+    // Tabs and apps are read from the Mac.
+    let tabs: [(String, String?)] = [("what tabs do I have open?", nil), ("which tabs are open in chrome", "Google Chrome"),
+                                     ("list my open tabs", nil), ("Hey Kiki, what tabs do i have open in brave", "Brave Browser"),
+                                     ("how many tabs do I have open", nil), ("answer to what tabs do i have open", nil)]
+    for (q, b) in tabs { check(MacQuery.parse(q) == .openTabs(browser: b), "image 8: tabs (\(q))") }
+    for q in ["what apps are open?", "which apps do I have open", "list my running apps", "what applications are running right now"] {
+        check(MacQuery.parse(q) == .openApps, "image 10: apps (\(q))")
+    }
+    for q in ["open a new tab", "close this tab", "open spotify", "what app should I use for notes", "what is a tab in a spreadsheet",
+              "which app is best for editing video", "open youtube in a new tab", "what is the capital of France"] {
+        check(MacQuery.parse(q) == nil, "mac query: not one (\(q))")
+    }
+    let answer = MacQuery.tabsAnswer(browser: "Google Chrome", windows: [["GitHub", "Docs"], ["YouTube"]])
+    check(answer.hasPrefix("You have 3 tabs open in Chrome, in 2 windows:") && answer.contains("- YouTube"), "image 8: tab list")
+    check(MacQuery.tabsAnswer(browser: "Safari", windows: []) == "Safari has no tabs open right now.", "image 8: no tabs")
+    check(MacQuery.appsAnswer(["Safari", "Notes"]) == "You have 2 apps open:\n- Safari\n- Notes", "image 10: app list")
+    check(MacQuery.appsSpoken(["A", "B", "C", "D", "E"]).hasPrefix("You have 5 apps open, including"), "image 10: spoken summary")
 }
