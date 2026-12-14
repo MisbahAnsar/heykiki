@@ -174,6 +174,7 @@ extension AppDelegate {
         case "preview":
             let name = parts.dropFirst().first ?? "listening"
             if name == "background" { island.model.collapse() } else { island.model.expand(pinned: true, wantsKeyFocus: false) }
+            if name == "answer", let text = arg("text") { ai.devShowAnswer(text); return }
             ai.devPreview(name)
         default: break
         }

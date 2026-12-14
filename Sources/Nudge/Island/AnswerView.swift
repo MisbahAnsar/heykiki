@@ -47,6 +47,8 @@ struct AnswerView: View {
                 })
             }
             .coordinateSpace(name: Self.space)
+            // A card that grows into place must open on the first line, not wherever the old size left it.
+            .defaultScrollAnchor(.top)
             .scrollIndicators(overflows ? .automatic : .hidden)
             .scrollDisabled(!overflows)
             .onPreferenceChange(AnswerScrollKey.self) { v in

@@ -94,7 +94,7 @@ public enum AISizing {
         if AnswerFormatting.isShort(text) {
             let w: CGFloat = text.count <= 60 && !text.contains("\n") ? 400 : (text.count <= 150 ? 450 : 490)
             let h = AnswerFormatting.estimatedHeight(AnswerFormatting.blocks(text), width: w - cardPadding,
-                                                     fontSize: shortAnswerFont)
+                                                     fontSize: shortAnswerFont, weight: TextMeasure.medium)
             return AISizeHint(contentHeight: Swift.max(22, h), width: w)
         }
         let w: CGFloat = 500

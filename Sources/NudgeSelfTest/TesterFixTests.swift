@@ -5,6 +5,7 @@ import NudgeCore
 /// The tester's reports and the review findings fixed with them, one function per fix.
 func testerFixTests() {
     licenceTests()
+    answerCardTests()
 }
 
 /// Licence re-checks (M2) and the licence-server outage message.
@@ -29,4 +30,20 @@ func licenceTests() {
     let unavailable = ServerRefusal.message(status: 502, body: Data(#"{"error":"license check unavailable"}"#.utf8))
     check(unavailable == LicenseAPI.checkUnavailable && !ServerRefusal.isLimit(unavailable), "licence outage: a friendly message, retryable")
     check(LicenseFailure.server(502).description.contains("Your key is fine"), "licence outage: Settings says the key is fine")
+}
+
+/// Image 1: a short answer's card was cut off.
+func answerCardTests() {
+    // A two-sentence answer was cut off at the top. Its card must hold every line macOS wraps it into.
+    let clipped = "I would rather not get into naming the model underneath me. Want to do something fun?"
+    let hint = AISizing.answer(clipped, showAll: false)
+    let lines = TextMeasure.lines(clipped, width: hint.width - AISizing.cardPadding, fontSize: AISizing.shortAnswerFont, weight: TextMeasure.medium)
+    check(hint.contentHeight >= CGFloat(lines) * (AISizing.shortAnswerFont * 1.25 + 2), "image 1: the card is tall enough for every wrapped line")
+    for text in ["Hi.", clipped, String(repeating: "Naming the model underneath me is not something I do. ", count: 4)] {
+        let h = AISizing.answer(text, showAll: false)
+        let real = TextMeasure.lines(text, width: h.width - AISizing.cardPadding, fontSize: AnswerFormatting.isShort(text) ? AISizing.shortAnswerFont : AISizing.longAnswerFont,
+                                     weight: AnswerFormatting.isShort(text) ? TextMeasure.medium : TextMeasure.regular)
+        check(h.contentHeight + 1 >= CGFloat(real) * (AnswerFormatting.isShort(text) ? AISizing.shortAnswerFont : AISizing.longAnswerFont) * 1.25, "image 1: no cut-off (\(text.prefix(20)))")
+    }
+    check(TextMeasure.lines("a\nb\n\nc", width: 400, fontSize: 14) == 4, "measure: line breaks and blank lines count")
 }

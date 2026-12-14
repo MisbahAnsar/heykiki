@@ -4,6 +4,8 @@ import Foundation
 /// One block of a Kiki answer, parsed from a small, forgiving subset of Markdown. Inline syntax (bold, italics, inline
 /// code, links) stays in the text and is styled by `AnswerFormatting.inline(_:)`.
 public enum AnswerBlock: Equatable, Sendable {
+    var isQuote: Bool { if case .quote = self { return true } else { return false } }
+
     /// Lines of ordinary text. Single line breaks are kept (answers often use them on purpose).
     case paragraph(String)
     case heading(String, level: Int)
@@ -287,14 +289,30 @@ public enum AnswerFormatting {
     /// Estimated height of the blocks laid out `width` points wide at `fontSize` (the card's renderer: block gap 6,
     /// code padding 8, line spacing `lineSpacing`). Errs high, never low, so nothing is cut off; long text scrolls.
     public static func estimatedHeight(_ blocks: [AnswerBlock], width: CGFloat, fontSize: CGFloat,
-                                       lineSpacing: CGFloat = 2) -> CGFloat {
+                                       lineSpacing: CGFloat = 2, weight: CGFloat = TextMeasure.regular) -> CGFloat {
         guard !blocks.isEmpty else { return ceil(fontSize * 1.3) }
         // SF Pro averages about half the point size per character; 0.5 keeps the estimate on the generous side.
         let cpl = Int(width / (fontSize * 0.5))
         let line = fontSize * 1.25 + lineSpacing
+        // Text rows as macOS wraps them, never fewer than the character estimate.
+        func measured(_ b: AnswerBlock) -> CGFloat {
+            let estimate = estimatedRows([b], charsPerLine: cpl)
+            let real: Int
+            switch b {
+            case .paragraph(let t), .quote(let t):
+                real = TextMeasure.lines(String(inline(t).characters), width: width - (b.isQuote ? 10 : 0), fontSize: fontSize, weight: weight)
+            case .heading(let t, let level):
+                real = TextMeasure.lines(String(inline(t).characters), width: width, fontSize: fontSize + (level <= 2 ? 1 : 0), weight: TextMeasure.semibold)
+            case .bullet(let t, let d), .numbered(let t, _, let d):
+                real = TextMeasure.lines(String(inline(t).characters), width: width - fontSize - 10 - CGFloat(d) * 14, fontSize: fontSize, weight: weight)
+            case .code, .rule:
+                real = estimate
+            }
+            return CGFloat(max(estimate, real))
+        }
         var h: CGFloat = 0
         for b in blocks {
-            let r = CGFloat(estimatedRows([b], charsPerLine: cpl))
+            let r = measured(b)
             switch b {
             case .code: h += r * ((fontSize - 1.5) * 1.25 + 1) + 16
             case .heading: h += r * (line + 2)
