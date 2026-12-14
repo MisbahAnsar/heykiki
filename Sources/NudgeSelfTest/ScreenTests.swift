@@ -79,7 +79,8 @@ private func jpegSize(_ data: Data) -> (Int, Int) {
 }
 
 private func screenImageTests() {
-    check(ScreenImage.fitted(width: 2560, height: 1600) == (1280, 800), "image: retina window fits 1280 wide")
+    check(ScreenImage.fitted(width: 2560, height: 1600) == (2048, 1280), "image: retina window fits 2048 wide")
+    check(ScreenImage.fitted(width: 3024, height: 1964).width >= 2000, "image: a full 14-inch Retina screen keeps small text readable")
     check(ScreenImage.fitted(width: 800, height: 600) == (800, 600), "image: a small window isn't enlarged")
     check(ScreenImage.fitted(width: 1000, height: 3200) == (500, 1600), "image: a tall window is capped by height")
     check(ScreenImage.maxBytes <= 350 * 1024 && ScreenImage.quality == 0.70, "image: size cap and quality")
@@ -87,7 +88,7 @@ private func screenImageTests() {
     check(ScreenImage.maxBytes * 4 / 3 + 40 < 500 * 1024, "image: the cap fits the server's limit once encoded")
 
     let easy = ScreenImage.jpeg(noise(2560, 1600, block: 64))
-    check(easy != nil && jpegSize(easy!) == (1280, 800), "image: downscaled to 1280x800")
+    check(easy != nil && jpegSize(easy!) == (2048, 1280), "image: downscaled to 2048x1280")
     let busy = ScreenImage.jpeg(noise(2560, 1600, block: 3))
     check(busy != nil && busy!.count <= ScreenImage.maxBytes, "image: a busy screen still fits (\((busy?.count ?? 0) / 1024) KB)")
     check(jpegSize(busy ?? Data()).0 <= 1280, "image: never wider than 1280")

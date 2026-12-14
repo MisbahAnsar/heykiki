@@ -185,7 +185,8 @@ public struct ScreenPlan: Equatable, Sendable {
 
 /// One frame, downscaled and compressed in memory. Never written to disk.
 public enum ScreenImage {
-    public static let maxWidth = 1280
+    /// Wide enough that small text in a full Retina window (a chat header, a tab title) is still readable to the model.
+    public static let maxWidth = 2048
     public static let maxHeight = 1600
     public static let quality = 0.70
     /// Base64 adds a third; the server refuses a data URL over 500 KB.
@@ -197,7 +198,7 @@ public enum ScreenImage {
         return (max(1, Int((Double(width) * scale).rounded())), max(1, Int((Double(height) * scale).rounded())))
     }
 
-    /// JPEG no wider than 1280 px and no bigger than `maxBytes`: quality drops first, then size.
+    /// JPEG no wider than `maxWidth` and no bigger than `maxBytes`: quality drops first, then size.
     public static func jpeg(_ image: CGImage, maxBytes: Int = ScreenImage.maxBytes) -> Data? {
         let base = fitted(width: image.width, height: image.height)
         for scale in [1.0, 0.8, 0.65, 0.5, 0.35] {
