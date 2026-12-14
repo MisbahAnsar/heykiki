@@ -2,15 +2,16 @@ import { cleanKey, cleanText, DODO_BASE, dodoPost } from '@/lib/dodo'
 import { json } from '@/lib/http'
 import { lookupPlan } from '@/lib/license-plan'
 import { resolvePlanFromDodo } from '@/lib/plan'
-import { clientIp, rateLimited } from '@/lib/ratelimit'
+import { licenseRequest } from '@/lib/license-guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // The app sends a licence key and a device name; Dodo creates an "activation" for this Mac.
 export async function POST(req: Request) {
-  if (rateLimited('license-activate', clientIp(req), 10)) return json(429, { error: 'slow down' })
-  const body = await req.json().catch(() => null)
+  const request = await licenseRequest(req, 'license-activate', 10)
+  if (!request.ok) return request.response
+  const body = request.body
   const key = cleanKey(body?.license_key)
   const name = cleanText(body?.name, 80)
   if (!key || !name) return json(400, { error: 'license_key and name are required' })

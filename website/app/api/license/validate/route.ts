@@ -2,7 +2,7 @@ import { cleanKey, cleanText, DODO_BASE, dodoPost } from '@/lib/dodo'
 import { json } from '@/lib/http'
 import { lookupPlan } from '@/lib/license-plan'
 import { dodoPlanFields, resolvePlan } from '@/lib/plan'
-import { clientIp, rateLimited } from '@/lib/ratelimit'
+import { licenseRequest } from '@/lib/license-guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -10,8 +10,9 @@ export const dynamic = 'force-dynamic'
 // Is this key (and, if given, this Mac's activation) still valid? Subscriptions that are cancelled,
 // on hold or refunded make the key invalid on Dodo's side.
 export async function POST(req: Request) {
-  if (rateLimited('license-validate', clientIp(req), 30)) return json(429, { error: 'slow down' })
-  const body = await req.json().catch(() => null)
+  const request = await licenseRequest(req, 'license-validate', 30)
+  if (!request.ok) return request.response
+  const body = request.body
   const key = cleanKey(body?.license_key)
   if (!key) return json(400, { error: 'license_key is required' })
   const instance = body?.license_key_instance_id == null ? null : cleanText(body.license_key_instance_id, 80)
