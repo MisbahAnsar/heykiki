@@ -15,6 +15,8 @@ enum SavedNotes {
         ProStore.save(items, file)
     }
 
+    static func clear() { ProStore.wipe(file) }
+
     static func delete(id: String) {
         ProStore.save(all().filter { $0.id != id }, file)
     }

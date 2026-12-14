@@ -290,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island = IslandController(model: model, prefs: prefs, actions: actions)
         // The panel reads the history when it draws: redraw it when a chat is added or the history is cleared.
         ai.onChatLogChange = { [weak model] in model?.objectWillChange.send() }
+        pro.onEraseMemory = { [weak self] in self?.ai.clearChatHistory() }
         syncIslandPlan()
         pro.$status.removeDuplicates()
             // The value, not pro.planTier: @Published calls this before the property changes.

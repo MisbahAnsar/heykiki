@@ -178,7 +178,7 @@ final class ProController: ObservableObject {
 
     func hearKiki() {
         post?(IslandNotice(id: "kiki-voice", symbol: "waveform", title: "Kiki", subtitle: "Say hi", tone: .positive, duration: 4, isTransient: false))
-        say(KikiPersona.intro(name: memory.firstName), sample: true)
+        say(KikiPersona.intro(name: userName), sample: true)
     }
 
     /// First time after the welcome tour: Kiki introduces itself once.
@@ -187,7 +187,7 @@ final class ProController: ObservableObject {
         guard hasPlan, memory.introducedAt == nil, prefs.onboardingCompletedVersion > 0, !isOnboardingVisible(), prefs.proVoice else { return }
         memory.introducedAt = Date(); save()
         post?(IslandNotice(id: "kiki-intro", symbol: "hand.wave.fill", title: "Hi, I'm Kiki", subtitle: "I live in your notch", tone: .positive, duration: 8, isTransient: false))
-        say(KikiPersona.intro(name: memory.firstName))
+        say(KikiPersona.intro(name: userName))
     }
 
     // MARK: Spoken alerts and meeting briefs
@@ -226,7 +226,7 @@ final class ProController: ObservableObject {
     // MARK: Briefs
 
     func briefInput(now: Date = Date()) -> BriefInput {
-        BriefInput(now: now, name: memory.firstName, meetings: meetingsProvider(now),
+        BriefInput(now: now, name: userName, meetings: meetingsProvider(now),
                    focusMinutesToday: focus.minutes(on: now), focusSessionsToday: focus.sessions(on: now).count,
                    streak: focus.streak(now: now), openPromises: PromiseBook.open(promises).prefix(3).map(\.text),
                    clipsToday: clips.today(now: now), calendarKnown: CalendarWatcher.status == .active)
@@ -407,13 +407,23 @@ final class ProController: ObservableObject {
 
     // MARK: Housekeeping
 
+    /// Clears what the privacy page says it does: clips, focus log, promises, reminders, saved notes, chat history and
+    /// your first name (left empty, so it isn't read from macOS again). Only the fact that Kiki introduced herself stays.
     func eraseMemory() {
         clips.forget(); ProStore.wipe(Self.clipsFile)
         focus = FocusLog(); promises = []; reminders = []; ProStore.wipe(Self.remindersFile)
-        var m = KikiMemory(); m.introducedAt = memory.introducedAt; m.firstName = memory.firstName; memory = m
+        var m = KikiMemory(); m.introducedAt = memory.introducedAt; m.firstName = ""; memory = m
+        SavedNotes.clear()
         save()
         scheduleNextPromise()
+        onEraseMemory?()
     }
+
+    /// Erasing also clears what other parts of the app keep (Kiki's chat history).
+    var onEraseMemory: (() -> Void)?
+
+    /// The name Kiki uses; empty after "Erase Kiki's memory".
+    var userName: String? { memory.firstName.flatMap { $0.isEmpty ? nil : $0 } }
 
     private func save() {
         ProStore.save(focus, Self.focusFile)
@@ -441,6 +451,6 @@ final class ProController: ObservableObject {
          "voiceSpeaking": voice.isSpeaking,
          "voiceMs": ["sent": voice.lastSentMs, "firstByte": voice.lastFirstByteMs, "play": voice.lastPlayMs, "lastByte": voice.lastByteMs, "finished": voice.lastFinishedMs],
          "clips": clips.entries.count, "promises": PromiseBook.open(promises).map(\.text), "reminders": reminders.filter { !$0.fired }.map { $0.title }, "streak": focus.streak(), "focusToday": focus.minutes(on: Date()),
-         "inTrial": trialInfo()?.inTrial ?? false, "voiceUsed": trialInfo()?.used ?? 0, "name": memory.firstName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
+         "inTrial": trialInfo()?.inTrial ?? false, "voiceUsed": trialInfo()?.used ?? 0, "name": userName ?? "", "introduced": memory.introducedAt != nil, "lastBrief": lastBrief?.spoken ?? ""]
     }
 }

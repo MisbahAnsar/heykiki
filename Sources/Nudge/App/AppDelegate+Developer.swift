@@ -219,6 +219,7 @@ extension AppDelegate {
         case "license": if let k = arg("key") { Task { await license.activate(k); writeDebugState() } }
         case "license-revalidate": Task { await license.revalidate(force: true); writeDebugState() }
         case "license-clear": Task { await license.deactivate(); writeDebugState() }
+        case "erase": pro.eraseMemory()   // the Settings button: writes real data, back it up first
         case "unlock": pro.devStatusOverride = nil
         case "force-pro": pro.devStatusOverride = .active   // testing only: behave as Pro without a licence
         case "clip": if let t = arg("text") { pro.noteCopied(t) }
