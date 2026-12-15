@@ -292,7 +292,7 @@ final class AISessionController: ObservableObject {
         if front == nil || snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
         send(.submitText(t, activeApp: front?.name))
         requestWasSpoken = spoken
-        screenAsked = seeScreen
+        screenAsked = seeScreen && ScreenVision.isEnabled
         begin(utterance: t, pasted: pasted)
     }
 

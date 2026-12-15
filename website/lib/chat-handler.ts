@@ -1,7 +1,7 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
 import { isPaidPlan } from './plan.ts'
-import { burstPerMinute, limitsFor, limitTier } from './limits.ts'
+import { burstPerMinute, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
 import { spend, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 import { redactSecrets } from './redact.ts'
@@ -10,15 +10,13 @@ import { modelNamePattern, sanitizeChatStream } from './chat-stream.ts'
 import {
   CHAT_MAX_BODY_BYTES,
   CHAT_MAX_PROMPT,
-  FREEAI_CHAT_URL,
   LEAK_WINDOWS,
-  chatModel,
   chatUpstreamBody,
   cleanContext,
   cleanImage,
   filterChatTools,
-  visionTargets,
-  type ModelTarget,
+  openAIConfig,
+  sseUsage,
 } from './chat.ts'
 
 export type ChatDeps = {
@@ -31,8 +29,9 @@ export type ChatDeps = {
 }
 
 export async function handleChat(req: Request, deps: ChatDeps): Promise<Response> {
-  const apiKey = (deps.env.FREEAI_API_KEY ?? '').trim()
-  if (!apiKey) return json(503, { error: 'chat is not configured' })
+  // Before anything is counted: without a key nothing is spent.
+  const target = openAIConfig(deps.env)
+  if (!target) return json(503, { error: 'chat is not configured' })
 
   const ent = await deps.entitlementFor(req)
   if (!ent.ok) return json(ent.status, { error: ent.reason })
@@ -52,11 +51,13 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const prompt = redactSecrets(asked)
   const checked = cleanImage(body.image)
   if (!checked.ok) return json(checked.status, { error: checked.error })
-  const image = checked.image
+  // While screen vision is paused the picture is dropped here: it is checked for size and shape, then never forwarded.
+  const image = SCREEN_VISION_ENABLED ? checked.image : undefined
   const context = cleanContext(body.context)
   // With a screenshot or selected text in the request there are no tools: words on a screen must never be able
   // to open a site or start anything on the Mac.
-  const tools = image || context?.selection ? undefined : filterChatTools(body.tools)
+  const assist = Boolean(checked.image || context?.selection)
+  const tools = assist ? undefined : filterChatTools(body.tools)
 
   const bucket = image ? 'vision' : 'chat'
   const spent = await spend(deps.usage, usageSubject(ent, deps.clientIp(req), deps.env), {
@@ -69,24 +70,18 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   })
   if (!spent.ok) return spent.response
 
-  const targets: ModelTarget[] = image ? visionTargets(deps.env) : [{ url: FREEAI_CHAT_URL, key: apiKey, model: chatModel(deps.env) }]
+  const model = target.model
   const started = Date.now()
-  let upstream: Response | null = null
-  let model = ''
-  for (const target of targets) {
-    model = target.model
-    upstream = await deps.fetch(target.url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${target.key}`,
-        'content-type': 'application/json',
-        accept: 'text/event-stream',
-      },
-      cache: 'no-store',
-      body: JSON.stringify(chatUpstreamBody(prompt, target.model, tools, { context, image })),
-    }).catch(() => null)
-    if (upstream?.ok && upstream.body) break
-  }
+  const upstream = await deps.fetch(target.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${target.key}`,
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+    },
+    cache: 'no-store',
+    body: JSON.stringify(chatUpstreamBody(prompt, model, tools, { context, image, assist })),
+  }).catch(() => null)
 
   if (!upstream || !upstream.ok || !upstream.body) {
     await spent.refund()
@@ -94,19 +89,29 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
     if (upstream.status === 429) return json(429, { error: 'slow down' })
     return json(502, { error: 'chat service error' })
   }
-  // Sizes and timings only: never the question, the context or the image.
-  const log = (event: string) => console.info(JSON.stringify({
+  // Sizes, timings and token counts only: never the question, the context or the image.
+  const log = (event: string, numbers: Record<string, number> = {}) => console.info(JSON.stringify({
     src: 'chat', event, model, bucket, ms: Date.now() - started, chars: prompt.length,
     ...(image ? { image_chars: image.length } : {}),
+    ...numbers,
   }))
   log('upstream_headers')
 
   let first = true
+  let line = ''
+  const decoder = new TextDecoder()
   const timing = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       if (first) {
         first = false
         log('upstream_ttfb')
+      }
+      // The token counts come in the last chunk before [DONE]; the sanitizer below never forwards it.
+      const lines = (line + decoder.decode(chunk, { stream: true })).split('\n')
+      line = lines.pop() ?? ''
+      for (const l of lines) {
+        const usage = sseUsage(l)
+        if (usage) log('usage', usage)
       }
       controller.enqueue(chunk)
     },
@@ -115,7 +120,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const stream = upstream.body.pipeThrough(timing).pipeThrough(sanitizeChatStream({
     tools: new Set((tools ?? []).map((t) => t.function.name)),
     leak: LEAK_WINDOWS,
-    modelNames: modelNamePattern(targets.map((t) => t.model)),
+    modelNames: modelNamePattern([model]),
     onBlocked: () => log('reply_blocked'),
   }))
 

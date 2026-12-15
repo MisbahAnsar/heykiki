@@ -4,6 +4,8 @@ import { DODO_CATALOG, liveCheckoutUrl } from './site.ts'
 import {
   CHAT_PER_DAY_BASIC,
   CHAT_PER_DAY_PRO,
+  CHAT_PER_MONTH_BASIC,
+  CHAT_PER_MONTH_PRO,
   DISCOUNT_PLAN_OPTIONS,
   PRODUCT_IDS,
   chatPerDay,
@@ -15,11 +17,12 @@ import {
   resolvePlanFromDodo,
 } from './plan.ts'
 
-test('chat caps are 60 basic / 200 pro', () => {
-  assert.equal(CHAT_PER_DAY_BASIC, 60)
-  assert.equal(CHAT_PER_DAY_PRO, 200)
-  assert.equal(chatPerDay('basic'), 60)
-  assert.equal(chatPerDay('pro'), 200)
+test('chat caps are 80 basic / 250 pro a day, 1,500 / 3,000 a month', () => {
+  assert.equal(CHAT_PER_DAY_BASIC, 80)
+  assert.equal(CHAT_PER_DAY_PRO, 250)
+  assert.deepEqual([CHAT_PER_MONTH_BASIC, CHAT_PER_MONTH_PRO], [1_500, 3_000])
+  assert.equal(chatPerDay('basic'), 80)
+  assert.equal(chatPerDay('pro'), 250)
   assert.equal(chatPerDay('none'), 0)
 })
 

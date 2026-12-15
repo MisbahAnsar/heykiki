@@ -117,16 +117,35 @@ private func screenContextTests() {
 }
 
 private func screenPermissionTests() {
-    check(ScreenPlan.decide(need: .screen, asked: false, permitted: true, hasSelection: true) == ScreenPlan(capture: true, needsAccess: false), "permission: \"my screen\" captures")
-    check(ScreenPlan.decide(need: .pointed, asked: false, permitted: true, hasSelection: true) == ScreenPlan(capture: false, needsAccess: false), "permission: a selection is enough for \"this\"")
-    check(ScreenPlan.decide(need: .pointed, asked: false, permitted: true, hasSelection: false).capture, "permission: \"this\" without a selection captures")
-    check(ScreenPlan.decide(need: .none, asked: true, permitted: true, hasSelection: true).capture, "permission: the See screen button captures")
-    check(!ScreenPlan.decide(need: .none, asked: false, permitted: true, hasSelection: false).capture, "permission: nothing else does")
-    let denied = ScreenPlan.decide(need: .screen, asked: true, permitted: false, hasSelection: false)
+    // Screen questions are paused: whatever macOS allows, nothing is captured and nothing asks to be turned on.
+    check(!ScreenVision.isEnabled, "paused: screen vision is off")
+    for need in [ScreenAsk.Need.screen, .pointed, .none] {
+        for (asked, permitted, selected) in [(true, true, false), (false, true, false), (false, false, false), (false, true, true)] {
+            let p = ScreenPlan.decide(need: need, asked: asked, permitted: permitted, hasSelection: selected)
+            check(!p.capture && !p.needsAccess, "paused: no picture and no prompt (\(need), \(asked), \(permitted), \(selected))")
+        }
+    }
+    check(ScreenPlan.decide(need: .screen, asked: false, permitted: true, hasSelection: true).paused, "paused: a question about the screen is told so")
+    check(!ScreenPlan.decide(need: .pointed, asked: false, permitted: true, hasSelection: true).paused, "paused: selected text works as before")
+    check(!ScreenPlan.decide(need: .none, asked: false, permitted: true, hasSelection: false).paused, "paused: an ordinary question says nothing about it")
+    check(ScreenPlan.pausedNote.contains("cannot see my screen"), "paused: the model is told it can't see")
+    check(ScreenPlan.pausedNotice(context: ["window": "notes.txt"]).hasPrefix("Screen questions are paused for now. I answered from the window's title"), "paused: the card says so")
+    check(!PermissionKind.screenRecording.isOffered && !PermissionKind.setupOrder.contains(.screenRecording), "paused: Screen Recording isn't asked for")
+
+    // The rules that apply again when it is switched back on.
+    func on(_ need: ScreenAsk.Need, asked: Bool = false, permitted: Bool = true, selected: Bool = false) -> ScreenPlan {
+        ScreenPlan.decide(need: need, asked: asked, permitted: permitted, hasSelection: selected, enabled: true)
+    }
+    check(on(.screen, selected: true) == ScreenPlan(capture: true, needsAccess: false), "permission: \"my screen\" captures")
+    check(on(.pointed, selected: true) == ScreenPlan(capture: false, needsAccess: false), "permission: a selection is enough for \"this\"")
+    check(on(.pointed).capture, "permission: \"this\" without a selection captures")
+    check(on(.none, asked: true, selected: true).capture, "permission: the See screen button captures")
+    check(!on(.none).capture, "permission: nothing else does")
+    let denied = on(.screen, asked: true, permitted: false)
     check(!denied.capture && denied.needsAccess, "permission: denied means text only, with the prompt to turn it on")
-    check(!ScreenPlan.decide(need: .pointed, asked: false, permitted: false, hasSelection: true).needsAccess, "permission: no prompt when the selection answers it")
+    check(!on(.pointed, permitted: false, selected: true).needsAccess, "permission: no prompt when the selection answers it")
     check(!ScreenPlan.enablePrompt.isEmpty && PermissionKind.screenRecording.settingsURL.absoluteString.hasSuffix("Privacy_ScreenCapture"), "permission: opens the Screen Recording pane")
-    check(PermissionKind.screenRecording.isOptional && PermissionKind.setupOrder.firstIndex(of: .screenRecording) == 2, "permission: optional, in the tour after Accessibility")
+    check(PermissionKind.screenRecording.isOptional, "permission: optional")
     let fromPage = ScreenPlan.blindNotice(context: ["app": "Chrome", "window": "X", "title": "Inbox", "url": "https://x.com"])
     check(fromPage.hasPrefix("I couldn't see your screen, so I answered from the page's title and address."), "image 5: the card says what Kiki used instead")
     check(ScreenPlan.blindNotice(context: ["window": "notes.txt"]).contains("the window's title"), "image 5: window title")
@@ -159,11 +178,18 @@ private func screenLimitTests() {
         check(!m.isEmpty && !m.contains("TypeError") && !m.contains("<") && !m.contains(String(status)) && !ServerRefusal.isLimit(m), "limit: \(status) is said plainly")
     }
 
-    let usage = UsageReport.parse(Data(#"{"plan":"basic","trial":false,"buckets":{"chat":{"day":{"used":3,"limit":60},"month":{"used":40,"limit":1000}},"vision":{"day":{"used":15,"limit":15},"month":{"used":20,"limit":200}},"voice":{"day":{"used":0,"limit":0},"month":{"used":0,"limit":0}}}}"#.utf8))
-    check(usage?.rows.map(\.id) == ["chat", "vision"], "usage: Basic has no voice row")
-    check(usage?.rows[0].today.used == 3 && usage?.rows[1].today.fraction == 1, "usage: counts and fill")
+    let usage = UsageReport.parse(Data(#"{"plan":"basic","trial":false,"buckets":{"chat":{"day":{"used":3,"limit":80},"month":{"used":1500,"limit":1500}},"vision":{"day":{"used":0,"limit":0},"month":{"used":0,"limit":0}},"voice":{"day":{"used":0,"limit":0},"month":{"used":0,"limit":0}}}}"#.utf8))
+    check(usage?.rows.map(\.id) == ["chat"], "usage: Basic shows chats only")
+    check(usage?.rows.first?.today.used == 3 && usage?.rows.first?.today.limit == 80 && usage?.rows.first?.month.fraction == 1, "usage: day and month, counts and fill")
+    let old = UsageReport.parse(Data(#"{"plan":"pro","trial":false,"buckets":{"chat":{"day":{"used":1,"limit":250},"month":{"used":2,"limit":3000}},"vision":{"day":{"used":1,"limit":50},"month":{"used":1,"limit":600}},"voice":{"day":{"used":10,"limit":2000},"month":{"used":10,"limit":35000}}}}"#.utf8))
+    check(old?.rows.map(\.id) == ["chat", "voice"], "usage: no screen vision meter while it's paused")
     check(UsageReport.parse(Data("{\"error\":\"no\"}".utf8)) == nil, "usage: an error reply shows nothing")
     check(UsageReport.endpoint(besideChat: ChatRequest.defaultEndpoint).path == "/api/usage", "usage: endpoint")
-    check(PlanCatalog.basicChatPerDay == 60 && PlanCatalog.proChatPerDay == 200 && PlanCatalog.basicVisionPerDay == 15 && PlanCatalog.proVisionPerDay == 50,
-          "limits: daily numbers match the server")
+    check([PlanCatalog.basicChatPerDay, PlanCatalog.basicChatPerMonth, PlanCatalog.proChatPerDay, PlanCatalog.proChatPerMonth] == [80, 1_500, 250, 3_000]
+          && [PlanCatalog.trialChatPerDay, PlanCatalog.trialChatPerMonth] == [60, 420]
+          && [PlanCatalog.proVoicePerDay, PlanCatalog.proVoicePerMonth, PlanCatalog.trialVoicePerDay, PlanCatalog.trialVoicePerMonth] == [2_000, 35_000, 1_500, 10_000]
+          && PlanCatalog.basicVisionPerDay == 0 && PlanCatalog.proVisionPerDay == 0,
+          "limits: the numbers match the server")
+    let notSetUp = say(#"{"error":"chat is not configured"}"#, 503, utc)
+    check(notSetUp == ServerRefusal.chatNotConfigured && !ServerRefusal.isLimit(notSetUp), "limit: a server without a model key says chat isn't set up")
 }

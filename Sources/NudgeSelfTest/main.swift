@@ -364,13 +364,13 @@ do {
     check(OnboardingPlan.shouldShow(completedVersion: 0) && !OnboardingPlan.shouldShow(completedVersion: OnboardingPlan.version), "onboarding: first launch only")
     check(!OnboardingPlan.shouldShow(completedVersion: 0, developerSkip: true), "onboarding: developer skip")
     let all = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: true, bluetooth: true))
-    // Screen Recording is asked for in the tour too (tester request): screen questions are on every plan.
-    check(all == PermissionKind.allCases, "onboarding: everything on lists every permission in order")
+    // Screen questions are paused, so Screen Recording is neither asked for nor listed.
+    check(all == PermissionKind.allCases.filter { $0 != .screenRecording }, "onboarding: everything on lists every offered permission in order")
     let minimal = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: false, spotifyWeb: false, calendar: false, bluetooth: false, voice: false, musicInstalled: false))
-    check(minimal == [.notifications, .screenRecording], "onboarding: nothing chosen still offers notifications and Screen Recording")
+    check(minimal == [.notifications], "onboarding: nothing chosen still offers notifications")
     let noBrave = OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: true, calendar: false, bluetooth: false,
                                                                      voice: false, spotifyInstalled: false, braveInstalled: false, musicInstalled: false))
-    check(noBrave == [.accessibility, .notifications, .screenRecording], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
+    check(noBrave == [.accessibility, .notifications], "onboarding: skips apps that aren't installed (media keys still need Accessibility)")
     check(!OnboardingPlan.permissions(for: OnboardingChoices(spotifyApp: true, spotifyWeb: false, calendar: false, bluetooth: false)).contains(.calendar), "onboarding: calendar only when chosen")
     check(OnboardingPlan.requiredGranted([.calendar: .granted, .microphone: .notDetermined], for: [.calendar, .microphone]), "onboarding: optional perms don't block")
     check(!OnboardingPlan.requiredGranted([.calendar: .denied], for: [.calendar]), "onboarding: denied required perm blocks")
@@ -585,8 +585,8 @@ do {
 do {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
     check(TrialPolicy.isTrial(firstSeen: start, now: start.addingTimeInterval(6 * 86400)) && !TrialPolicy.isTrial(firstSeen: start, now: start.addingTimeInterval(7 * 86400 + 1)), "trial: 7 days")
-    check(TrialPolicy.voiceLimit == 20_000, "trial: 20,000 characters")
-    check(VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 19_999, freeUsedThisMonth: 0) && !VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 20_000, freeUsedThisMonth: 0), "voice: trial stops at 20,000")
+    check(TrialPolicy.voiceLimit == 10_000, "trial: 10,000 characters")
+    check(VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 9_999, freeUsedThisMonth: 0) && !VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 10_000, freeUsedThisMonth: 0), "voice: trial stops at 10,000")
     check(VoiceAllowance.canSpeak(licensed: true, inTrial: false, trialUsed: 5_000_000, freeUsedThisMonth: 0), "voice: paid is unlimited")
     check(VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 4_999) && !VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 5_000), "voice: free stops at 5,000 a month")
     check(FreeTier.monthlyVoiceLimit == 5_000, "voice: free limit is 5,000")
@@ -1197,6 +1197,7 @@ responseTests()
 redactorParityTests()
 testerFixTests()
 stabilityTests()
+await routingTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

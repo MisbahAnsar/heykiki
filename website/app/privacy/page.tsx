@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="13 december 2026"
+      updated="15 december 2026"
       intro="the short version: the mac app doesn’t need an account. the island needs a basic or pro key. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
@@ -23,8 +23,8 @@ export default function Privacy() {
       <section>
         <h2>asking kiki (basic and pro)</h2>
         <ul>
-          <li><b>your questions.</b> a question kiki can’t handle on your mac is sent to our server, which asks <a href="https://free.ai">Free.ai</a> to answer it. recent turns of the conversation go with it.</li>
-          <li><b>your screen.</b> screenshots are captured only when you ask (for example “what’s this error”, the see screen button or ⌃⌥S) and are never stored. it is one picture of the window you’re using, shrunk on your mac, sent with your question to our server and on to the model that answers it, then dropped. nothing watches your screen in between, and nothing is saved to disk or to a database, by the app or by us.</li>
+          <li><b>your questions.</b> a question kiki can’t handle on your mac is sent to our server, which sends it, with recent turns of the conversation, to <a href="https://openai.com">OpenAI</a>’s API to be answered. OpenAI does not train on API data by default, and may keep it for up to 30 days to watch for abuse. things that look like passwords or api keys are removed first.</li>
+          <li><b>your screen.</b> screen questions are paused: no screenshots are taken or sent. an older copy of the app may still attach a picture to a question; our server drops it before the question goes anywhere, and doesn’t store it.</li>
           <li><b>what you’re pointing at.</b> when your question refers to it (“explain this”, “fix this”, “this page”), the app also sends the name of the app in front, its window title, the selected text (up to 4,000 characters) and, in safari, brave, chrome, edge or arc where you have allowed automation, the tab’s title and address without anything after a “?”. things that look like passwords or api keys are removed first.</li>
           <li><b>usage limits.</b> to enforce daily and monthly limits we count requests and spoken characters against a one-way hash of your license key (for voice previews without a key, of your ip address), never the key itself and never what you asked. old counts are deleted after their day or month has passed.</li>
         </ul>
@@ -45,7 +45,7 @@ export default function Privacy() {
       </section>
       <section>
         <h2>macOS permissions</h2>
-        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), screen recording (one picture of your window when you ask about it; without it kiki answers from text only), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, apple music, your browser and notes (playing music, opening a site, or adding a note when you ask).</p>
+        <p>heykiki asks before each permission and uses it only for the feature you turned on: calendar (meeting heads-up and briefs), reminders and notes (quick capture), microphone and speech recognition (talking to kiki, done on your mac), bluetooth (device notices), accessibility (reading text you selected, typing for you and replacing text you approve; if an app such as a browser doesn’t expose your selection, kiki briefly presses ⌘C only when you ask her to work on it, then puts your clipboard back), and automation for spotify, apple music, your browser and notes (playing music, opening a site, or adding a note when you ask).</p>
       </section>
       <section>
         <h2>your account (only if you sign in)</h2>

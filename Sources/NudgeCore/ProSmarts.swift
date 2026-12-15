@@ -76,8 +76,8 @@ public enum DraftGuard {
 public enum IntentClassifier {
     public static let instructions = """
     You route a spoken request for the assistant Kiki on a Mac. Reply with JSON only, no other text:
-    {"intent": "<one of: remind, note, promise, recall_clipboard, draft_reply, paste, transform, timer, deep_work, wind_down, normal_mode, morning_brief, recap, streak, promises, chat>",
-     "task": "<remind/note/promise: the thing without the time; paste: the exact text to type (empty for \"that\"); transform: the instruction; else empty>",
+    {"intent": "<one of: remind, note, promise, recall_clipboard, draft_reply, paste, transform, timer, deep_work, wind_down, normal_mode, morning_brief, recap, streak, promises, open_app, open_site, volume, media, chat>",
+     "task": "<remind/note/promise: the thing without the time; paste: the exact text to type (empty for \"that\"); transform: the instruction; open_app: the app's name; open_site: the website's name or address; volume: up, down, mute, unmute or a number from 0 to 100; media: play, pause, next or previous; else empty>",
      "when": "<remind or timer: the time or duration phrase exactly as said; else empty>",
      "say": "<for draft_reply: what the message should say, in the user's words; else empty>"}
     Meanings: remind = set a reminder or alarm for later (call someone, ring, ping, wake, don't forget); note = save a note; promise = the user promised someone something;
@@ -87,6 +87,8 @@ public enum IntentClassifier {
     deep_work = start a focus / concentrate / no-interruptions work session; wind_down = end the day quietly with a recap;
     normal_mode = leave deep work or wind down; morning_brief = brief or rundown of today; recap = how the day went;
     streak = focus streak or how focused the user has been; promises = list what the user promised;
+    open_app = open or launch an app on this Mac; open_site = open a website; volume = make the sound louder, quieter, muted or set it;
+    media = play, pause or skip the music that is already there;
     chat = questions, facts, advice, jokes, small talk. When unsure choose chat.
     Examples:
     "ring my mother in 2 minutes" -> {"intent":"remind","task":"ring my mother","when":"in 2 minutes","say":""}
@@ -99,6 +101,9 @@ public enum IntentClassifier {
     "put that in the box" -> {"intent":"paste","task":"","when":"","say":""}
     "make this sound friendlier" -> {"intent":"transform","task":"make this sound friendlier","when":"","say":""}
     "give me ten minutes of quiet timer" -> {"intent":"timer","task":"","when":"10 minutes","say":""}
+    "could you fire up Safari for me" -> {"intent":"open_app","task":"Safari","when":"","say":""}
+    "take me over to wikipedia" -> {"intent":"open_site","task":"wikipedia","when":"","say":""}
+    "it is way too loud, bring the sound down" -> {"intent":"volume","task":"down","when":"","say":""}
     "what is the capital of Japan" -> {"intent":"chat","task":"","when":"","say":""}
     "tell me a joke" -> {"intent":"chat","task":"","when":"","say":""}
     """
@@ -160,6 +165,26 @@ public enum IntentClassifier {
         case "recap": return .brief(.recap)
         case "streak": return .streak
         case "promises": return .promises
+        case "open_app":
+            let name = str("task"); guard !name.isEmpty, name.count <= 40 else { return nil }
+            return .control([.openApp(ActionClauseParser.appName(name))])
+        case "open_site":
+            let site = str("task"); guard site.count >= 2, site.count <= 100 else { return nil }
+            return .control([.openSite(site, browser: nil)])
+        case "volume":
+            let level = str("task").lowercased()
+            switch level {
+            case "up": return .control([.volume(ActionClauseParser.louder)])
+            case "down": return .control([.volume(ActionClauseParser.quieter)])
+            case "mute": return .control([.volume(nil)])
+            case "unmute": return .control([.volume(ActionClauseParser.unmute)])
+            default:
+                guard let n = Int(level.replacingOccurrences(of: "%", with: "")), (0...100).contains(n) else { return nil }
+                return .control([.volume(n)])
+            }
+        case "media":
+            guard let m = RuleMedia(rawValue: str("task").lowercased()) else { return nil }
+            return .control([.media(m)])
         default: return nil
         }
     }

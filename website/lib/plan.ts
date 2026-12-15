@@ -67,6 +67,8 @@ const PRO_IDS = new Set<string>([
 // The full limits (screen vision, voice, months, the trial) are in limits.ts.
 export const CHAT_PER_DAY_BASIC = DEFAULT_LIMITS.basic.chat.day
 export const CHAT_PER_DAY_PRO = DEFAULT_LIMITS.pro.chat.day
+export const CHAT_PER_MONTH_BASIC = DEFAULT_LIMITS.basic.chat.month
+export const CHAT_PER_MONTH_PRO = DEFAULT_LIMITS.pro.chat.month
 
 export function isPaidPlan(plan: PlanTier): boolean {
   return plan === 'basic' || plan === 'pro'

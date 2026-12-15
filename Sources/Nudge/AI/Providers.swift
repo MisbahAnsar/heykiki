@@ -100,9 +100,9 @@ struct OpenAICompatibleProvider: LLMProvider {
     }
 }
 
-// MARK: - HeyKiki cloud chat (free.ai behind /api/chat; no key in the app)
+// MARK: - HeyKiki cloud chat (OpenAI behind /api/chat; no key in the app)
 
-/// Conversational replies go here. The Mac never sees the free.ai key; the website holds it.
+/// Conversational replies go here. The Mac never sees the OpenAI key; the website holds it.
 struct HeyKikiChatProvider: LLMProvider {
     let endpoint: URL
     var extraHeaders: @Sendable () -> [String: String] = { [:] }

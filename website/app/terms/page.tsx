@@ -5,11 +5,13 @@ import { BASIC_PRICE, BASIC_YEARLY_PRICE, CONTACT_EMAIL, PRO_PRICE, PRO_YEARLY_P
 
 export const metadata: Metadata = { title: 'Terms', description: 'The terms for using HeyKiki and HeyKiki Pro.' }
 
+const n = (v: number) => v.toLocaleString('en-US')
+
 export default function Terms() {
   return (
     <LegalPage
       title="terms."
-      updated="14 december 2026"
+      updated="15 december 2026"
       intro="by downloading or using heykiki you agree to these terms. they are written to be readable."
     >
       <section>
@@ -27,8 +29,9 @@ export default function Terms() {
         </ul>
       </section>
       <section>
-        <h2>fair use of kiki’s voice</h2>
-        <p>kiki’s natural voice is a pro feature. an active pro subscription includes {DEFAULT_LIMITS.pro.voice.day.toLocaleString('en-US')} spoken characters a day and {DEFAULT_LIMITS.pro.voice.month.toLocaleString('en-US')} a month. the 7-day trial includes {DEFAULT_LIMITS.trial.voice.day.toLocaleString('en-US')} a day and {DEFAULT_LIMITS.trial.voice.month.toLocaleString('en-US')} across the trial. chat and screen questions have their own daily and monthly limits. when an allowance is used up kiki stays quiet and still shows her answer as text. basic has no voice. allowances can change as we learn how people use kiki.</p>
+        <h2>fair use and limits</h2>
+        <p>requests that go to our server count toward your plan’s daily and monthly limits. basic includes {n(DEFAULT_LIMITS.basic.chat.day)} AI chats a day and {n(DEFAULT_LIMITS.basic.chat.month)} a month, pro {n(DEFAULT_LIMITS.pro.chat.day)} a day and {n(DEFAULT_LIMITS.pro.chat.month)} a month, and the 7-day trial {n(DEFAULT_LIMITS.trial.chat.day)} a day and {n(DEFAULT_LIMITS.trial.chat.month)} across the trial. what kiki handles on your mac isn’t counted. days and months are counted in UTC.</p>
+        <p>kiki’s natural voice is a pro feature. an active pro subscription includes {n(DEFAULT_LIMITS.pro.voice.day)} spoken characters a day and {n(DEFAULT_LIMITS.pro.voice.month)} a month. the 7-day trial includes {n(DEFAULT_LIMITS.trial.voice.day)} a day and {n(DEFAULT_LIMITS.trial.voice.month)} across the trial. when an allowance is used up kiki tells you when it resets; commands on your mac still work, and when it’s the voice allowance she stays quiet and shows her answer as text. basic has no voice. allowances can change as we learn how people use kiki.</p>
       </section>
       <section>
         <h2>kiki is an ai helper</h2>

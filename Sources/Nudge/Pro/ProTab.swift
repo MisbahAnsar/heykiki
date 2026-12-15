@@ -67,7 +67,7 @@ struct ProTab: View {
                     info(.replies, tint: .sky, hint: "Select a message and say “draft a reply”. Kiki shows the draft; approve to copy it. Nothing is ever sent for you.")
                 }
                 HStack {
-                    Text("Kiki's memory stays on this Mac. What you ask (and a picture of your screen, only when you ask about it) goes to HeyKiki's server to be answered, and isn't stored.")
+                    Text("Kiki's memory stays on this Mac. What Kiki can't answer here goes to HeyKiki's server, which asks OpenAI, and we don't store it.")
                         .kfont(11.5).foregroundStyle(Kiki.ink3)
                     Spacer()
                     Button("Erase Kiki's memory") { pro.eraseMemory() }.buttonStyle(KikiSecondaryButton(compact: true))
@@ -144,13 +144,11 @@ struct ProTab: View {
                         .background(Capsule().fill(pro.isUnlocked ? AnyShapeStyle(Kiki.green) : (pro.hasPlan ? AnyShapeStyle(Kiki.blue) : AnyShapeStyle(Kiki.amber))))
                 }
                 Text(pro.isUnlocked ? "Kiki talks back, remembers and helps with your day."
-                     : "Command panel, typed chat, screen vision and music. Voice is in Pro.")
+                     : "Command panel, typed chat and music, with \(PlanCatalog.basicChatPerDay) AI chats a day, \(PlanCatalog.basicChatPerMonth.formatted()) a month, on Basic. Voice is in Pro.")
                     .kfont(12).foregroundStyle(Kiki.ink2)
                 if !pro.isUnlocked {
-                    let left = max(0, FreeTier.monthlyVoiceLimit - pro.freeVoice.usedThisMonth())
-                    Text(left > 0 ? "Kiki's voice this month: \(left.formatted()) of \(FreeTier.monthlyVoiceLimit.formatted()) characters left"
-                                  : "Kiki's voice allowance is used up. It resets next month.")
-                        .kfont(11.5, .medium).foregroundStyle(left > 0 ? Kiki.ink3 : Kiki.amber)
+                    Text("Without Pro, only Kiki's introduction is spoken.")
+                        .kfont(11.5, .medium).foregroundStyle(Kiki.ink3)
                 }
                 if let t = pro.trialInfo(), t.inTrial {
                     let left = max(0, TrialPolicy.voiceLimit - t.used)
@@ -237,7 +235,7 @@ private struct UsageCard: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Text("A new day starts at \(Self.nextReset.formatted(date: .omitted, time: .shortened)).")
+                Text("A new day starts at \(Self.nextReset.formatted(date: .omitted, time: .shortened)), a new month on \(Self.nextMonth.formatted(date: .abbreviated, time: .omitted)).")
                     .kfont(11).foregroundStyle(Kiki.ink3)
             } else {
                 Text(loaded ? "Usage isn't available right now." : "Loading\u{2026}")
@@ -278,5 +276,12 @@ private struct UsageCard: View {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         return utc.startOfDay(for: Date()).addingTimeInterval(86_400)
+    }
+
+    /// The first moment of the next month, in UTC.
+    private static var nextMonth: Date {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        return utc.dateInterval(of: .month, for: Date())?.end ?? Date()
     }
 }

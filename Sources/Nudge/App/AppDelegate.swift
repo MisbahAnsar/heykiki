@@ -283,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isPro: { [weak self] in self?.pro.isUnlocked ?? false },
                 chatsLeft: { [weak self] in
                     guard let self, self.pro.isBasic else { return nil }
-                    return "Basic · \(PlanCatalog.basicChatPerDay) AI chats and \(PlanCatalog.basicVisionPerDay) screen looks a day"
+                    return "Basic · \(PlanCatalog.basicChatPerDay) AI chats a day, \(PlanCatalog.basicChatPerMonth.formatted()) a month"
                 },
                 history: { [weak self] in self?.ai.chatLog.entries ?? [] },
                 clearHistory: { [weak self] in self?.ai.clearChatHistory() }))
@@ -331,8 +331,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = UpdateController.shared
         hotKey = HotKey { [weak self] in self?.island.model.toggleFromHotKey() }
         if hotKey == nil { Log.app.error("Could not register ⌃⌥N hotkey (in use by another app?)") }
-        screenHotKey = HotKey(keyCode: UInt32(kVK_ANSI_S)) { [weak self] in self?.askAboutScreen() }
-        if screenHotKey == nil { Log.app.error("Could not register ⌃⌥S hotkey (in use by another app?)") }
+        if ScreenVision.isEnabled {
+            screenHotKey = HotKey(keyCode: UInt32(kVK_ANSI_S)) { [weak self] in self?.askAboutScreen() }
+            if screenHotKey == nil { Log.app.error("Could not register ⌃⌥S hotkey (in use by another app?)") }
+        }
         setUpWakeWord()
         applyVoiceShortcut()
         prefs.$aiVoiceShortcut.removeDuplicates().dropFirst()
@@ -642,6 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌃⌥S: the Ask tab with "See screen" on.
     func askAboutScreen() {
+        guard ScreenVision.isEnabled else { return }
         guard !Activation.isRequired(pro.planTier) else { showActivation(); return }
         // The app you're in now, before the panel opens.
         island.model.panelSeeScreen = true

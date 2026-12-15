@@ -174,12 +174,12 @@ public enum LicenseAPI {
     }
 }
 
-// MARK: - Free-trial limits (Dodo's 7-day trial, 20,000 characters of natural voice)
+// MARK: - Free-trial limits (Dodo's 7-day trial)
 
 public enum TrialPolicy {
     public static let days = 7
     /// Natural-voice characters for someone in Dodo's trial (they entered their details and got a key).
-    public static let voiceLimit = 20_000
+    public static let voiceLimit = PlanCatalog.trialVoicePerMonth
 
     public static func endsAt(firstSeen: Date) -> Date { firstSeen.addingTimeInterval(TimeInterval(days) * 86_400) }
     public static func isTrial(firstSeen: Date, now: Date = Date()) -> Bool { now < endsAt(firstSeen: firstSeen) }
@@ -192,7 +192,7 @@ public enum FreeTier {
 }
 
 public enum VoiceAllowance {
-    /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 20,000 for the trial. Paid key: no cap here; the server enforces the plan's daily and monthly limits.
+    /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 10,000 for the trial. Paid key: no cap here; the server enforces the plan's daily and monthly limits.
     /// (The line that crosses a limit may finish.) There is no other voice to fall back to: over the limit Kiki is quiet.
     public static func canSpeak(licensed: Bool, inTrial: Bool, trialUsed: Int, freeUsedThisMonth: Int) -> Bool {
         if licensed { return !inTrial || trialUsed < TrialPolicy.voiceLimit }

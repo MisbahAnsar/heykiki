@@ -64,7 +64,7 @@ public enum ProFeature: String, CaseIterable, Sendable, Identifiable {
 
     public var summary: String {
         switch self {
-        case .voice: return "Kiki's own voice for everything she says: alerts, briefs, recaps and answers. The free app gets 5,000 characters a month; a trial gets 20,000; Pro gets 15,000 a day (150,000 a month)."
+        case .voice: return "Kiki's own voice for everything she says: alerts, briefs, recaps and answers. Pro gets 2,000 spoken characters a day, 35,000 a month; a trial gets 1,500 a day, 10,000 in total. Without Pro only Kiki's introduction is spoken."
         case .spokenAlerts: return "Kiki says out loud what matters: a meeting starting, a finished timer, a low battery."
         case .briefs: return "A 20-second spoken brief when your day starts, and a recap when it ends."
         case .clipboardMemory: return "Ask “what did I copy earlier?” and Kiki finds it. Passwords and keys are never kept."

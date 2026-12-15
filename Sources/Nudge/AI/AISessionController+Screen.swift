@@ -42,7 +42,7 @@ extension AISessionController {
         guard !Task.isCancelled else { return true }
 
         // "rewrite this" with the text in hand: the Pro flow that can replace it in place, unchanged.
-        if transformNeedsText, selection != nil || ActionContext.mentionsClipboard(question) || need != .pointed || !ScreenGrabber.isAllowed { return false }
+        if transformNeedsText, selection != nil || ActionContext.mentionsClipboard(question) || need != .pointed || !(ScreenVision.isEnabled && ScreenGrabber.isAllowed) { return false }
 
         if intent == nil, !asked, followups.isEmpty, let routed = IntentRouter.route(question), let kind = ActionKind(rawValue: routed.action) {
             // The on-device explain / diagnose actions stay where they can work; without them the question goes to Kiki.
@@ -54,7 +54,7 @@ extension AISessionController {
             }
         }
 
-        let plan = ScreenPlan.decide(need: need, asked: asked, permitted: ScreenGrabber.isAllowed, hasSelection: selection != nil)
+        let plan = ScreenPlan.decide(need: need, asked: asked, permitted: ScreenVision.isEnabled && ScreenGrabber.isAllowed, hasSelection: selection != nil)
         lastPlanSource = plan.capture ? "screen" : "context"
         var context = asked || need != .none ? await ContextGatherer.gather(front: front) : AppContext()
         context.selection = selection
@@ -83,14 +83,15 @@ extension AISessionController {
 
         steps.append(PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: screen.capture ? AISnapshot.lookingDetail : "Thinking…") { s in
             // The server refuses more than 4,000 characters: the note about the missing picture counts too.
-            let note = screen.needsAccess || (screen.capture && shot.dataURL == nil) ? ScreenPlan.blindNote : ""
+            let note = screen.paused ? ScreenPlan.pausedNote : screen.needsAccess || (screen.capture && shot.dataURL == nil) ? ScreenPlan.blindNote : ""
             let prompt = note + String(Redactor.redact(s.chatPrompt(for: question)).suffix(ConversationHistory.maxPromptChars - note.count))
             let answer = try await s.askAbout(prompt: prompt, context: context.fields, image: shot.dataURL, availability: availability)
             shot.dataURL = nil   // done with it
             s.remember(question: question, answer: answer.text)
             s.data.output = answer.text
             s.answerApp = s.front
-            var result = AIResult(title: "Kiki", body: [answer.text, answer.notice].compactMap { $0 }.joined(separator: "\n\n"))
+            let paused = screen.paused ? ScreenPlan.pausedNotice(context: context.fields) : nil
+            var result = AIResult(title: "Kiki", body: [answer.text, answer.notice, paused].compactMap { $0 }.joined(separator: "\n\n"))
             result.isAnswer = true
             result.needsScreenAccess = screen.needsAccess
             if screen.needsAccess { result.screenAccessNote = ScreenPlan.blindNotice(context: context.fields) }

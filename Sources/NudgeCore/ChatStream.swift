@@ -1,12 +1,12 @@
 import Foundation
 
-/// HeyKiki's own chat server (holds the free.ai key). Conversational replies only; timers and the other
-/// actions stay on the Mac.
+/// HeyKiki's own chat server (holds the OpenAI key). What it answers is counted against the plan; small talk and
+/// commands Apple's on-device model can take never get here (see `ChatRouting`).
 public enum ChatRequest {
     public static let defaultEndpoint = URL(string: "https://www.heykiki.lol/api/chat")!
     public static let developmentEndpoint = URL(string: "http://localhost:3000/api/chat")!
     /// Give up on the cloud and use Apple's on-device model if the first token takes longer than this.
-    /// free.ai's first SSE line is often 1.5–4s through /api/chat, so 2.5s always lost to Apple.
+    /// The first line through /api/chat can take a few seconds, so a short wait would always lose to Apple.
     public static let firstTokenTimeout: TimeInterval = 8
     /// With no on-device model to fall back to, giving up early only turns a slow answer into an error.
     public static let firstTokenTimeoutWithoutFallback: TimeInterval = 20

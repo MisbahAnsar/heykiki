@@ -103,8 +103,11 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
 
     /// Rows the welcome tour and the redesigned Permissions page lead with.
     public static let setupOrder: [PermissionKind] = [
-        .microphone, .accessibility, .screenRecording, .automationSpotify, .automationMusic, .automationBrave, .notifications,
-    ]
+        PermissionKind.microphone, .accessibility, .screenRecording, .automationSpotify, .automationMusic, .automationBrave, .notifications,
+    ].filter { $0.isOffered }
+
+    /// Screen Recording is only for screen questions, so it isn't asked for or listed while those are paused.
+    public var isOffered: Bool { self != .screenRecording || ScreenVision.isEnabled }
 }
 
 public enum PermissionState: String, Sendable, Equatable {
@@ -171,7 +174,7 @@ public enum OnboardingPlan {
 
     /// Only the permissions the chosen activities actually use, in display order.
     public static func permissions(for c: OnboardingChoices) -> [PermissionKind] {
-        PermissionKind.allCases.filter { k in
+        PermissionKind.allCases.filter(\.isOffered).filter { k in
             switch k {
             case .automationSpotify: return c.spotifyApp && c.spotifyInstalled
             case .automationMusic: return c.musicInstalled
@@ -181,7 +184,7 @@ public enum OnboardingPlan {
             case .notifications: return true
             case .calendar: return c.calendar
             case .bluetooth: return c.bluetooth
-            case .screenRecording: return true   // Kiki's screen questions are on every plan: asked for up front
+            case .screenRecording: return true   // screen questions are on every plan: asked for up front (when not paused)
             }
         }
     }

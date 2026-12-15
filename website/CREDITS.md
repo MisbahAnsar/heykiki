@@ -14,4 +14,4 @@
 - Icons in `public/icons` belong to their owners and are shown only to say what HeyKiki works with. Apple app and setting
   icons, Spotify and Brave were rendered from macOS; Google Meet, Zoom and Microsoft Teams come from their App Store
   listings. `heykiki.png` and `heykiki-mark.png` are HeyKiki's own app icon.
-- **Free.ai** and **Cartesia** marks in `public/sponsors` are their official site favicons, used to credit the tools that power Kiki.
+- The **Cartesia** mark in `public/sponsors` is its official site favicon, used to credit the tools that power Kiki.

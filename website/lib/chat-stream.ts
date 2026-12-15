@@ -28,13 +28,22 @@ function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Model identifiers such as "Qwen/Qwen3-30B-A3B-Instruct", "qwen7b" or "qwen-vl", plus the configured model ids. */
+// The model, product and company behind Kiki, however the reply spaces or hyphenates them ("gpt-6-luna",
+// "GPT-6 Luna", "ChatGPT", "OpenAI"). Models often write a non-breaking hyphen, hence the dash list.
+const DASH = String.raw`[-\u2010-\u2015_\s]`
+const KNOWN_NAMES = [
+  String.raw`\b(?:openai\/)?gpt${DASH}?6(?:\.\d+)?(?:${DASH}(?:luna|sol|astra|terra))?(?:${DASH}\d{4}-\d{2}-\d{2})?\b`,
+  String.raw`\bchat${DASH}?gpt(?:${DASH}?\d+(?:\.\d+)?)?\b`,
+  String.raw`\bopen-?ai\b`,
+]
+
+/** The names a reply must not use for Kiki's model, plus the configured model ids. */
 export function modelNamePattern(extra: readonly string[] = []): RegExp {
-  const known = String.raw`\b(?:[A-Za-z0-9_-]+\/)?qwen[A-Za-z0-9_.-]*\d[A-Za-z0-9_.-]*|\bqwen-?vl\b`
   const names = [...new Set(extra.map((s) => s.trim()).filter((s) => s.length >= 4))]
     .sort((a, b) => b.length - a.length)
     .map((s) => `${/^\w/.test(s) ? '\\b' : ''}${escapeRegExp(s)}${/\w$/.test(s) ? '\\b' : ''}`)
-  return new RegExp([known, ...names].join('|'), 'gi')
+  // The general patterns go first: they also take a dated or vendor-prefixed id whole.
+  return new RegExp([...KNOWN_NAMES, ...names].join('|'), 'gi')
 }
 
 export type ChatStreamOptions = {
@@ -110,6 +119,8 @@ export function sanitizeChatStream(opts: ChatStreamOptions): TransformStream<Uin
       if (held >= LEAK_WINDOW - 1) { cut = i; break }
     }
     while (cut > 0 && !/\s/.test(pending[cut - 1])) cut--
+    // Never cut inside a name ("GPT-6 | Luna"): each half would get past the replacement.
+    for (const m of pending.matchAll(opts.modelNames)) if (m.index < cut && m.index + m[0].length > cut) cut = m.index
     if (cut <= 0) return
     sendText(pending.slice(0, cut))
     pending = pending.slice(cut)

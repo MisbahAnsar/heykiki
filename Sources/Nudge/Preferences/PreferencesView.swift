@@ -250,7 +250,7 @@ private struct PermissionsTab: View {
 
     /// Screen Recording sits beside Accessibility, the other half of "ask Kiki about what's in front of you".
     private static var kinds: [PermissionKind] {
-        let list = PermissionKind.setupOrder + PermissionKind.allCases.filter { !PermissionKind.setupOrder.contains($0) }
+        let list = PermissionKind.setupOrder + PermissionKind.allCases.filter { $0.isOffered && !PermissionKind.setupOrder.contains($0) }
         return list
     }
 

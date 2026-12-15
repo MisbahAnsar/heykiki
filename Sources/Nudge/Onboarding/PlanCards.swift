@@ -27,7 +27,7 @@ struct PlanCards: View {
                             "Typed chat and smart actions",
                             "Spotify and Apple Music",
                             "Focus timers and saved notes",
-                            "Ask about your screen or selection",
+                            "Ask about selected text",
                         ],
                      product: yearly ? PlanCatalog.basicYearly : PlanCatalog.basicMonthly)
                 card(tier: .pro,

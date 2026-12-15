@@ -4,9 +4,9 @@ import { LEAK_REPLY, LEAK_WINDOW, guardText, modelNamePattern, sanitizeChatStrea
 import { ASSIST_SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT, HISTORY_RULE, LEAK_WINDOWS, PRIVATE_RULE } from './chat.ts'
 
 const enc = new TextEncoder()
-const MODEL = 'Qwen/Qwen3-30B-A3B-Instruct'
+const MODEL = 'gpt-6-luna-2026-09-01'
 
-/** One provider event the way free.ai (vLLM) sends it, metadata and all. */
+/** One provider event, with more metadata than any provider should leak through. */
 function providerEvent(delta: Record<string, unknown>, finish: string | null = null): string {
   return `data: ${JSON.stringify({
     id: 'chatcmpl-a15d6967f29aa7b7', object: 'chat.completion.chunk', created: 1797262059, model: MODEL,
@@ -19,7 +19,7 @@ function textEvents(parts: string[]): string[] {
 }
 
 function opts(over: Partial<ChatStreamOptions> = {}): ChatStreamOptions {
-  return { tools: new Set(), leak: LEAK_WINDOWS, modelNames: modelNamePattern(['qwen7b', 'qwen-vl']), ...over }
+  return { tools: new Set(), leak: LEAK_WINDOWS, modelNames: modelNamePattern(['gpt-6-luna']), ...over }
 }
 
 async function run(events: string[], options = opts()): Promise<string> {
@@ -75,13 +75,13 @@ test('only text, tool calls and the finish reason go back: no model name, ids or
     providerEvent({}, 'stop'),
     'data: [DONE]\n\n',
   ])
-  assert.doesNotMatch(out, /qwen|chatcmpl|reasoning|system prompt|kv_transfer|token_ids|created/i)
+  assert.doesNotMatch(out, /gpt|chatcmpl|reasoning|system prompt|kv_transfer|token_ids|created/i)
   assert.deepEqual(asApp(out), { text: 'Hello there!', finish: 'stop', done: true, calls: [] })
 })
 
 test('model identifiers in the reply are replaced, even split across events', async () => {
-  const out = await run(textEvents(['I run on Qwen/Qw', 'en3-30B-A3B-Instruct, also called qwen7b, and look with qwen-vl. ', 'Qwen is a model family.']))
-  assert.equal(asApp(out).text, 'I run on Kiki, also called Kiki, and look with Kiki. Qwen is a model family.')
+  const out = await run(textEvents(['I run on openai/gpt-6-l', 'una, also called GPT-6 Luna, from OpenAI, like ChatGPT. ', 'A GPT is a kind of model.']))
+  assert.equal(asApp(out).text, 'I run on Kiki, also called Kiki, from Kiki, like Kiki. A GPT is a kind of model.')
   assert.equal(modelNamePattern(['llama-3.3-70b']).test('powered by Llama-3.3-70B today'), true)
 })
 
@@ -178,7 +178,7 @@ test('tool calls reach the app whole, once their arguments are complete', async 
     providerEvent({}, 'tool_calls'),
     'data: [DONE]\n\n',
   ], opts({ tools }))
-  assert.doesNotMatch(out, /qwen|reasoning/i)
+  assert.doesNotMatch(out, /gpt|reasoning/i)
   const app = asApp(out)
   assert.deepEqual(app.calls, [{ name: 'set_timer', args: '{"minutes": 5, "label": "Focus"}' }, { name: 'spotify_play', args: '{"query": "lofi"}' }])
   assert.equal(app.finish, 'tool_calls')

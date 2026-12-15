@@ -97,7 +97,7 @@ final class ProController: ObservableObject {
 
     // MARK: Speaking
 
-    /// Kiki speaks `text` in her own voice and no other. Limits: free app 5,000 characters a month; a trial key 20,000
+    /// Kiki speaks `text` in her own voice and no other. Limits: free app 5,000 characters a month; a trial key 10,000
     /// for the trial; a paid key has no cap on this Mac (the server enforces its limits). Over a limit (or with her voice switched off) she stays quiet; the text is still shown.
     /// Her voice is Pro. `sample` is the "Hear Kiki" button, where hearing it is how you decide.
     func say(_ text: String, sample: Bool = false) {

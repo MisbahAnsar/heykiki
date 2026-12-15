@@ -132,7 +132,7 @@ struct CommandPanelView: View {
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
-                eyeButton
+                if ScreenVision.isEnabled { eyeButton }
                 micButton
             }
             if model.panelThinking {
@@ -174,7 +174,8 @@ struct CommandPanelView: View {
                     .frame(maxHeight: .infinity)
             } else {
                 Text(model.panelSeeScreen ? "Kiki takes one picture of the window you were in when you press Return. It isn't saved."
-                     : "Ask about your screen or selected text, play a song, or save a note.")
+                     : ScreenVision.isEnabled ? "Ask about your screen or selected text, play a song, or save a note."
+                     : "Ask about selected text, play a song, or save a note.")
                     .font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.45))
             }
             if let left = actions.chatsLeft() {

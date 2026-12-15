@@ -11,10 +11,10 @@ enum ScreenGrabber {
     /// Developer testing: behave as if Screen Recording was never allowed.
     static var devDenied = false
 
-    static var isAllowed: Bool { !devDenied && CGPreflightScreenCaptureAccess() }
+    static var isAllowed: Bool { ScreenVision.isEnabled && !devDenied && CGPreflightScreenCaptureAccess() }
 
     /// Adds HeyKiki to the Screen Recording list (macOS shows its own prompt the first time) and opens that pane.
-    static func requestAccess() { _ = CGRequestScreenCaptureAccess() }
+    static func requestAccess() { if ScreenVision.isEnabled { _ = CGRequestScreenCaptureAccess() } }
 
     /// The "Turn on" button: macOS's prompt the first time, and the switch itself.
     static func openSettings() {

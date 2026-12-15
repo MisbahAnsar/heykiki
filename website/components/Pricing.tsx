@@ -15,8 +15,12 @@ import {
   PRO_YEARLY_CHECKOUT_URL,
   PRO_YEARLY_PRICE,
 } from '@/lib/site'
+import { DEFAULT_LIMITS } from '@/lib/limits'
 
 type Row = [string, boolean]
+
+const n = (v: number) => v.toLocaleString('en-US')
+const chats = (tier: 'basic' | 'pro') => `${n(DEFAULT_LIMITS[tier].chat.day)} AI chats a day, ${n(DEFAULT_LIMITS[tier].chat.month)} a month`
 
 const basic: Row[] = [
   ['command panel', true],
@@ -26,8 +30,8 @@ const basic: Row[] = [
   ['timers', true],
   ['notes & reminders', true],
   ['browser tabs', true],
-  ['ask about your screen or selected text', true],
-  ['daily AI limits', true],
+  ['ask about selected text', true],
+  [chats('basic'), true],
   ['voice in & out', false],
 ]
 const pro: Row[] = [
@@ -35,7 +39,7 @@ const pro: Row[] = [
   ['voice in & out', true],
   ['voice choice', true],
   ['spoken alerts', true],
-  ['much higher chat & screen limits', true],
+  [`much higher chat limits: ${chats('pro')}`, true],
   ['open apps & sites, type, send (asks first) & run shortcuts', true],
   ['rewrite, translate & draft replies', true],
   ['rules: say it once, it keeps working', true],

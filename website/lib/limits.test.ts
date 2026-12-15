@@ -1,12 +1,16 @@
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { DEFAULT_LIMITS, limitsFor, limitTier } from './limits.ts'
+import {
+  DEFAULT_LIMITS, DEFAULT_PREVIEW_VOICE_DAY, DEFAULT_PREVIEW_VOICE_GLOBAL_DAY, SCREEN_VISION_ENABLED,
+  limitsFor, limitTier, previewVoiceGlobalPerDay,
+} from './limits.ts'
 import { handleChat, type ChatDeps } from './chat-handler.ts'
 import { handleSpeak, type SpeakDeps } from './speak-handler.ts'
 import { handleUsage } from './usage-handler.ts'
 import { memoryUsageStore, type UsageStore } from './usage/store.ts'
 import { ipSubject, sha256, usageSubject } from './usage/meter.ts'
-import { CHAT_MAX_IMAGE_CHARS, FREEAI_CHAT_URL, ASSIST_SYSTEM_PROMPT, visionTargets } from './chat.ts'
+import { CHAT_MAX_IMAGE_CHARS, ASSIST_SYSTEM_PROMPT } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
 import { CHAT_TOOL_CATALOG } from './chat-tools.ts'
 
@@ -38,7 +42,7 @@ function world(tier: keyof typeof who, env: Record<string, string> = {}) {
       sent.push({ url, auth: String((init?.headers as Record<string, string>).Authorization ?? ''), body: JSON.parse(String(init?.body)) })
       return sse()
     }) as typeof fetch,
-    env: { FREEAI_API_KEY: 'free-test-key', CARTESIA_API_KEY: 'c', CARTESIA_VOICE_ID: 'v', ...env },
+    env: { OPENAI_API_KEY: 'openai-test-key', CARTESIA_API_KEY: 'c', CARTESIA_VOICE_ID: 'v', ...env },
     usage: store,
     now: time.now,
   }
@@ -66,64 +70,98 @@ async function send(w: ReturnType<typeof world>, n: number, body: unknown) {
   }
 }
 
+/** A day's worth of voice in the longest lines the server takes, so exactly `chars` characters are spent. */
+async function speak(w: ReturnType<typeof world>, chars: number) {
+  for (let left = chars; left > 0; left -= 600) {
+    const res = await handleSpeak(speakReq('a'.repeat(Math.min(600, left))), w.speak)
+    assert.equal(res.status, 200, `${chars - left} characters in`)
+    await res.body?.cancel()
+    w.time.advance(5_000)
+  }
+}
+
+const used = async (w: ReturnType<typeof world>) =>
+  (await (await handleUsage(new Request('http://localhost/api/usage', { headers: { 'x-heykiki-license': KEY } }), { ...w.speak, env: w.chat.env })).json()) as {
+    plan: string; trial: boolean; buckets: Record<'chat' | 'vision' | 'voice', { day: { used: number; limit: number }; month: { used: number; limit: number } }>
+  }
+
+async function refusal(res: Response) {
+  assert.equal(res.status, 429)
+  return await res.json() as { code: string; bucket: string; period: string; plan: string; remaining: number; resetAt: string; error: string }
+}
+
 test('default limits', () => {
-  assert.deepEqual(DEFAULT_LIMITS.basic, { chat: { day: 60, month: 1000 }, vision: { day: 15, month: 200 }, voice: { day: 0, month: 0 } })
-  assert.deepEqual(DEFAULT_LIMITS.pro, { chat: { day: 200, month: 3000 }, vision: { day: 50, month: 600 }, voice: { day: 15_000, month: 150_000 } })
-  assert.equal(DEFAULT_LIMITS.trial.chat.day, 60)
-  assert.equal(DEFAULT_LIMITS.trial.vision.day, 20)
-  assert.equal(DEFAULT_LIMITS.trial.voice.day, 6_000)
+  const off = { day: 0, month: 0 }
+  assert.deepEqual(DEFAULT_LIMITS.basic, { chat: { day: 80, month: 1500 }, vision: off, voice: off })
+  assert.deepEqual(DEFAULT_LIMITS.pro, { chat: { day: 250, month: 3000 }, vision: off, voice: { day: 2_000, month: 35_000 } })
+  assert.deepEqual(DEFAULT_LIMITS.trial, { chat: { day: 60, month: 420 }, vision: off, voice: { day: 1_500, month: 10_000 } })
+  assert.equal(DEFAULT_PREVIEW_VOICE_DAY, 5_000)
+  assert.equal(DEFAULT_PREVIEW_VOICE_GLOBAL_DAY, 20_000)
+  assert.equal(SCREEN_VISION_ENABLED, false)
   assert.equal(limitTier('pro', true), 'trial')
   assert.equal(limitTier('basic', false), 'basic')
   assert.equal(limitTier('none', false), null)
 })
 
-test('env vars override limits; Basic voice stays off', () => {
-  const env = { LIMIT_PRO_CHAT_DAY: '5', LIMIT_BASIC_VOICE_DAY: '900', LIMIT_TRIAL_VISION_MONTH: 'junk' }
+test('a LIMIT_* env var wins over the default; Basic voice and paused screen vision stay off', () => {
+  const env = { LIMIT_PRO_CHAT_DAY: '5', LIMIT_PRO_VOICE_MONTH: '150000', LIMIT_BASIC_VOICE_DAY: '900', LIMIT_PRO_VISION_DAY: '50', LIMIT_TRIAL_CHAT_MONTH: 'junk', LIMIT_PREVIEW_VOICE_GLOBAL_DAY: '100000' }
   assert.equal(limitsFor('pro', env).chat.day, 5)
+  assert.equal(limitsFor('pro', env).voice.month, 150_000)
   assert.equal(limitsFor('basic', env).voice.day, 0)
-  assert.equal(limitsFor('trial', env).vision.month, DEFAULT_LIMITS.trial.vision.month)
+  assert.equal(limitsFor('pro', env).vision.day, 0)
+  assert.equal(limitsFor('trial', env).chat.month, DEFAULT_LIMITS.trial.chat.month)
+  assert.equal(previewVoiceGlobalPerDay(env), 100_000)
+  assert.equal(previewVoiceGlobalPerDay({}), 20_000)
 })
 
 for (const tier of ['basic', 'pro', 'trial'] as const) {
   const caps = DEFAULT_LIMITS[tier]
 
-  test(`${tier}: ${caps.chat.day} chats a day, then 429, and midnight resets`, async () => {
+  test(`${tier}: chat ${caps.chat.day + 1} in a day is refused, and midnight UTC resets`, async () => {
     const w = world(tier)
     await send(w, caps.chat.day, { prompt: 'Hi' })
-    const res = await handleChat(chatReq({ prompt: 'Hi' }), w.chat)
-    assert.equal(res.status, 429)
-    const body = await res.json() as Record<string, unknown>
-    assert.equal(body.code, 'limit_reached')
-    assert.equal(body.bucket, 'chat')
-    assert.equal(body.period, 'day')
-    assert.equal(body.plan, tier)
-    assert.equal(body.remaining, 0)
+    const body = await refusal(await handleChat(chatReq({ prompt: 'Hi' }), w.chat))
+    assert.deepEqual([body.code, body.bucket, body.period, body.plan, body.remaining], ['limit_reached', 'chat', 'day', tier, 0])
     assert.equal(body.resetAt, '2026-12-14T00:00:00.000Z')
-    assert.equal(typeof body.error, 'string')
+    assert.match(body.error, /Daily chat/)
     w.time.advance(24 * 3600 * 1000)
     await send(w, 1, { prompt: 'Hi' })
   })
 
-  test(`${tier}: ${caps.vision.day} screen questions a day, counted apart from chat`, async () => {
-    const w = world(tier)
-    await send(w, caps.vision.day, { prompt: 'What is this?', image: IMAGE })
-    const res = await handleChat(chatReq({ prompt: 'What is this?', image: IMAGE }), w.chat)
-    assert.equal(res.status, 429)
-    assert.equal(((await res.json()) as { bucket: string }).bucket, 'vision')
-    await send(w, 1, { prompt: 'Text still works' })
+  test(`${tier}: chat ${caps.chat.month + 1} in a month is refused until the next month`, async () => {
+    // The day cap is raised out of the way, so only the default month cap is under test.
+    const w = world(tier, { [`LIMIT_${tier.toUpperCase()}_CHAT_DAY`]: String(caps.chat.month + 10) })
+    await send(w, caps.chat.month, { prompt: 'Hi' })
+    const body = await refusal(await handleChat(chatReq({ prompt: 'Hi' }), w.chat))
+    assert.deepEqual([body.bucket, body.period], ['chat', 'month'])
+    assert.equal(body.resetAt, '2027-01-01T00:00:00.000Z')
+    assert.match(body.error, /Monthly chat/)
   })
 }
 
-test('monthly cap blocks until the next month', async () => {
-  const w = world('basic', { LIMIT_BASIC_CHAT_MONTH: '3' })
-  await send(w, 3, { prompt: 'Hi' })
-  const res = await handleChat(chatReq({ prompt: 'Hi' }), w.chat)
-  assert.equal(res.status, 429)
-  const body = await res.json() as { period: string; resetAt: string; error: string }
-  assert.equal(body.period, 'month')
-  assert.equal(body.resetAt, '2027-01-01T00:00:00.000Z')
-  assert.match(body.error, /Monthly/)
-})
+for (const tier of ['pro', 'trial'] as const) {
+  const caps = DEFAULT_LIMITS[tier].voice
+
+  test(`${tier} voice: refused past ${caps.day} characters a day`, async () => {
+    const w = world(tier)
+    await speak(w, caps.day)
+    const body = await refusal(await handleSpeak(speakReq('a'), w.speak))
+    assert.deepEqual([body.code, body.bucket, body.period, body.remaining], ['limit_reached', 'voice', 'day', 0])
+  })
+
+  test(`${tier} voice: refused past ${caps.month} characters a month`, async () => {
+    // Early in the month, so a new day can be started as often as the month cap needs.
+    const w = world(tier)
+    w.time.advance(-12 * 24 * 3600 * 1000)
+    for (let left = caps.month; left > 0; left -= caps.day) {
+      await speak(w, Math.min(left, caps.day))
+      w.time.advance(24 * 3600 * 1000)
+    }
+    const body = await refusal(await handleSpeak(speakReq('a'), w.speak))
+    assert.deepEqual([body.bucket, body.period], ['voice', 'month'])
+    assert.match(body.error, /Monthly voice/)
+  })
+}
 
 test('burst: the 13th request within a minute is refused', async () => {
   const w = world('pro')
@@ -135,21 +173,21 @@ test('burst: the 13th request within a minute is refused', async () => {
   await send(w, 1, { prompt: 'Hi' })
 })
 
-test('oversized image is 413 and costs nothing', async () => {
+test('oversized or malformed images are still refused and cost nothing', async () => {
   const w = world('basic')
   const big = `data:image/jpeg;base64,${'A'.repeat(CHAT_MAX_IMAGE_CHARS)}`
   const res = await handleChat(chatReq({ prompt: 'Hi', image: big }), w.chat)
   assert.equal(res.status, 413)
-  assert.equal(w.sent.length, 0)
   const bad = await handleChat(chatReq({ prompt: 'Hi', image: 'https://example.com/a.png' }), w.chat)
   assert.equal(bad.status, 400)
   const huge = await handleChat(chatReq({ prompt: 'Hi' }, { 'content-length': '2000000' }), w.chat)
   assert.equal(huge.status, 413)
-  await send(w, DEFAULT_LIMITS.basic.vision.day, { prompt: 'What is this?', image: IMAGE })
+  assert.equal(w.sent.length, 0)
+  assert.equal((await used(w)).buckets.chat.day.used, 0)
 })
 
 test('a failed upstream call is not counted', async () => {
-  const w = world('basic', { LIMIT_BASIC_VISION_DAY: '1' })
+  const w = world('basic', { LIMIT_BASIC_CHAT_DAY: '1' })
   const ok = w.chat.fetch
   w.chat.fetch = (async () => new Response('no', { status: 500 })) as typeof fetch
   assert.equal((await handleChat(chatReq({ prompt: 'What is this?', image: IMAGE }), w.chat)).status, 502)
@@ -157,76 +195,54 @@ test('a failed upstream call is not counted', async () => {
   await send(w, 1, { prompt: 'What is this?', image: IMAGE })
 })
 
-test('screen request: vision model, image part, context, capped reply, no tools', async () => {
+test('screen vision paused: a picture is never sent on, and the request is counted as chat', async () => {
   const w = world('pro')
   const tool = { type: 'function', function: { name: 'open_url', parameters: { type: 'object' } } }
-  const context = { app: 'Safari', window: 'Invoice', selection: 'total due', extra: 'dropped' }
-  await (await handleChat(chatReq({ prompt: 'explain this', image: IMAGE, context, tools: [tool] }), w.chat)).body?.cancel()
-  const [{ url, body }] = w.sent
-  assert.equal(url, FREEAI_CHAT_URL)
-  assert.equal(body.model, 'qwen-vl')
-  assert.equal(body.max_tokens, 500)
+  const context = { app: 'Safari', window: 'Invoice', extra: 'dropped' }
+  await send(w, 1, { prompt: 'explain this', image: IMAGE, context, tools: [tool] })
+  const [{ url, auth, body }] = w.sent
+  assert.equal(url, 'https://api.openai.com/v1/chat/completions')
+  assert.equal(auth, 'Bearer openai-test-key')
+  assert.equal(body.model, 'gpt-6-luna')
+  assert.equal(body.max_completion_tokens, 500)
   assert.equal(body.tools, undefined)
   assert.equal(body.messages[0].content, ASSIST_SYSTEM_PROMPT)
-  assert.equal(body.messages[1].content[1].image_url.url, IMAGE)
-  const text = body.messages[1].content[0].text as string
+  // Words only: no picture anywhere in what left the server.
+  assert.equal(typeof body.messages[1].content, 'string')
+  assert.doesNotMatch(JSON.stringify(body), /image_url|data:image|AAAAAAAAAA/)
+  const text = body.messages[1].content as string
   assert.match(text, /App: Safari/)
-  assert.match(text, /total due/)
   assert.match(text, /explain this$/)
   assert.doesNotMatch(text, /dropped/)
+  const { buckets } = await used(w)
+  assert.deepEqual([buckets.chat.day.used, buckets.chat.month.used], [1, 1])
+  assert.deepEqual([buckets.vision.day.used, buckets.vision.day.limit, buckets.vision.month.used, buckets.vision.month.limit], [0, 0, 0, 0])
 })
 
-test('an app from before screen vision works as before', async () => {
+test('a picture request stops at the chat cap, not a screen cap', async () => {
+  const w = world('basic', { LIMIT_BASIC_CHAT_DAY: '1' })
+  await send(w, 1, { prompt: 'What is this?', image: IMAGE })
+  assert.equal((await refusal(await handleChat(chatReq({ prompt: 'What is this?', image: IMAGE }), w.chat))).bucket, 'chat')
+})
+
+test('selected text still uses the screen-and-selection prompt, without tools', async () => {
   const w = world('pro')
   const tool = { type: 'function', function: { name: 'open_url', parameters: { type: 'object' } } }
-  await (await handleChat(chatReq({ prompt: 'open example.com', tools: [tool] }), w.chat)).body?.cancel()
+  await send(w, 1, { prompt: 'fix this', context: { selection: 'teh end' }, tools: [tool] })
+  const [{ body }] = w.sent
+  assert.equal(body.messages[0].content, ASSIST_SYSTEM_PROMPT)
+  assert.equal(body.tools, undefined)
+  assert.match(body.messages[1].content as string, /teh end/)
+})
+
+test('a plain request from the app: words, tools and the 400 token cap', async () => {
+  const w = world('pro')
+  const tool = { type: 'function', function: { name: 'open_url', parameters: { type: 'object' } } }
+  await send(w, 1, { prompt: 'open example.com', tools: [tool] })
   const [{ body }] = w.sent
   assert.equal(body.messages[1].content, 'open example.com')
-  assert.equal(body.max_tokens, 400)
+  assert.equal(body.max_completion_tokens, 400)
   assert.deepEqual(body.tools, CHAT_TOOL_CATALOG.filter((t) => t.function.name === 'open_url'))
-})
-
-test('vision model and fallback provider come from the environment', async () => {
-  assert.equal(visionTargets({ FREEAI_API_KEY: 'f', FREE_AI_VISION_MODEL: 'qwen25-vl' })[0].model, 'qwen25-vl')
-  assert.equal(visionTargets({ FREEAI_API_KEY: 'f', VISION_MODEL: 'qwen25-vl' })[0].model, 'qwen25-vl')
-  const two = visionTargets({ FREEAI_API_KEY: 'f', VISION_API_URL: 'https://vision.example/v1/chat/completions', VISION_API_KEY: 'o', VISION_MODEL: 'big-eyes' })
-  assert.deepEqual(two.map((t) => [t.model, t.key]), [['qwen-vl', 'f'], ['big-eyes', 'o']])
-  assert.equal(visionTargets({ FREEAI_API_KEY: 'f', VISION_API_URL: 'http://plain.example', VISION_API_KEY: 'o' }).length, 1)
-
-  const w = world('pro', { VISION_API_URL: 'https://vision.example/v1/chat/completions', VISION_API_KEY: 'other-key', VISION_MODEL: 'big-eyes' })
-  const calls: string[] = []
-  w.chat.fetch = (async (url: string, init?: RequestInit) => {
-    calls.push(`${url} ${(init?.headers as Record<string, string>).Authorization}`)
-    return url === FREEAI_CHAT_URL ? new Response('down', { status: 503 }) : sse()
-  }) as typeof fetch
-  const res = await handleChat(chatReq({ prompt: 'What is this?', image: IMAGE }), w.chat)
-  assert.equal(res.status, 200)
-  assert.deepEqual(calls, [`${FREEAI_CHAT_URL} Bearer free-test-key`, 'https://vision.example/v1/chat/completions Bearer other-key'])
-})
-
-test('Pro voice: 15,000 characters a day', async () => {
-  const w = world('pro')
-  for (let i = 0; i < 25; i++) {
-    const res = await handleSpeak(speakReq('a'.repeat(600)), w.speak)
-    assert.equal(res.status, 200, `reply ${i + 1}`)
-    await res.body?.cancel()
-    w.time.advance(5_000)
-  }
-  const res = await handleSpeak(speakReq('a'), w.speak)
-  assert.equal(res.status, 429)
-  const body = await res.json() as Record<string, unknown>
-  assert.equal(body.code, 'limit_reached')
-  assert.equal(body.bucket, 'voice')
-  assert.equal(body.remaining, 0)
-})
-
-test('trial voice: 6,000 characters a day', async () => {
-  const w = world('trial')
-  for (let i = 0; i < 10; i++) {
-    await (await handleSpeak(speakReq('a'.repeat(600)), w.speak)).body?.cancel()
-    w.time.advance(5_000)
-  }
-  assert.equal((await handleSpeak(speakReq('a'), w.speak)).status, 429)
 })
 
 test('Basic voice is still 402, and a failed voice call is not counted', async () => {
@@ -326,15 +342,27 @@ test('usage summary counts by a hash of the key, never the key', async () => {
   const get = new Request('http://localhost/api/usage', { headers: { 'x-heykiki-license': KEY } })
   const res = await handleUsage(get, { ...w.speak, env: {} })
   assert.equal(res.status, 200)
-  const body = await res.json() as { plan: string; trial: boolean; buckets: Record<string, { day: { used: number; limit: number }; month: { used: number } }> }
+  const body = await res.json() as { plan: string; trial: boolean; buckets: Record<string, { day: { used: number; limit: number }; month: { used: number; limit: number } }> }
   assert.equal(body.plan, 'pro')
   assert.equal(body.trial, false)
-  assert.deepEqual([body.buckets.chat.day.used, body.buckets.chat.day.limit], [2, 200])
-  assert.equal(body.buckets.vision.month.used, 1)
+  assert.deepEqual([body.buckets.chat.day.used, body.buckets.chat.day.limit], [3, 250])
+  assert.deepEqual([body.buckets.chat.month.used, body.buckets.chat.month.limit], [3, 3000])
+  assert.deepEqual([body.buckets.voice.day.limit, body.buckets.voice.month.limit], [2000, 35_000])
+  assert.deepEqual([body.buckets.vision.day.used, body.buckets.vision.day.limit, body.buckets.vision.month.used], [0, 0, 0])
   assert.equal(body.buckets.voice.day.used, 0)
   const subject = usageSubject(who.pro, '1.2.3.4')
   assert.match(subject, /^[0-9a-f]{64}$/)
   assert.ok(!subject.includes(KEY))
   const anonymous = await handleUsage(new Request('http://localhost/api/usage'), { ...w.speak, env: {} })
   assert.equal(anonymous.status, 401)
+})
+
+test('the Mac app carries the same numbers, day and month', () => {
+  const swift = readFileSync(new URL('../../Sources/NudgeCore/Plan.swift', import.meta.url), 'utf8')
+  const app = (name: string) => Number(new RegExp(`static let ${name} = ([0-9_]+)`).exec(swift)?.[1].replaceAll('_', ''))
+  for (const [tier, limits] of Object.entries(DEFAULT_LIMITS)) {
+    assert.deepEqual([app(`${tier}ChatPerDay`), app(`${tier}ChatPerMonth`)], [limits.chat.day, limits.chat.month], `${tier} chat`)
+    if (tier === 'basic') continue
+    assert.deepEqual([app(`${tier}VoicePerDay`), app(`${tier}VoicePerMonth`)], [limits.voice.day, limits.voice.month], `${tier} voice`)
+  }
 })

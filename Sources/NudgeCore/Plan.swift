@@ -36,11 +36,22 @@ public enum PlanCatalog {
     public static let proMonthlyPrice = "14.99"
     public static let proYearlyPrice = "144"
 
-    /// Daily limits the server enforces (website/lib/limits.ts holds the same numbers and the monthly ones).
-    public static let basicChatPerDay = 60
-    public static let proChatPerDay = 200
-    public static let basicVisionPerDay = 15
-    public static let proVisionPerDay = 50
+    /// The limits the server enforces, a day and a month, counted in UTC (website/lib/limits.ts holds the same numbers;
+    /// its tests compare the two). Chats are cloud requests; voice is characters spoken. Requests answered on the Mac
+    /// are never counted.
+    public static let basicChatPerDay = 80
+    public static let basicChatPerMonth = 1_500
+    public static let proChatPerDay = 250
+    public static let proChatPerMonth = 3_000
+    public static let trialChatPerDay = 60
+    public static let trialChatPerMonth = 420
+    public static let proVoicePerDay = 2_000
+    public static let proVoicePerMonth = 35_000
+    public static let trialVoicePerDay = 1_500
+    public static let trialVoicePerMonth = 10_000
+    /// Screen vision is paused (`ScreenVision.isEnabled`): no plan has any.
+    public static let basicVisionPerDay = 0
+    public static let proVisionPerDay = 0
 
     /// Resolve a tier from Dodo product id, metadata `plan`, entitlement name, and whether this Mac already had Pro.
     public static func resolve(productID: String?, metadataPlan: String?, entitlement: String?,

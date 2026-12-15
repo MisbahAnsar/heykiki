@@ -133,7 +133,7 @@ test('events: whitelist, shape and limits', () => {
   assert.ok(c); assert.equal(c.device, null); assert.equal(c.country, null); assert.equal(c.name, 'download:hero')
   assert.equal(sanitizeEvent({ type: 'click', name: 'Download Now!', path: '/' }, ctx), null)      // names are stable ids, not text
   assert.equal(sanitizeEvent({ type: 'click', name: 'a:b c', path: '/' }, ctx), null)
-  assert.equal(sanitizeEvent({ type: 'click', name: 'external:free-ai', detail: 'free.ai', path: '/' }, ctx)?.detail, 'free.ai')
+  assert.equal(sanitizeEvent({ type: 'click', name: 'external:openai', detail: 'openai.com', path: '/' }, ctx)?.detail, 'openai.com')
   assert.equal(sanitizeEvent({ type: 'click', name: 'external:x', detail: 'https://x.com/?a=b', path: '/' }, ctx)?.detail, null)
   assert.equal(sanitizeEvent({ type: 'scroll', value: 50, path: '/' }, ctx)?.value, 50)
   assert.equal(sanitizeEvent({ type: 'scroll', value: 51, path: '/' }, ctx), null)

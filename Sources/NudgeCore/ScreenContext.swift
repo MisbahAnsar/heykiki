@@ -5,6 +5,16 @@ import ImageIO
 // What Kiki may look at when you ask about "this": your screen (one picture, only when you ask), the selected
 // text and the app in front. Everything here is pure, so it can be tested without any permission.
 
+// MARK: - Screen vision, paused
+
+/// Screen questions are paused to keep costs down. While false nothing captures the screen, "See screen" and ⌃⌥S are
+/// gone, and Screen Recording isn't asked for; selected text works as before. To bring them back, set this to true
+/// and follow the note at SCREEN_VISION_ENABLED in website/lib/limits.ts.
+public enum ScreenVision {
+    public static let isEnabled = false
+    public static let pausedMessage = "Screen questions are paused for now."
+}
+
 // MARK: - Does this request point at something?
 
 public enum ScreenAsk {
@@ -167,28 +177,42 @@ public struct ScreenPlan: Equatable, Sendable {
     public var capture: Bool
     /// The request needed a picture and macOS has not allowed it: answer from text and offer to turn it on.
     public var needsAccess: Bool
+    /// The request needed a picture while screen questions are paused: answer from text and say so.
+    public var paused: Bool
 
-    public init(capture: Bool, needsAccess: Bool) { self.capture = capture; self.needsAccess = needsAccess }
+    public init(capture: Bool, needsAccess: Bool, paused: Bool = false) { self.capture = capture; self.needsAccess = needsAccess; self.paused = paused }
 
     /// `asked`: the "See screen" button or shortcut was used.
-    public static func decide(need: ScreenAsk.Need, asked: Bool, permitted: Bool, hasSelection: Bool) -> ScreenPlan {
+    public static func decide(need: ScreenAsk.Need, asked: Bool, permitted: Bool, hasSelection: Bool,
+                              enabled: Bool = ScreenVision.isEnabled) -> ScreenPlan {
         let wants = asked || need == .screen || (need == .pointed && !hasSelection)
+        guard enabled else { return ScreenPlan(capture: false, needsAccess: false, paused: wants) }
         return ScreenPlan(capture: wants && permitted, needsAccess: wants && !permitted)
     }
 
     /// Added to the question when the picture could not be taken, so Kiki doesn't pretend to see.
     public static let blindNote = "(There is no screenshot this time, so you cannot see my screen. Do not say or imply that you can; answer from the text you have, or say you need screen access.) "
     public static let enablePrompt = "Turn on Screen Recording so Kiki can see your screen when you ask."
+    /// The same for a question about the screen while screen questions are paused.
+    public static let pausedNote = "(Screen questions are paused, so you cannot see my screen. Do not say or imply that you can; answer from the text you have, or say screen questions are paused.) "
 
     /// Under an answer given without a picture: says what Kiki used instead, so an answer built from a window title
     /// never looks as if she saw the screen.
     public static func blindNotice(context fields: [String: String]) -> String {
+        "I couldn't see your screen, so I answered from \(answeredFrom(fields)). Turn on Screen Recording so Kiki can see it."
+    }
+
+    /// The same while screen questions are paused.
+    public static func pausedNotice(context fields: [String: String]) -> String {
+        "\(ScreenVision.pausedMessage) I answered from \(answeredFrom(fields)); select text first to ask about it."
+    }
+
+    private static func answeredFrom(_ fields: [String: String]) -> String {
         var used: [String] = []
         if fields["selection"] != nil { used.append("the text you selected") }
         if fields["url"] != nil || fields["title"] != nil { used.append("the page's title and address") }
         else if fields["window"] != nil { used.append("the window's title") }
-        let from = used.isEmpty ? "your question alone" : used.joined(separator: " and ")
-        return "I couldn't see your screen, so I answered from \(from). Turn on Screen Recording so Kiki can see it."
+        return used.isEmpty ? "your question alone" : used.joined(separator: " and ")
     }
 }
 
@@ -245,6 +269,9 @@ public enum ScreenImage {
 
 /// A plain sentence for every refusal, so a raw error is never shown.
 public enum ServerRefusal {
+    /// The server has no model key yet (/api/chat answers 503).
+    public static let chatNotConfigured = "Kiki's cloud chat isn't set up yet. Commands on your Mac still work."
+
     public static func message(status: Int, body: Data, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
         let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         if status == 429, o["code"] as? String == "limit_reached" {
@@ -254,6 +281,7 @@ public enum ServerRefusal {
         if status == 502 || status == 503, (o["error"] as? String)?.hasPrefix("license check unavailable") == true {
             return LicenseAPI.checkUnavailable
         }
+        if status == 503, o["error"] as? String == "chat is not configured" { return chatNotConfigured }
         switch status {
         case 429: return "Kiki is busy right now. Try again in a moment."
         case 402, 403: return "Your license key doesn't include this. Check it in Settings \u{203A} Pro."
@@ -326,7 +354,8 @@ public struct UsageReport: Equatable, Sendable {
             return Count(used: used, limit: limit)
         }
         let rows = [("chat", "AI chats"), ("vision", "Screen vision"), ("voice", "Voice characters")].compactMap { id, title -> Row? in
-            guard let b = buckets[id] as? [String: Any], let day = count(b["day"]), let month = count(b["month"]), day.limit > 0 else { return nil }
+            guard id != "vision" || ScreenVision.isEnabled,
+                  let b = buckets[id] as? [String: Any], let day = count(b["day"]), let month = count(b["month"]), day.limit > 0 else { return nil }
             return Row(id: id, title: title, today: day, month: month)
         }
         return rows.isEmpty ? nil : UsageReport(plan: plan, trial: o["trial"] as? Bool ?? false, rows: rows)

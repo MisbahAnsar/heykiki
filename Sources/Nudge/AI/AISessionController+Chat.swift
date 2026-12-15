@@ -27,42 +27,60 @@ extension AISessionController {
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
             let refusal = RefusalBox()
             let turnTimedOut = FlagBox()
-            let turn = await s.cloudTurn(prompt: prompt, refusal: refusal, timedOut: turnTimedOut)
-            // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
-            try Task.checkCancellation()
+            var turn: CloudChatResult?
             var reply: String?
             var acted = false
-            if let turn {
-                acted = turn.didAct
-                let cleaned = ChatPrompt.clean(turn.text)
-                if !cleaned.isEmpty { reply = cleaned }
-                else if let said = turn.toolSpoken, !said.isEmpty { reply = said }
-                // A list or a question is the answer: never talk over it with a second model.
-                if let list = turn.asked.choices { reply = KikiChoices.intro(list.title.lowercased()); acted = true }
-                else if let offer = turn.asked.offer { reply = offer.question(); acted = true }
+
+            // Simple things stay on this Mac, where Apple Intelligence can take them: free, and never counted.
+            let onDevice = await AppleOnDeviceProvider().availability().isAvailable
+            let route = ChatRouting.route(question, hasHistory: !s.chat.recent().isEmpty, onDeviceAvailable: onDevice)
+            if route.classify, let done = await s.deviceCommand(question) {
+                reply = done
+                acted = true
+                s.lastPlanSource = "device-command"
+            } else if route.answerOnDevice, let said = await s.onDeviceReply(instructions: ChatPrompt.instructions, prompt: prompt),
+                      !ChatRouting.isNoAnswer(said) {
+                reply = ChatPrompt.clean(said)
+                s.lastPlanSource = "chat-device"
             }
-            if reply == nil || (reply?.isEmpty == true && !acted) {
-                if let local = await s.fallbackLocalAction(question) {
-                    reply = local
-                    acted = true
-                } else if let classified = await s.fallbackClassifiedAction(question) {
-                    reply = classified
-                    acted = true
-                    s.lastPlanSource = "pro-model"
-                } else {
-                    s.lastPlanSource = "chat-apple"
-                    let apple = AppleOnDeviceProvider()
-                    if (await apple.availability()).isAvailable {
-                        reply = ChatPrompt.clean(try await apple.complete(instructions: ChatPrompt.instructions, prompt: prompt))
-                    } else if availability.isAvailable {
-                        if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
-                        reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+            // Stopped by "Hey Kiki" while waiting: don't go on to ask the server.
+            try Task.checkCancellation()
+
+            if reply == nil {
+                turn = await s.cloudTurn(prompt: prompt, refusal: refusal, timedOut: turnTimedOut)
+                // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
+                try Task.checkCancellation()
+                if let turn {
+                    acted = turn.didAct
+                    let cleaned = ChatPrompt.clean(turn.text)
+                    if !cleaned.isEmpty { reply = cleaned }
+                    else if let said = turn.toolSpoken, !said.isEmpty { reply = said }
+                    // A list or a question is the answer: never talk over it with a second model.
+                    if let list = turn.asked.choices { reply = KikiChoices.intro(list.title.lowercased()); acted = true }
+                    else if let offer = turn.asked.offer { reply = offer.question(); acted = true }
+                }
+                if reply == nil || (reply?.isEmpty == true && !acted) {
+                    if let local = await s.fallbackLocalAction(question) {
+                        reply = local
+                        acted = true
+                    } else if !route.classify, let classified = await s.fallbackClassifiedAction(question) {
+                        reply = classified
+                        acted = true
+                        s.lastPlanSource = "pro-model"
+                    } else {
+                        s.lastPlanSource = "chat-apple"
+                        if onDevice {
+                            reply = await s.onDeviceReply(instructions: ChatPrompt.instructions, prompt: prompt).map(ChatPrompt.clean)
+                        } else if availability.isAvailable {
+                            if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
+                            reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+                        }
                     }
                 }
             }
             try Task.checkCancellation()
-            // Out of chats for today: commands and the on-device model still work, and the card says why.
-            let limit = refusal.message.flatMap { ServerRefusal.isLimit($0) ? $0 : nil }
+            // Out of chats, or the server's chat isn't set up: commands and the on-device model still work, and the card says why.
+            let limit = refusal.message.flatMap { ServerRefusal.isLimit($0) || $0 == ServerRefusal.chatNotConfigured ? $0 : nil }
             guard var reply, !reply.isEmpty else {
                 if let limit { throw StepFailure(message: limit, recoverable: false) }
                 // Say what the server said (busy, licence, too big) rather than a reason-less failure.
@@ -206,14 +224,44 @@ extension AISessionController {
         return await performIntent(intent)
     }
 
-    /// Offline only: the on-device classifier for rephrased commands the keyword parser missed.
-    fileprivate func fallbackClassifiedAction(_ question: String) async -> String? {
-        guard IntentClassifier.mightBeCommand(question) else { return nil }
-        let apple = AppleOnDeviceProvider()
-        guard (await apple.availability()).isAvailable else { return nil }
-        guard let reply = try? await apple.complete(instructions: IntentClassifier.instructions, prompt: IntentClassifier.prompt(utterance: question)),
+    /// The on-device model's reply, or nil when it fails, trips a guardrail or takes too long: a request never hangs
+    /// on it. Only call this where Apple Intelligence is available.
+    fileprivate func onDeviceReply(instructions: String, prompt: String, within seconds: Double = 10) async -> String? {
+        await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+            let first = OnceFlag()
+            let work = Task {
+                let reply = try? await AppleOnDeviceProvider().complete(instructions: instructions, prompt: prompt)
+                if first.claim() { done.resume(returning: reply) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if first.claim() {
+                    work.cancel()
+                    done.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    /// What the on-device classifier makes of a rephrased command the keyword parser missed.
+    private func classified(_ question: String) async -> ProIntent? {
+        guard IntentClassifier.mightBeCommand(question), await AppleOnDeviceProvider().availability().isAvailable,
+              let reply = await onDeviceReply(instructions: IntentClassifier.instructions, prompt: IntentClassifier.prompt(utterance: question)),
               let intent = IntentClassifier.parse(reply, utterance: question) else { return nil }
         lastClassifierReply = reply
+        return intent
+    }
+
+    /// Before the server is asked: a command this Mac can do itself (timer, app, site, note, reminder, volume, music).
+    /// Nil when it isn't one, or couldn't be done.
+    fileprivate func deviceCommand(_ question: String) async -> String? {
+        guard let intent = await classified(question), ChatRouting.classifierMayAct(intent, utterance: question) else { return nil }
+        return await performIntent(intent)
+    }
+
+    /// The server missed and this wasn't classified already: the same classifier, as a last try.
+    fileprivate func fallbackClassifiedAction(_ question: String) async -> String? {
+        guard let intent = await classified(question) else { return nil }
         return await performIntent(intent)
     }
 
@@ -248,6 +296,18 @@ private actor ToolRunBox {
     var lines: [String] = []
     func add(_ line: String?) { if let line, !line.isEmpty { lines.append(line) } }
     func joined() -> String? { lines.isEmpty ? nil : lines.joined(separator: " ") }
+}
+
+/// The first caller gets true, every later one false: whichever of a reply and its timeout comes first wins.
+private final class OnceFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
+    }
 }
 
 /// Set once from the stream task, read by the step.

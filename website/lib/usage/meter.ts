@@ -1,7 +1,7 @@
 // Turning a plan's limits into counters, and a full counter into the 429 the app understands.
 import { createHash, createHmac } from 'node:crypto'
 import { json } from '../http.ts'
-import type { Bucket, LimitTier, TierLimits } from '../limits.ts'
+import { SCREEN_VISION_ENABLED, type Bucket, type LimitTier, type TierLimits } from '../limits.ts'
 import type { Counter, UsageStore } from './store.ts'
 
 export type Period = 'minute' | 'day' | 'month'
@@ -19,7 +19,7 @@ type Env = Record<string, string | undefined>
  * key). Changing the secret only restarts the per-address counts.
  */
 export function ipSubject(ip: string, env: Env = process.env): string {
-  const secret = [env.IP_HASH_SECRET, env.SUPABASE_SECRET_KEY, env.CARTESIA_API_KEY, env.FREEAI_API_KEY]
+  const secret = [env.IP_HASH_SECRET, env.SUPABASE_SECRET_KEY, env.CARTESIA_API_KEY, env.OPENAI_API_KEY]
     .map((v) => (v ?? '').trim()).find((v) => v.length >= 16)
   const digest = secret
     ? createHmac('sha256', secret).update(`heykiki-ip:${ip}`).digest('hex')
@@ -90,8 +90,11 @@ export async function usageSummary(store: UsageStore, subject: string, limits: T
   const buckets: Bucket[] = ['chat', 'vision', 'voice']
   const keys = buckets.flatMap((b) => [`${b}:d:${dayKey(now)}`, `${b}:m:${monthKey(now)}`])
   const used = await store.read(subject, keys)
+  // While screen vision is paused it stays in the answer (apps up to 1.0.0 (15) read it) as 0 of 0, whatever was
+  // counted before the pause.
+  const count = (b: Bucket, n: number) => (b === 'vision' && !SCREEN_VISION_ENABLED ? 0 : n)
   return Object.fromEntries(buckets.map((b, i) => [b, {
-    day: { used: used[i * 2], limit: limits[b].day, resetAt: nextDay(now).toISOString() },
-    month: { used: used[i * 2 + 1], limit: limits[b].month, resetAt: nextMonth(now).toISOString() },
+    day: { used: count(b, used[i * 2]), limit: limits[b].day, resetAt: nextDay(now).toISOString() },
+    month: { used: count(b, used[i * 2 + 1]), limit: limits[b].month, resetAt: nextMonth(now).toISOString() },
   }])) as Record<Bucket, BucketUsage>
 }
