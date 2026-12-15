@@ -1,5 +1,6 @@
 import 'server-only'
-import { getAuthUser, currentUserIsOwner } from '@/lib/analytics/auth'
+import { getAuthUser } from '@/lib/analytics/auth'
+import { isOwner, ownerAllowlist } from '@/lib/analytics/allowlist'
 import { supabaseConfigured } from '@/lib/supabase/env'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -97,12 +98,18 @@ export async function loadAccount(): Promise<AccountView | null> {
 
   let site: SiteStats | null = null
   let siteLoaded = false
+  // Decided from the verified session user only (not the middleware header), so a forged header cannot unlock analytics.
+  const owner = isOwner(auth, ownerAllowlist())
+
   const admin = createAdminClient()
   if (admin) {
     try {
       const [profileRes, eventsRes] = await Promise.all([
         admin.from('profiles').select('plan, created_at, last_seen_at, email, full_name, avatar_url').eq('id', auth.id).maybeSingle(),
-        admin.from('analytics_events').select(EVENT_COLS).eq('user_id', auth.id).order('created_at', { ascending: false }).limit(500),
+        // Website analytics are owner-only: never read analytics_events for anyone else.
+        owner
+          ? admin.from('analytics_events').select(EVENT_COLS).eq('user_id', auth.id).order('created_at', { ascending: false }).limit(500)
+          : Promise.resolve({ data: null, error: { message: 'owner only' } }),
       ])
 
       const profile = profileRes.data as {
@@ -178,7 +185,7 @@ export async function loadAccount(): Promise<AccountView | null> {
     memberSince,
     lastSignIn,
     lastSeen,
-    isOwner: await currentUserIsOwner(),
+    isOwner: owner,
     site,
     siteLoaded,
     voice: { cap: voiceCap(plan), month: utcMonthLabel(now), daysLeft: daysLeftInUtcMonth(now) },

@@ -10,5 +10,5 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const account = await loadAccount()
   if (!account) redirect('/login')
   const preview = process.env.NODE_ENV === 'development' && (await searchParams).preview === '1'
-  return <AccountDashboard account={preview ? withPreviewStats(account) : account} />
+  return <AccountDashboard account={preview && account.isOwner ? withPreviewStats(account) : account} />
 }

@@ -116,7 +116,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
         { id: 'profile', label: 'Profile', href: '#profile', active: true },
         { id: 'plan', label: 'Plan', href: '#plan' },
         { id: 'mac', label: 'Mac app', href: '#mac' },
-        { id: 'activity', label: 'Activity', href: '#activity' },
+        ...(account.isOwner ? [{ id: 'activity', label: 'Activity', href: '#activity' }] : []),
         ...(account.isOwner ? [{ id: 'admin', label: 'Admin', href: '/admin' }] : []),
       ]}
       tools={
@@ -247,6 +247,7 @@ export function AccountDashboard({ account }: { account: AccountView }) {
           </Panel>
         </div>
 
+        {account.isOwner && (<>
         <section className="mt-8" aria-label="Website usage">
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h2 className="text-[13px] font-medium text-ink-3">Website, last 30 days</h2>
@@ -330,6 +331,8 @@ export function AccountDashboard({ account }: { account: AccountView }) {
             )}
           </Panel>
         </section>
+
+        </>)}
 
         <p className="mt-8 text-[13px] leading-[1.6] text-ink-3">
           This Google sign-in is for the website. Cancel, refunds or a lost license key:{' '}

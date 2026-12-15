@@ -11,7 +11,6 @@ export default function AccountLoading() {
         { id: 'profile', label: 'Profile', active: true },
         { id: 'plan', label: 'Plan' },
         { id: 'mac', label: 'Mac app' },
-        { id: 'activity', label: 'Activity' },
       ]}
     >
       <main className="mx-auto w-full max-w-[920px]" aria-busy="true">
