@@ -47,6 +47,7 @@ function deps(over: Partial<ChatDeps> = {}): ChatDeps {
     env: over.env ?? ({ OPENAI_API_KEY: 'test-key' } as Record<string, string | undefined>),
     usage: over.usage ?? memoryUsageStore(() => NOW.getTime()),
     now: over.now ?? (() => NOW),
+    requireShared: over.requireShared,
   }
 }
 
@@ -407,4 +408,131 @@ test('a name is not cut in two by the hold-back', async () => {
     const said = dataEvents(await res.text()).map((e) => e.choices[0].delta.content ?? '').join('')
     assert.doesNotMatch(said, /gpt|luna/i, `pad ${pad}`)
   }
+})
+
+// ---- Abuse: nobody can make the server call OpenAI more than the limits allow ----
+
+const licensed = (hash: string, instance = 'mac-1'): Entitlement => ({ ok: true, plan: 'pro', instance, keyHash: hash })
+
+test('a full daily limit never reaches OpenAI, however many requests come', async () => {
+  let called = 0
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k', LIMIT_PRO_CHAT_DAY: '3', LIMIT_BURST_PER_MINUTE: '1000' }
+  const statuses: number[] = []
+  for (let i = 0; i < 20; i++) {
+    const res = await handleChat(req({ prompt: 'Hi' }), deps({ env, usage, entitlementFor: async () => licensed('a'.repeat(64)),
+      fetch: async () => { called += 1; return mockUpstream(['x']) } }))
+    statuses.push(res.status)
+    if (res.status === 200) await res.text()
+  }
+  assert.equal(called, 3)
+  assert.deepEqual(statuses.slice(0, 3), [200, 200, 200])
+  assert.ok(statuses.slice(3).every((s) => s === 429))
+})
+
+test('a thousand requests at once still reach OpenAI only as often as the limit allows', async () => {
+  let called = 0
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k', LIMIT_PRO_CHAT_DAY: '7', LIMIT_BURST_PER_MINUTE: '1000' }
+  const results = await Promise.all(Array.from({ length: 1000 }, () => handleChat(req({ prompt: 'Hi' }), deps({
+    env, usage, entitlementFor: async () => licensed('b'.repeat(64)),
+    fetch: async () => { called += 1; return mockUpstream(['x']) },
+  }))))
+  await Promise.all(results.filter((r) => r.status === 200).map((r) => r.text()))
+  assert.equal(called, 7)
+  assert.equal(results.filter((r) => r.status === 200).length, 7)
+})
+
+test('the per-minute burst stops a flood before the daily limit', async () => {
+  let called = 0
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k' }
+  const results = await Promise.all(Array.from({ length: 100 }, () => handleChat(req({ prompt: 'Hi' }), deps({
+    env, usage, entitlementFor: async () => licensed('c'.repeat(64)),
+    fetch: async () => { called += 1; return mockUpstream(['x']) },
+  }))))
+  await Promise.all(results.filter((r) => r.status === 200).map((r) => r.text()))
+  assert.equal(called, 12)
+})
+
+test('changing the Mac id or the address does not give a licence a fresh allowance', async () => {
+  let called = 0
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k', LIMIT_PRO_CHAT_DAY: '2', LIMIT_BURST_PER_MINUTE: '1000' }
+  for (let i = 0; i < 10; i++) {
+    const res = await handleChat(req({ prompt: 'Hi' }), deps({
+      env, usage, entitlementFor: async () => licensed('d'.repeat(64), `mac-${i}`), clientIp: () => `9.9.9.${i}`,
+      fetch: async () => { called += 1; return mockUpstream(['x']) },
+    }))
+    if (res.status === 200) await res.text()
+  }
+  assert.equal(called, 2)
+})
+
+test('the ceiling for everybody together stops OpenAI calls, whoever asks', async () => {
+  let called = 0
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k', LIMIT_GLOBAL_CHAT_DAY: '5', LIMIT_BURST_PER_MINUTE: '1000' }
+  const statuses: number[] = []
+  for (let i = 0; i < 30; i++) {
+    const res = await handleChat(req({ prompt: 'Hi' }), deps({
+      env, usage, entitlementFor: async () => licensed(String(i).padStart(64, 'e')),
+      fetch: async () => { called += 1; return mockUpstream(['x']) },
+    }))
+    statuses.push(res.status)
+    if (res.status === 200) await res.text()
+  }
+  assert.equal(called, 5)
+  assert.ok(statuses.slice(5).every((s) => s === 429))
+  // The refused requests gave their own allowance back.
+  assert.deepEqual(await usage.read('e'.padStart(64, 'e'), ['chat:d:2026-12-13']), [0])
+})
+
+test('a failed upstream call also gives back the ceiling', async () => {
+  const usage = memoryUsageStore(() => NOW.getTime())
+  const env = { OPENAI_API_KEY: 'k', LIMIT_GLOBAL_CHAT_DAY: '1' }
+  const bad = await handleChat(req({ prompt: 'Hi' }), deps({ env, usage, entitlementFor: async () => licensed('f'.repeat(64)), fetch: async () => new Response('no', { status: 500 }) }))
+  assert.equal(bad.status, 502)
+  const good = await handleChat(req({ prompt: 'Hi' }), deps({ env, usage, entitlementFor: async () => licensed('f'.repeat(64)) }))
+  assert.equal(good.status, 200)
+  await good.text()
+})
+
+test('in production, with no database to count in, nothing goes to OpenAI', async () => {
+  let called = 0
+  const res = await handleChat(req({ prompt: 'Hi' }), deps({
+    requireShared: true, usage: memoryUsageStore(() => NOW.getTime()), entitlementFor: async () => licensed('g'.repeat(64)),
+    fetch: async () => { called += 1; return mockUpstream(['x']) },
+  }))
+  assert.equal(res.status, 503)
+  assert.equal(called, 0)
+})
+
+test('in production, a database that fails stops OpenAI calls instead of counting in memory', async () => {
+  let called = 0
+  const broken = { ...memoryUsageStore(), consume: async () => { throw new Error('db down') } }
+  const usage = { ...memoryUsageStore(), strict: broken }
+  const res = await handleChat(req({ prompt: 'Hi' }), deps({
+    requireShared: true, usage, entitlementFor: async () => licensed('h'.repeat(64)),
+    fetch: async () => { called += 1; return mockUpstream(['x']) },
+  }))
+  assert.equal(res.status, 503)
+  assert.equal(called, 0)
+})
+
+test('in production, a working shared store counts and chat works', async () => {
+  const shared = memoryUsageStore(() => NOW.getTime())
+  const usage = { ...memoryUsageStore(), strict: shared }
+  const res = await handleChat(req({ prompt: 'Hi' }), deps({ requireShared: true, usage, entitlementFor: async () => licensed('i'.repeat(64)) }))
+  assert.equal(res.status, 200)
+  await res.text()
+  assert.deepEqual(await shared.read('i'.repeat(64), ['chat:d:2026-12-13']), [1])
+  assert.deepEqual(await shared.read('global', ['chat:d:2026-12-13']), [1])
+})
+
+test('the request\'s abort signal is passed on, so a closed connection stops the model', async () => {
+  let signal: AbortSignal | null | undefined
+  const res = await handleChat(req({ prompt: 'Hi' }), deps({ fetch: async (_url, init) => { signal = init?.signal; return mockUpstream(['x']) } }))
+  await res.text()
+  assert.ok(signal)
 })

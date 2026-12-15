@@ -24,6 +24,13 @@ export const DEFAULT_LIMITS: Record<LimitTier, TierLimits> = {
   trial: { chat: { day: 60, month: 420 }, vision: { day: 0, month: 0 }, voice: { day: 1_500, month: 10_000 } },
 }
 
+/**
+ * A ceiling on cloud chats for everybody together, a day and a month: whatever happens to the per-licence limits
+ * (shared keys, many trials, a bug), OpenAI cannot be billed past this. About $0.0002 to $0.0007 a chat, so the day
+ * is at most about $10 and the month about $175.
+ */
+export const DEFAULT_GLOBAL_CHAT: Caps = { day: 15_000, month: 250_000 }
+
 /** Requests a minute for one licence (chat and screen vision share it). */
 export const DEFAULT_BURST_PER_MINUTE = 12
 /** Spoken lines a minute for one licence: one reply can be a few sentences. */
@@ -64,3 +71,7 @@ export const burstPerMinute = (env: Env = {}) => count(env, 'LIMIT_BURST_PER_MIN
 export const voiceBurstPerMinute = (env: Env = {}) => count(env, 'LIMIT_VOICE_BURST_PER_MINUTE', DEFAULT_VOICE_BURST_PER_MINUTE)
 export const previewVoicePerDay = (env: Env = {}) => count(env, 'LIMIT_PREVIEW_VOICE_DAY', DEFAULT_PREVIEW_VOICE_DAY)
 export const previewVoiceGlobalPerDay = (env: Env = {}) => count(env, 'LIMIT_PREVIEW_VOICE_GLOBAL_DAY', DEFAULT_PREVIEW_VOICE_GLOBAL_DAY)
+export const globalChatCaps = (env: Env = {}): Caps => ({
+  day: count(env, 'LIMIT_GLOBAL_CHAT_DAY', DEFAULT_GLOBAL_CHAT.day),
+  month: count(env, 'LIMIT_GLOBAL_CHAT_MONTH', DEFAULT_GLOBAL_CHAT.month),
+})

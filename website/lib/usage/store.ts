@@ -16,6 +16,12 @@ export type ConsumeResult = { ok: true; used: number[] } | { ok: false; index: n
 
 export interface UsageStore {
   readonly kind: 'supabase' | 'memory'
+  /**
+   * The shared (Supabase) store on its own: it throws when the database fails instead of counting in memory. Set only
+   * on a store that has a database behind it. Anything that spends money (OpenAI chat) counts here and refuses
+   * when it is missing, because a count kept per server instance can be dodged.
+   */
+  readonly strict?: UsageStore
   /** Adds every counter's amount, or none of them when one would pass its limit (`index` says which). */
   consume(subject: string, counters: Counter[]): Promise<ConsumeResult>
   /** Gives the amounts back (the request failed on our side). */
@@ -89,6 +95,7 @@ export function withFallback(primary: UsageStore, fallback: UsageStore): UsageSt
   const failed = (e: unknown) => console.error('usage store unavailable, counting in memory:', e instanceof Error ? e.message : 'error')
   return {
     kind: primary.kind,
+    strict: primary,
     consume: (s, c) => primary.consume(s, c).catch((e) => { failed(e); return fallback.consume(s, c) }),
     refund: (s, c) => primary.refund(s, c).catch((e) => { failed(e); return fallback.refund(s, c) }),
     read: (s, k) => primary.read(s, k).catch((e) => { failed(e); return fallback.read(s, k) }),

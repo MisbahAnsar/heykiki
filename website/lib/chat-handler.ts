@@ -1,8 +1,8 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
 import { isPaidPlan } from './plan.ts'
-import { burstPerMinute, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
-import { spend, usageSubject } from './usage/meter.ts'
+import { burstPerMinute, globalChatCaps, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
+import { periodCounters, spend, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 import { redactSecrets } from './redact.ts'
 import { readJson } from './body.ts'
@@ -26,6 +26,11 @@ export type ChatDeps = {
   env: Record<string, string | undefined>
   usage: UsageStore
   now?: () => Date
+  /**
+   * Production: count only in the shared database and refuse (503) when it can't be reached or isn't set up, so
+   * OpenAI is never called on a count that each server instance keeps for itself. Off for tests and local use.
+   */
+  requireShared?: boolean
 }
 
 export async function handleChat(req: Request, deps: ChatDeps): Promise<Response> {
@@ -60,15 +65,33 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const tools = assist ? undefined : filterChatTools(body.tools)
 
   const bucket = image ? 'vision' : 'chat'
-  const spent = await spend(deps.usage, usageSubject(ent, deps.clientIp(req), deps.env), {
-    bucket,
-    tier,
-    limits: limitsFor(tier, deps.env),
-    amount: 1,
-    burst: { name: 'chat', perMinute: burstPerMinute(deps.env) },
-    now: deps.now?.() ?? new Date(),
-  })
+  const now = deps.now?.() ?? new Date()
+  const store = deps.requireShared ? deps.usage.strict : deps.usage
+  if (!store) return json(503, { error: 'chat is paused' })
+  const subject = usageSubject(ent, deps.clientIp(req), deps.env)
+  let spent: Awaited<ReturnType<typeof spend>>
+  try {
+    spent = await spend(store, subject, {
+      bucket,
+      tier,
+      limits: limitsFor(tier, deps.env),
+      amount: 1,
+      burst: { name: 'chat', perMinute: burstPerMinute(deps.env) },
+      now,
+    })
+  } catch {
+    // Can't tell what this licence has used: nothing goes to OpenAI.
+    return json(503, { error: 'chat is paused' })
+  }
   if (!spent.ok) return spent.response
+
+  // Everybody together: the last line of defence for the OpenAI bill. A full ceiling gives this request back.
+  const everyone = globalChatCaps(deps.env)
+  const ceiling = periodCounters('chat', 1, everyone, now)
+  const total = await store.consume('global', ceiling).catch(() => null)
+  const giveBack = () => Promise.all([spent.refund(), total?.ok ? store.refund('global', ceiling).catch(() => {}) : undefined])
+  if (!total) { await spent.refund(); return json(503, { error: 'chat is paused' }) }
+  if (!total.ok) { await spent.refund(); return json(429, { error: 'chat is busy' }) }
 
   const model = target.model
   const started = Date.now()
@@ -80,11 +103,13 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
       accept: 'text/event-stream',
     },
     cache: 'no-store',
+    // The app closing the connection stops the model too, so nobody is billed for an answer nobody reads.
+    signal: req.signal,
     body: JSON.stringify(chatUpstreamBody(prompt, model, tools, { context, image, assist })),
   }).catch(() => null)
 
   if (!upstream || !upstream.ok || !upstream.body) {
-    await spent.refund()
+    await giveBack()
     if (!upstream) return json(502, { error: 'chat service unreachable' })
     if (upstream.status === 429) return json(429, { error: 'slow down' })
     return json(502, { error: 'chat service error' })
