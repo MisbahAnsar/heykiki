@@ -357,6 +357,35 @@ func chatRaceTests() async {
     check(ChatRequest.firstTokenTimeout == 8, "chat race: first-token timeout is 8s")
     check(ChatRequest.firstTokenTimeout(onDeviceFallback: true) == 8 && ChatRequest.firstTokenTimeout(onDeviceFallback: false) == 20,
           "chat race: waits longer when there is no on-device fallback")
+
+    // The model thinks before it answers: a server that has taken the request is waited for longer than a silent one.
+    func turn(thinksFor: Double, answersAfter: Double?, _ timeout: Double, _ thinking: Double) async -> (ChatTurn?, Double) {
+        let t0 = Date()
+        let r = await ChatRace.collectTurn(firstTokenTimeout: timeout, thinkingTimeout: thinking) {
+            AsyncThrowingStream { cont in
+                let t = Task {
+                    if let answersAfter { try? await Task.sleep(nanoseconds: UInt64(answersAfter * 1e9)); cont.yield(.thinking) }
+                    try? await Task.sleep(nanoseconds: UInt64(thinksFor * 1e9))
+                    cont.yield(.text("42"))
+                    cont.finish()
+                }
+                cont.onTermination = { _ in t.cancel() }
+            }
+        }
+        return (r, Date().timeIntervalSince(t0))
+    }
+    var (t, took) = await turn(thinksFor: 0.6, answersAfter: 0, 0.2, 1.5)
+    check(t?.text == "42" && took < 1.2, "thinking: an answer that takes thought is waited for")
+    check((t?.firstWord ?? 0) > 0.5 && (t?.firstWord ?? 9) < 1.2, "thinking: and the wait for the first word is measured")
+    (t, took) = await turn(thinksFor: 0.6, answersAfter: nil, 0.2, 1.5)
+    check(t == nil && took < 0.5, "thinking: a silent server still isn't")
+    (t, took) = await turn(thinksFor: 3, answersAfter: 0, 0.2, 0.6)
+    check(t == nil && took > 0.5 && took < 1.2, "thinking: but not for ever")
+    (t, took) = await turn(thinksFor: 0.4, answersAfter: 0, 0.2, 0)
+    check(t == nil && took < 0.4, "thinking: only where it is asked for")
+    let asked = (try? JSONSerialization.jsonObject(with: ChatRequest.body(prompt: "hi"))) as? [String: Any]
+    check(asked?["waits"] as? Int == 25 && ChatRequest.thinkingTimeout == 25, "thinking: the server is told how long the app waits")
+    check(ChatRequest.thinkingTimeout < 30, "thinking: shorter than the connection's own limit of 30 s without a byte")
 }
 
 /// "Play another music": she asks which, waits for the answer, and plays that.

@@ -25,6 +25,7 @@ public enum KikiExamples {
         KikiExampleGroup(title: "Ask anything", symbol: "bubble.left.and.text.bubble.right.fill", blurb: "Kiki answers out loud, in a few sentences. Follow-ups work.", items: [
             KikiExample("What's the difference between a mutex and a semaphore?", .chat),
             KikiExample("How do I undo my last git commit but keep my changes?", .chat),
+            KikiExample("What's the weather tomorrow?", .chat),
             KikiExample("Give me a regex that matches an email address", .chat),
             KikiExample("And what about Spain?", .chat),
         ]),

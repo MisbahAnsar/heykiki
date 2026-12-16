@@ -104,7 +104,7 @@ seconds and never change the layout of what's underneath.
 
 ## Kiki Actions (on-device AI)
 Hold ⌃Space (or press the mic button), say what you want, let go. Or click the keyboard button and type.
-Nothing leaves the Mac unless you deliberately add a remote provider.
+Questions Kiki can't answer on the Mac go to heykiki.lol (see "Answers from heykiki.lol" below).
 
 | Action | What it reads | Writes |
 |---|---|---|
@@ -126,7 +126,9 @@ AI sessions outrank music, timers and notices; notices wait until the session cl
 
 **Providers** (Settings › Kiki voice):
 - **Speech → text**: Apple on-device speech recognition (`requiresOnDeviceRecognition`). Audio is not
-  recorded or stored. The mic runs only while listening.
+  recorded or stored. The mic runs only while listening. After the mic button or the shortcut, everything is read once a
+  second has passed, however quiet. If it can't work (Dictation off, speech files missing, a silent microphone) Kiki says
+  which and offers typing (`SpeechTrouble.swift`).
 - **On-device model (default)**: Apple Intelligence via FoundationModels (macOS 26+). If Apple
   Intelligence is off or unsupported, HeyKiki says so ("turn it on in System Settings › Apple Intelligence
   & Siri") instead of falling back to anything remote.
@@ -136,6 +138,34 @@ AI sessions outrank music, timers and notices; notices wait until the session cl
   file excerpts then leave the Mac. No key is shipped or committed.
 - **Speak responses aloud** (off by default) uses the system voice.
 - Logs do not include your prompts or results (only the developer-mode audio-file test logs its transcript). Pasted errors are passed through `Redactor` (keys, tokens and passwords masked) before they reach a model or a draft note.
+
+### Answers from heykiki.lol
+`website/lib/chat-handler.ts` (`/api/chat`) asks OpenAI through the Responses API, the only one where this model can think and
+use tools, and passes the reply on in the chat-completion form that released apps read (`chat-responses.ts`).
+
+- **How long it thinks:** one value, `CHAT_REASONING_EFFORT` in `website/lib/chat-effort.ts`: `low,medium,high` for chit-chat,
+  other questions, and requests with several steps or a tool. An environment variable of the same name wins.
+- **How long the app waits:** it sends `waits`, the seconds it gives the first word (25). Apps that don't, 1.0.0 (16) and older,
+  can give up after 8, so they never get the high level. Release the app before turning the levels up.
+- **Times:** the server logs `first_word` and `usage` (total time and tokens) with `kind` and `effort`, never any text. The app
+  logs "cloud chat: first word after … s". `cd website && npm run chat-times` compares thinking with none, using your own key.
+- **Looking things up:** the weather, news, prices, scores. The app sends `search: true`, and for a question that may need it the
+  server adds OpenAI's own web search (`website/lib/chat-lookup.ts`), at most two searches an answer. The card says "Looking it
+  up…", then shows the answer with up to three links under it (OpenAI requires them to be visible and clickable).
+  - *Limits:* `search` in `website/lib/limits.ts`: 5 a day on Basic, 15 on Pro, 5 in the trial, monthly caps, and a ceiling for
+    everybody together. One is taken before OpenAI is asked and given back if she didn't search. With none left she opens a
+    search in the browser and says so. `LIMIT_GLOBAL_SEARCH_DAY=0` switches it off, `LIMIT_BASIC_SEARCH_DAY=0` only for Basic.
+  - *Pages are untrusted:* tool calls after a search are dropped, so a page can't make her do anything on the Mac; in later
+    prompts such an answer is marked as coming from web pages; a link must be a public web address, checked on the server, when
+    it arrives and when it is clicked. A question that comes with selected text or anything else from the screen never searches.
+  - *Place:* the country and time zone with every question she may look up, and the city when the answer may depend on it, as
+    Vercel works them out from the internet address. The Mac's location is never asked for.
+  - *Time:* the app waits up to 40 s once a search has started. The server logs `looking_up` and the number of searches.
+- **Tools:** `KikiTools.swift` and `website/lib/chat-tools.ts` hold the same list (`npm test` compares them). The app runs the
+  tool and its result is the answer; nothing goes back to the model.
+- **The tab in front:** "what tab am I on" is answered on the Mac (`MacQuery.swift`), and `get_active_tab` does the same when
+  the model has to work out what was meant. It reads only the tab in front, or names the app in front when that isn't a
+  browser. Every tab is listed only when asked for.
 
 ### Permissions
 The first time HeyKiki talks to Spotify, macOS shows an **Automation** prompt: "HeyKiki wants access to
@@ -192,31 +222,33 @@ Nothing is required to run. For later use:
 | `HEYKIKI_AI_PROVIDER`, `HEYKIKI_AI_MODEL`, `HEYKIKI_AI_API_KEY` | Legacy placeholders. Kiki Actions use Settings › Kiki voice, and the remote API key lives in the Keychain, never in files |
 | `HEYKIKI_ENV` | `production` (default) sends Kiki's voice and licence checks to `https://www.heykiki.lol` (heykiki.lol redirects there). `development` sends them to `http://localhost:3000`. The login copy does not see `.env`; set `"env"` in config.json for that copy |
 | `HEYKIKI_VOICE_URL` | Optional exact voice URL. Overrides `HEYKIKI_ENV`. Licence checks use the same host |
-| `HEYKIKI_DEVELOPER_MODE` | `1` enables `heykiki://dev/...` URLs and the Developer menu |
+| `HEYKIKI_DEVELOPER_MODE` | `1` enables the Developer menu and, in a local build, `heykiki://dev/...` URLs |
 
 Values that look like placeholders (`YOUR_…`, `<…>`, `changeme`) are ignored. Never commit real keys.
 
 ### Developer mode (testing only; hidden in production)
+`scripts/dev.sh` opens a `heykiki://dev/...` link with a key from a private file on this Mac
+(`~/Library/Application Support/HeyKiki/dev-link-key`). A link without it, such as one on a website, does nothing.
 ```bash
 defaults write lol.heykiki.app NudgeDeveloperMode -bool YES && ./scripts/run.sh
-open heykiki://dev/mock-media        # fake tracks to exercise animations (…/off to stop)
-open heykiki://dev/assistant-demo    # listening → thinking → task progress → speaking
-open heykiki://dev/notice            # sample notification
-open heykiki://dev/timer/1500        # start a focus timer of N seconds (default 10)
-open heykiki://dev/timer-picker      # expanded Island with the timer presets
-open heykiki://dev/timer-pause       # pause / resume;  heykiki://dev/timer-done ends it now
-open heykiki://dev/battery/charging  # …/unplugged, …/low  (sample notices; real events need the charger)
-open heykiki://dev/download          # sample "download finished" notice (file in HeyKiki's support folder)
-open heykiki://dev/calendar          # sample meeting with a placeholder Meet link
+./scripts/dev.sh mock-media        # fake tracks to exercise animations (…/off to stop)
+./scripts/dev.sh assistant-demo    # listening → thinking → task progress → speaking
+./scripts/dev.sh notice            # sample notification
+./scripts/dev.sh timer/1500        # start a focus timer of N seconds (default 10)
+./scripts/dev.sh timer-picker      # expanded Island with the timer presets
+./scripts/dev.sh timer-pause       # pause / resume;  `timer-done` ends it now
+./scripts/dev.sh battery/charging  # …/unplugged, …/low  (sample notices; real events need the charger)
+./scripts/dev.sh download          # sample "download finished" notice (file in HeyKiki's support folder)
+./scripts/dev.sh calendar          # sample meeting with a placeholder Meet link
 ./scripts/activities-test.sh       # screenshots of all of the above into build/shots
-open "heykiki://dev/ai/ask?text=summarize%20this%20folder&project=$PWD"   # real action, no folder picker
-open "heykiki://dev/ai/ask?text=diagnose%20this%20error&project=/tmp/p&pastefile=/tmp/err.txt"
-open heykiki://dev/ai/approve        # …/reject, …/cancel, …/retry, …/dismiss, …/view
-open "heykiki://dev/ai/transcribe?file=/path/q.aiff"   # on-device speech from an audio file (&run=1 to execute)
-open heykiki://dev/ai/preview/approval   # listening|typing|transcribing|thinking|planning|running|background|approval|error|completed
-open "heykiki://dev/webtrack?title=Song&artist=Artist"  # pretend the Brave tab shows this track (artwork lookup)
-open heykiki://dev/fullscreen-test   # own window → full screen → back (Island pinning check)
-open heykiki://dev/state             # writes ~/Library/Application Support/HeyKiki/debug-state.json
+./scripts/dev.sh "ai/ask?text=summarize%20this%20folder&project=$PWD"   # real action, no folder picker
+./scripts/dev.sh "ai/ask?text=diagnose%20this%20error&project=/tmp/p&pastefile=/tmp/err.txt"
+./scripts/dev.sh ai/approve        # …/reject, …/cancel, …/retry, …/dismiss, …/view
+./scripts/dev.sh "ai/transcribe?file=/path/q.aiff"   # on-device speech from an audio file (&run=1 to execute)
+./scripts/dev.sh ai/preview/approval   # listening|typing|transcribing|thinking|planning|running|background|approval|error|completed
+./scripts/dev.sh "webtrack?title=Song&artist=Artist"  # pretend the Brave tab shows this track (artwork lookup)
+./scripts/dev.sh fullscreen-test   # own window → full screen → back (Island pinning check)
+./scripts/dev.sh state             # writes ~/Library/Application Support/HeyKiki/debug-state.json
 defaults delete lol.heykiki.app NudgeDeveloperMode && ./scripts/run.sh   # back to production
 ```
 

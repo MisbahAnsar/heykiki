@@ -7,7 +7,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="privacy."
-      updated="15 december 2026"
+      updated="16 december 2026"
       intro="the short version: the mac app doesn’t need an account. the island needs a basic or pro key. pro and the website’s optional sign-in add a few things that use our server, and this page says exactly what."
     >
       <section>
@@ -24,9 +24,10 @@ export default function Privacy() {
         <h2>asking kiki (basic and pro)</h2>
         <ul>
           <li><b>your questions.</b> a question kiki can’t handle on your mac is sent to our server, which sends it, with recent turns of the conversation, to <a href="https://openai.com">OpenAI</a>’s API to be answered. OpenAI does not train on API data by default, and may keep it for up to 30 days to watch for abuse. things that look like passwords or api keys are removed first.</li>
+          <li><b>looking things up.</b> when an answer needs something current (the weather, news, a score, a price), OpenAI searches the web for it, so words from your question can reach the search services and websites it uses. so that an answer fits where you are, we send that along with your questions, roughly: the country and time zone our hosting provider works out from your internet address, and the city only when the answer may depend on it, like the weather. the app never asks for your mac’s location, and we don’t store any of this. the pages an answer came from are shown as links under it, and kept with it in your chat history on your mac. selected text and what’s on your screen are never looked up.</li>
           <li><b>your screen.</b> screen questions are paused: no screenshots are taken or sent. an older copy of the app may still attach a picture to a question; our server drops it before the question goes anywhere, and doesn’t store it.</li>
           <li><b>what you’re pointing at.</b> when your question refers to it (“explain this”, “fix this”, “this page”), the app also sends the name of the app in front, its window title, the selected text (up to 4,000 characters) and, in safari, brave, chrome, edge or arc where you have allowed automation, the tab’s title and address without anything after a “?”. things that look like passwords or api keys are removed first.</li>
-          <li><b>usage limits.</b> to enforce daily and monthly limits we count requests and spoken characters against a one-way hash of your license key (for voice previews without a key, of your ip address), never the key itself and never what you asked. old counts are deleted after their day or month has passed.</li>
+          <li><b>usage limits.</b> to enforce daily and monthly limits we count requests, web look-ups and spoken characters against a one-way hash of your license key (for voice previews without a key, of your ip address), never the key itself and never what you asked. old counts are deleted after their day or month has passed.</li>
         </ul>
       </section>
       <section>

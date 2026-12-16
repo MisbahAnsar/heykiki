@@ -52,10 +52,10 @@ public enum SiteDirectory {
         // an address: github.com, x.com/home, https://…
         let bare = t.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
         if !bare.contains(" "), let dot = bare.firstIndex(of: "."), bare.distance(from: dot, to: bare.endIndex) >= 3 {
-            let host = String(bare.prefix { $0 != "/" })
-            let url = "https://" + (bare.hasPrefix("www.") ? bare : bare)
-            guard RuleValidator.isSafeURL(url) else { return nil }
-            return Site(name: host, url: url, hosts: [host.hasPrefix("www.") ? String(host.dropFirst(4)) : host])
+            // It goes into a script for the browser: the host in plain characters, and the rest escaped.
+            guard RuleValidator.isSafeURL("https://" + bare), let url = URL(string: "https://" + bare), let host = url.host,
+                  host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." }) else { return nil }
+            return Site(name: host, url: url.absoluteString, hosts: [host.hasPrefix("www.") ? String(host.dropFirst(4)) : host])
         }
         if guess, !t.contains(" "), t.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), t.count >= 3 {
             return Site(name: t, url: "https://\(t).com", hosts: ["\(t).com"])

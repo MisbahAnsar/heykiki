@@ -353,7 +353,7 @@ public struct UsageReport: Equatable, Sendable {
             guard let c = v as? [String: Any], let used = c["used"] as? Int, let limit = c["limit"] as? Int else { return nil }
             return Count(used: used, limit: limit)
         }
-        let rows = [("chat", "AI chats"), ("vision", "Screen vision"), ("voice", "Voice characters")].compactMap { id, title -> Row? in
+        let rows = [("chat", "AI chats"), ("search", "Web look-ups"), ("vision", "Screen vision"), ("voice", "Voice characters")].compactMap { id, title -> Row? in
             guard id != "vision" || ScreenVision.isEnabled,
                   let b = buckets[id] as? [String: Any], let day = count(b["day"]), let month = count(b["month"]), day.limit > 0 else { return nil }
             return Row(id: id, title: title, today: day, month: month)

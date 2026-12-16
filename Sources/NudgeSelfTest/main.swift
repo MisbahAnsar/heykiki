@@ -4,6 +4,14 @@ import NudgeCore
 
 // Minimal, dependency-free test runner (Command Line Tools ship without a guaranteed XCTest).
 var failures = 0, passes = 0
+/// A new folder for one test. Settings under a path in it ("<folder>/settings") stay there: for a suite that only has a
+/// name, macOS leaves an empty file in ~/Library/Preferences, even after the test removes it.
+func testFolder() -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heykiki-selftest-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
 func check(_ cond: @autoclosure () -> Bool, _ name: String, line: Int = #line) {
     if cond() { passes += 1 } else { failures += 1; print("FAIL [line \(line)]: \(name)") }
 }
@@ -414,6 +422,17 @@ do {
 // MARK: Rename to HeyKiki - identity, config and one-time legacy migration
 do {
     check(AppIdentity.bundleID == "lol.heykiki.app" && AppIdentity.name == "HeyKiki" && AppIdentity.urlScheme == "heykiki", "identity: HeyKiki ids")
+    let local: [String: Any] = [AppIdentity.developerURLsKey: true]
+    check(AppIdentity.takesDeveloperURLs(developerMode: true, info: local), "dev URLs: a local build in developer mode")
+    check(!AppIdentity.takesDeveloperURLs(developerMode: false, info: local), "dev URLs: not without developer mode")
+    check(!AppIdentity.takesDeveloperURLs(developerMode: true, info: ["CFBundleName": "HeyKiki"]), "dev URLs: never in a release, whatever the setting")
+    check(!AppIdentity.takesDeveloperURLs(developerMode: true, info: nil), "dev URLs: not without an Info.plist")
+    let devKey = String(repeating: "a1", count: 16)
+    func devLink(_ s: String, _ key: String?) -> Bool { AppIdentity.hasDeveloperKey(URL(string: s)!, key: key) }
+    check(devLink("heykiki://dev/state?devkey=\(devKey)", devKey + "\n") && devLink("heykiki://dev/ai/ask?text=hi&devkey=\(devKey)", devKey), "dev URLs: the key from this Mac opens them")
+    check(!devLink("heykiki://dev/ai/ask?text=open%20terminal%20and%20type%20ls%20and%20press%20enter", devKey), "dev URLs: a website's link has no key")
+    check(!devLink("heykiki://dev/ai/approve?devkey=", devKey) && !devLink("heykiki://dev/ai/approve?devkey=guess", devKey), "dev URLs: not with a wrong key")
+    check(!devLink("heykiki://dev/state?devkey=", "") && !devLink("heykiki://dev/state?devkey=", nil) && !devLink("heykiki://dev/state?devkey=abc", "abc"), "dev URLs: no key file or a short key means none")
     check(NudgeConfig.defaultFileURL?.path.hasSuffix("Application Support/HeyKiki/config.json") == true, "config: lives in HeyKiki support folder")
     let both = NudgeConfig.load(environment: ["HEYKIKI_AI_MODEL": "new", "NUDGE_AI_MODEL": "old", "NUDGE_DEVELOPER_MODE": "1"], fileURL: nil)
     check(both.assistant.model == "new" && both.developerMode, "config: HEYKIKI_ env wins, NUDGE_ still works")
@@ -421,11 +440,11 @@ do {
     let copy = LegacyMigration.defaultsToCopy(old: ["A": 1, "B": 2, LegacyMigration.flagKey: true], new: ["B": 9])
     check(Set(copy.keys) == ["A"], "migrate: only keys missing in the new domain")
 
-    let suite = "heykiki-selftest-defaults-\(UUID().uuidString)"
+    let fm = FileManager.default
+    let root = testFolder()
+    let suite = root.appendingPathComponent("settings").path
     let d = UserDefaults(suiteName: suite)!
     d.set(false, forKey: "Haptics")   // already set under the new id: must survive
-    let fm = FileManager.default
-    let root = fm.temporaryDirectory.appendingPathComponent("heykiki-migrate-\(UUID().uuidString)")
     let old = root.appendingPathComponent("Nudge"), new = root.appendingPathComponent("HeyKiki")
     try? fm.createDirectory(at: old.appendingPathComponent("art"), withIntermediateDirectories: true)
     try? fm.createDirectory(at: old.appendingPathComponent("signing"), withIntermediateDirectories: true)
@@ -454,8 +473,6 @@ do {
                                    folders: [(root.appendingPathComponent("missing"), root.appendingPathComponent("dest"))])
     check(none?.hadLegacyData == false, "migrate: no legacy data is fine")
     try? fm.removeItem(at: root)
-    d.removePersistentDomain(forName: suite)
-    UserDefaults.standard.removePersistentDomain(forName: suite + "-fresh")
 }
 
 // MARK: Free plan: calendar next meeting + alerts, Bluetooth battery, Brave polling cadence
@@ -577,7 +594,7 @@ do {
     check(ChatPrompt.clean("Use the slice [::-1]. It reverses the string.") == "Use the slice [::-1]. It reverses the string." && ChatPrompt.clean("I know this one.") == "I know this one.", "chat: real sentences and single sentences kept")
     check(IntentClassifier.parse(#"{"intent":"draft_reply","task":"I'm running late"}"#, utterance: "tell Sam I'm running late") == .draftReply("draft a reply saying I'm running late"), "smarts: classifier reply from task")
     check(ChatPrompt.needsLiveData("what's the weather in Delhi") && !ChatPrompt.needsLiveData("what is a monad"), "chat: live-data questions flagged")
-    check(ChatPrompt.instructions.contains("3 short sentences") && ChatPrompt.instructions.contains("Kiki") && ChatPrompt.instructions.contains("directly and confidently"), "chat: instructions")
+    check(ChatPrompt.instructions.contains("one or two short spoken sentences") && ChatPrompt.instructions.contains("Kiki") && ChatPrompt.instructions.contains("directly and confidently"), "chat: instructions")
     check(IntentRouter.route("what is the capital of France") == nil && IntentRouter.route("how tall is mount everest") == nil, "chat: plain questions are not actions")
 }
 
@@ -1098,6 +1115,14 @@ do {
     check(SiteDirectory.resolve("blorptastic") == nil, "site: unknown without guess")
     check(SiteDirectory.resolve("blorptastic", guess: true)?.url == "https://blorptastic.com", "site: guess")
     check(SiteDirectory.resolve("two words here") == nil, "site: multiword unknown")
+    // The address goes into an AppleScript string.
+    for s in ["a.com?\\", "a.com/\\", "a.com?x=\"y", "a.com/\n\\", "a.com?x\u{2028}y", "evil.com?\\or"] {
+        let site = SiteDirectory.resolve(s, guess: true)
+        let parts = (site?.hosts ?? []) + [site?.url ?? ""]
+        check(parts.allSatisfy { !$0.contains("\\") && !$0.contains("\"") && !$0.contains(where: \.isNewline) }, "site: nothing that could end a script's string (\(s.debugDescription))")
+    }
+    check(SiteDirectory.resolve("github.com/apple/swift?tab=readme")?.url == "https://github.com/apple/swift?tab=readme", "site: an ordinary address is left as it is")
+    check(SiteDirectory.resolve("github.com@evil.com")?.name == "evil.com", "site: named by where it really goes")
 }
 
 do {
@@ -1181,6 +1206,7 @@ check("hello world".capitalizedFirst == "Hello world" && "".capitalizedFirst == 
 closedNotchTests()
 voiceTests()
 await chatRaceTests()
+await lookUpTests()
 kikiToolTests()
 planTests()
 screenTests()
@@ -1191,6 +1217,7 @@ sparklePublicKeyTests()
 placementTests()
 islandMorphTests()
 otherAudioTests()
+wakeMachineTests()
 musicChoiceTests()
 settingsTests()
 responseTests()

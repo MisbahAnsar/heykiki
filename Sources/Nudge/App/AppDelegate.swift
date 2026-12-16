@@ -155,7 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.activities.setSession(snap)
             self?.updateEscHotKey()
             guard let self, self.island.model.opensPanel else { return }
-            self.island.model.panelStatus = snap.isLooking ? AISnapshot.lookingDetail : "Thinking\u{2026}"
+            self.island.model.panelStatus = snap.doing?.line ?? "Thinking\u{2026}"
+            self.island.model.panelSymbol = snap.doing?.symbol
             if snap.stage.isTerminal {
                 self.island.model.panelThinking = false
                 self.island.model.panelAnswer = snap.result?.body ?? snap.errorMessage ?? ""
@@ -164,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.island.model.panelScreenNote = snap.result?.screenAccessNote
                 self.island.model.panelChoices = snap.result?.choices ?? []
                 self.island.model.panelOffer = snap.result?.offer != nil
+                self.island.model.panelSources = snap.result?.sources ?? []
             } else if snap.stage == .idle {
                 self.island.model.panelThinking = false
             } else if self.island.model.panelThinking, !snap.stage.isBusy {
@@ -209,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             saveNote: { [weak self] done in
                 Task { @MainActor in done(await self?.ai.saveAnswerNote() ?? false) }
             })
+        // The address is checked once more on the way out (`WebSource.link`).
+        let openSource: (WebSource) -> Void = { source in if let link = source.link { NSWorkspace.shared.open(link) } }
         let actions = IslandActions(
             perform: { [weak self] in self?.media.perform($0) },
             openPreferences: { [weak self] in self?.openPreferences() },
@@ -248,12 +252,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 pickChoice: { [weak self] i in self?.ai.pickChoice(i) },
                 answerOffer: { [weak self] yes in self?.ai.answerOffer(yes) },
                 openScreenSettings: { ScreenGrabber.openSettings() },
+                openSource: openSource,
                             holdDismiss: { [weak self] held in self?.ai.holdAutoDismiss(held) }),
             commandPanel: CommandPanelActions(
                 ask: { [weak self] text, seeScreen in self?.askFromPanel(text, seeScreen: seeScreen) },
                 reply: reply,
                 pickChoice: { [weak self] i in self?.askFromPanel("open option \(i + 1)") },
                 answerOffer: { [weak self] yes in self?.askFromPanel(yes ? "yes" : "no") },
+                openSource: openSource,
                 openScreenSettings: { ScreenGrabber.openSettings() },
                 startVoice: { [weak self] in self?.ai.startVoice() },
                 openPlan: { [weak self] in
@@ -639,6 +645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.model.panelNeedsScreen = false
         island.model.panelChoices = []
         island.model.panelOffer = false
+        island.model.panelSources = []
         ai.submit(text: text, seeScreen: seeScreen)
     }
 
@@ -716,7 +723,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "welcome", "onboarding": openOnboarding()
         case "control": if let c = parts.first.flatMap(MediaCommand.init(urlName:)) { media.perform(c) }
         case "dev":
-            guard prefs.developerMode else { return }
+            guard AppIdentity.takesDeveloperURLs(developerMode: prefs.developerMode, info: Bundle.main.infoDictionary) else { return }
+            let keyFile = NudgeConfig.defaultFileURL?.deletingLastPathComponent().appendingPathComponent(AppIdentity.developerKeyFile)
+            guard AppIdentity.hasDeveloperKey(url, key: keyFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }) else {
+                Log.app.info("Developer link ignored: it has no key. Open it with scripts/dev.sh.")
+                return
+            }
             handleDeveloperURL(parts, url)
         default: break
         }

@@ -189,7 +189,8 @@ public enum OpenAIWire {
         return ""
     }
 
-    /// One OpenAI SSE line, including streamed tool-call fragments.
+    /// One OpenAI SSE line, including streamed tool-call fragments, or one of the two about a web look-up
+    /// (website/lib/chat-lookup.ts): that she is looking, and the pages once the answer is there.
     public static func sseEvent(_ line: String) -> ChatSSEPiece {
         let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.hasPrefix("data:") else { return .none }
@@ -197,8 +198,13 @@ public enum OpenAIWire {
         if payload.isEmpty { return .none }
         if payload == "[DONE]" { return .done }
         guard let data = payload.data(using: .utf8),
-              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = o["choices"] as? [[String: Any]],
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .none }
+        if o["object"] as? String == "kiki.lookup" {
+            if o["state"] as? String == "searching" { return .lookingUp }
+            let pages = (o["sources"] as? [[String: Any]] ?? []).compactMap { WebSource(title: $0["title"] as? String, url: $0["url"] as? String) }
+            return pages.isEmpty ? .none : .sources(Array(pages.prefix(WebSource.limit)))
+        }
+        guard let choices = o["choices"] as? [[String: Any]],
               let choice = choices.first else { return .none }
         let delta = choice["delta"] as? [String: Any] ?? [:]
         if let calls = delta["tool_calls"] as? [[String: Any]], let tc = calls.first {
@@ -219,6 +225,8 @@ public enum ChatSSEPiece: Equatable, Sendable {
     case none
     case text(String)
     case toolFragment(index: Int, id: String?, name: String?, arguments: String)
+    case lookingUp
+    case sources([WebSource])
     case finish(String?)
     case done
 }

@@ -217,7 +217,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func askVoice() { app.ai.toggleVoice() }
     @objc private func askType() { app.ai.startTyping() }
     @objc private func aiPreview(_ sender: NSMenuItem) {
-        if let s = sender.representedObject as? String, let u = URL(string: "heykiki://dev/ai/preview/\(s)") { app.application(NSApp, open: [u]) }
+        if let s = sender.representedObject as? String, let u = URL(string: "heykiki://dev/ai/preview/\(s)") { app.handleDeveloperURL(["ai", "preview", s], u) }
     }
     @objc private func quit() { NSApp.terminate(nil) }
 }

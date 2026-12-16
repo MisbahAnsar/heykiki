@@ -67,7 +67,7 @@ struct ProTab: View {
                     info(.replies, tint: .sky, hint: "Select a message and say “draft a reply”. Kiki shows the draft; approve to copy it. Nothing is ever sent for you.")
                 }
                 HStack {
-                    Text("Kiki's memory stays on this Mac. What Kiki can't answer here goes to HeyKiki's server, which asks OpenAI, and we don't store it.")
+                    Text("Kiki's memory stays on this Mac. What Kiki can't answer here goes to HeyKiki's server, which asks OpenAI, and searches the web for live things like the weather. We don't store it.")
                         .kfont(11.5).foregroundStyle(Kiki.ink3)
                     Spacer()
                     Button("Erase Kiki's memory") { pro.eraseMemory() }.buttonStyle(KikiSecondaryButton(compact: true))

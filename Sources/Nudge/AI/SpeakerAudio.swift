@@ -59,13 +59,15 @@ enum SpeakerAudio {
 }
 
 /// Tells when the microphone starts (or stops) needing the Mac's own sound cancelled out of it.
-/// Event-driven: Core Audio says when an app starts or stops making sound and when the output changes.
+/// Event-driven: Core Audio says when an app starts or stops making sound and when the output changes. When to act on it is
+/// decided in `EchoSwitch`.
 @MainActor
 final class EchoMonitor {
     var onChange: () -> Void = {}
-    private(set) var needed = false
+    var needed: Bool { state.needed }
+    private var state = EchoSwitch()
     private var watched = Set<AudioObjectID>()
-    private var release: Timer?
+    private var nextCheck: Timer?
     private var listener: AudioObjectPropertyListenerBlock?
 
     func start() {
@@ -80,19 +82,10 @@ final class EchoMonitor {
         refresh()
     }
 
-    /// Kiki is about to start music. Cancel it from its first note: reopening the microphone as it starts would leave
-    /// her deaf to "Hey Kiki" just then. Switches off again as usual if nothing plays.
+    /// Kiki is about to start music: be ready to cancel it from its first note. Switches off again as usual if nothing plays.
     func expectSound() {
-        guard SpeakerAudio.builtInSpeakers, !needed || release != nil else { return }
-        release?.invalidate()
-        releaseLater()
-        set(true)
-    }
-
-    private func releaseLater() {
-        release = Timer.scheduledTimer(withTimeInterval: OtherAudio.echoReleaseDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.release = nil; self?.set(false) }
-        }
+        guard SpeakerAudio.builtInSpeakers else { return }
+        change { $0.expectSound(at: Date.timeIntervalSinceReferenceDate) }
     }
 
     private func listen(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) {
@@ -109,21 +102,21 @@ final class EchoMonitor {
         watched = processes
 
         let speakers = SpeakerAudio.builtInSpeakers
-        if OtherAudio.needsEchoCancellation(builtInSpeakers: speakers, playing: SpeakerAudio.playing) {
-            release?.invalidate(); release = nil
-            set(true)
-        } else if !speakers {
-            release?.invalidate(); release = nil
-            set(false)   // headphones: stop straight away
-        } else if needed, release == nil {
-            releaseLater()
-        }
+        let sound = OtherAudio.needsEchoCancellation(builtInSpeakers: speakers, playing: SpeakerAudio.playing)
+        change { $0.update(sound: sound, builtInSpeakers: speakers, at: Date.timeIntervalSinceReferenceDate) }
     }
 
-    private func set(_ on: Bool) {
-        guard on != needed else { return }
-        needed = on
-        Log.app.info("Echo cancellation \(on ? "needed: sound is playing on the speakers" : "no longer needed", privacy: .public)")
+    private func change(_ update: (inout EchoSwitch) -> Void) {
+        let before = state.needed
+        update(&state)
+        nextCheck?.invalidate()
+        nextCheck = state.nextCheck.map { due in
+            Timer.scheduledTimer(withTimeInterval: max(0.01, due - Date.timeIntervalSinceReferenceDate) + 0.02, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
+        guard state.needed != before else { return }
+        Log.app.info("Echo cancellation \(self.state.needed ? "needed: sound is playing on the speakers" : "no longer needed", privacy: .public)")
         onChange()
     }
 }

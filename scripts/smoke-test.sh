@@ -11,33 +11,33 @@ cpu() { local p; p=$(pid); for i in 1 2 3 4 5; do ps -o %cpu=,rss= -p "$p"; slee
 
 defaults write lol.heykiki.app NudgeDeveloperMode -bool YES
 ./scripts/run.sh; sleep 2.5
-open "heykiki://dev/state"; sleep 0.6; echo "--- debug state (idle)"; cat "$STATE"; echo
+./scripts/dev.sh "state"; sleep 0.6; echo "--- debug state (idle)"; cat "$STATE"; echo
 shot 01-compact-idle 0.3
 cpu "idle (dev mode)"
-open "heykiki://dev/hover"; shot 02-hovered 0.5
-open "heykiki://dev/hover/off"; sleep 0.6
-open "heykiki://dev/mock-media"; shot 03-media-bump 0.7
+./scripts/dev.sh "hover"; shot 02-hovered 0.5
+./scripts/dev.sh "hover/off"; sleep 0.6
+./scripts/dev.sh "mock-media"; shot 03-media-bump 0.7
 sleep 3; shot 04-compact-media 0.1
 cpu "mock media playing, compact"
 open "heykiki://expand"; shot 05-expanded-media 1.0
-open "heykiki://dev/state"; sleep 0.5; echo "--- debug state (expanded)"; cat "$STATE"; echo
+./scripts/dev.sh "state"; sleep 0.5; echo "--- debug state (expanded)"; cat "$STATE"; echo
 cpu "mock media playing, expanded"
 open "heykiki://control/next"; shot 06-expanded-next-track 0.8
 open "heykiki://collapse"; sleep 0.8
-open "heykiki://dev/assistant-demo"; shot 07-assistant-listening 0.9
+./scripts/dev.sh "assistant-demo"; shot 07-assistant-listening 0.9
 shot 08-assistant-thinking 1.6
 shot 09-assistant-working 1.6
 shot 10-assistant-later 3.0
 sleep 4
-open "heykiki://dev/notice"; shot 11-notice 0.8
+./scripts/dev.sh "notice"; shot 11-notice 0.8
 sleep 4
-open "heykiki://dev/volume/62"; shot 11b-volume-hud 0.5
+./scripts/dev.sh "volume/62"; shot 11b-volume-hud 0.5
 sleep 2.2
-open "heykiki://dev/calendar"; shot 11c-calendar-countdown 1.2
+./scripts/dev.sh "calendar"; shot 11c-calendar-countdown 1.2
 sleep 12
-open "heykiki://dev/bluetooth"; shot 11d-bluetooth 0.8
+./scripts/dev.sh "bluetooth"; shot 11d-bluetooth 0.8
 sleep 4
-open "heykiki://dev/mock-media/off"; sleep 1
+./scripts/dev.sh "mock-media/off"; sleep 1
 open "heykiki://expand"; shot 12-expanded-idle 1.0
 screencapture -x "$OUT/13-fullscreen-expanded.png"; echo "captured 13-fullscreen-expanded"
 open "heykiki://collapse"; sleep 1

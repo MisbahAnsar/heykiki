@@ -21,6 +21,8 @@ struct AIControls {
     var pickChoice: (Int) -> Void = { _ in }
     var answerOffer: (Bool) -> Void = { _ in }
     var openScreenSettings: () -> Void = {}
+    /// A link under an answer from the web.
+    var openSource: (WebSource) -> Void = { _ in }
     /// The open answer is hovered or being scrolled (true) or let go (false): holds the controller's auto-reset (5.5).
     var holdDismiss: (Bool) -> Void = { _ in }
 }
@@ -91,8 +93,8 @@ struct AISessionView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            if isProLock || s.isLooking {
-                KikiIcon(symbol: isProLock ? "lock.fill" : "eye", size: 18)
+            if let symbol = isProLock ? "lock.fill" : s.doing?.symbol {
+                KikiIcon(symbol: symbol, size: 18)
                     .foregroundStyle(Color.white)
                     .frame(width: 26, height: 26)
             } else {
@@ -170,7 +172,7 @@ struct AISessionView: View {
         case .transcribing: return "Listening"
         case .thinking: return "Thinking"
         case .planning: return "Plan"
-        case .running: return s.isLooking ? AISnapshot.lookingDetail : (s.currentStep?.title ?? "Working")
+        case .running: return s.doing?.line ?? s.currentStep?.title ?? "Working"
         case .needsApproval: return s.approval?.title ?? "Approval needed"
         case .completed: return s.result?.title ?? "Done"
         case .failed: return isProLock ? "That one is in Pro" : (isLimit ? "Limit reached" : "Something went wrong")
@@ -246,6 +248,7 @@ struct AISessionView: View {
                     AnswerView(text: answerText, large: answerFits, showAll: showAll, reduceMotion: reduceMotion,
                                onScroll: answerScrolled)
                 }
+                if let sources = s.result?.sources, !sources.isEmpty { SourceLinks(sources: sources, open: ai.openSource) }
                 if s.result?.needsScreenAccess == true { ScreenAccessPrompt(text: s.result?.screenAccessNote, open: ai.openScreenSettings) }
             }
         case .failed:
@@ -567,8 +570,8 @@ struct PillButton: View {
 struct AICompactLeading: View {
     let s: AISnapshot
     var body: some View {
-        if s.isLooking {
-            KikiIcon(symbol: "eye", size: 14, weight: 2).foregroundStyle(Color.white)
+        if let now = s.doing {
+            KikiIcon(symbol: now.symbol, size: 14, weight: 2).foregroundStyle(Color.white)
         } else {
             Image(systemName: s.stage.symbol)
                 .font(.system(size: 12, weight: .semibold))

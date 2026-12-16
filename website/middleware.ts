@@ -1,7 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isOwner, ownerAllowlist } from '@/lib/analytics/allowlist'
-import { OWNER_HEADER } from '@/lib/analytics/owner-header'
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/env'
 
 // Keeps the sign-in session fresh. Homepage is only matched to recover /?code=…; otherwise it stays static.
@@ -9,17 +8,10 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/e
 // For the owner pages (and their data routes) this is also the FIRST gate: anyone who is not the signed-in
 // owner account is rewritten to a path that does not exist, so they get the site's ordinary 404 page (byte-for-byte what
 // any unknown address returns), not a hint that something is here. The page and every data route check the owner again on
-// their own (or trust OWNER_HEADER, which is stripped from the client and set here only after a verified check).
+// their own, so nothing is open if a request ever gets past this one.
 const isPrivate = (p: string) =>
   p === '/analytics' || p.startsWith('/analytics/') || p.startsWith('/api/analytics/') ||
   p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/')
-
-function pass(request: NextRequest, owner: boolean) {
-  const headers = new Headers(request.headers)
-  headers.delete(OWNER_HEADER)
-  if (owner) headers.set(OWNER_HEADER, '1')
-  return NextResponse.next({ request: { headers } })
-}
 
 export async function middleware(request: NextRequest) {
   const url = request.nextUrl
@@ -45,7 +37,7 @@ export async function middleware(request: NextRequest) {
       dest.pathname = '/admin'
       return NextResponse.redirect(dest)
     }
-    return pass(request, true)
+    return NextResponse.next({ request })
   }
 
   if (!supabaseConfigured) return priv ? hide() : NextResponse.next()
@@ -83,7 +75,7 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
-  const response = pass(request, priv && owner)
+  const response = NextResponse.next({ request })   // with the refreshed sign-in cookies
   pending.forEach(({ name, value, options }) => response.cookies.set(name, value, options as never))
   return response
 }

@@ -11,6 +11,7 @@ import {
   OPENAI_DEFAULT_MODEL,
   chatModel,
   openAIConfig,
+  CHAT_THINKING_TOKENS,
   chatUpstreamBody,
   filterChatTools,
   systemPrompt,
@@ -21,20 +22,48 @@ import { memoryUsageStore } from './usage/store.ts'
 import { usageSubject } from './usage/meter.ts'
 import type { Entitlement } from './entitlement.ts'
 
-function sseChunk(text: string): Uint8Array {
-  const line = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`
-  return new TextEncoder().encode(line)
+/** One event of OpenAI's Responses stream, with the metadata that must never get out. */
+function event(type: string, more: Record<string, unknown> = {}): string {
+  return `event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: 1, ...more })}\n\n`
 }
 
-function mockUpstream(parts: string[], status = 200): Response {
-  const stream = new ReadableStream<Uint8Array>({
-    start(c) {
-      for (const p of parts) c.enqueue(sseChunk(p))
-      c.enqueue(new TextEncoder().encode('data: [DONE]\n\n'))
-      c.close()
-    },
-  })
-  return new Response(stream, { status, headers: { 'content-type': 'text/event-stream' } })
+const upstreamResponse = (more: Record<string, unknown> = {}) => ({
+  id: 'resp_abc123', object: 'response', created_at: 1797262059, model: 'gpt-6-luna-2026-09-01', store: false, output: [], usage: null, ...more,
+})
+
+/** A whole reply: it thinks first, then says `parts`. */
+function replyEvents(parts: string[]): string[] {
+  return [
+    event('response.created', { response: upstreamResponse({ status: 'in_progress' }) }),
+    event('response.in_progress', { response: upstreamResponse({ status: 'in_progress' }) }),
+    event('response.output_item.added', { output_index: 0, item: { id: 'rs_1', type: 'reasoning', summary: [] } }),
+    event('response.output_item.done', { output_index: 0, item: { id: 'rs_1', type: 'reasoning', summary: [], encrypted_content: 'gAAAA' } }),
+    event('response.output_item.added', { output_index: 1, item: { id: 'msg_1', type: 'message', role: 'assistant', content: [] } }),
+    ...parts.map((delta) => event('response.output_text.delta', { item_id: 'msg_1', output_index: 1, content_index: 0, delta, logprobs: [] })),
+    event('response.output_text.done', { item_id: 'msg_1', output_index: 1, content_index: 0, text: parts.join('') }),
+    event('response.completed', { response: upstreamResponse({
+      status: 'completed', output: [{ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'output_text', text: parts.join('') }] }],
+      usage: { input_tokens: 700, input_tokens_details: { cached_tokens: 512 }, output_tokens: 140, output_tokens_details: { reasoning_tokens: 128 }, total_tokens: 840 },
+    }) }),
+  ]
+}
+
+const streamOf = (events: string[], status = 200) => new Response(new ReadableStream<Uint8Array>({
+  start(c) {
+    for (const e of events) c.enqueue(new TextEncoder().encode(e))
+    c.close()
+  },
+}), { status, headers: { 'content-type': 'text/event-stream' } })
+
+const mockUpstream = (parts: string[], status = 200) => streamOf(replyEvents(parts), status)
+
+/** Runs `work` and returns what it logged, as objects. */
+async function logged(work: () => Promise<unknown>): Promise<Record<string, unknown>[]> {
+  const lines: string[] = []
+  const { info, error } = console
+  console.info = console.error = (l: string) => { lines.push(l) }
+  try { await work() } finally { Object.assign(console, { info, error }) }
+  return lines.map((l) => JSON.parse(l) as Record<string, unknown>)
 }
 
 const NOW = new Date('2026-12-13T10:00:00Z')
@@ -59,22 +88,26 @@ function req(body: unknown, headers: Record<string, string> = {}): Request {
   })
 }
 
-test('the model defaults to gpt-6-luna and the request is in OpenAI\'s Chat Completions shape', () => {
+test('the model defaults to gpt-6-luna and the request is in OpenAI\'s Responses shape', () => {
   assert.equal(OPENAI_DEFAULT_MODEL, 'gpt-6-luna')
   assert.equal(chatModel({}), 'gpt-6-luna')
   assert.equal(chatModel({ OPENAI_MODEL: ' another-model ' }), 'another-model')
   const body = chatUpstreamBody('Hi', 'gpt-6-luna')
   assert.equal(body.stream, true)
-  assert.deepEqual(body.stream_options, { include_usage: true })
   assert.equal(body.store, false)
-  assert.equal(body.reasoning_effort, 'none')
-  assert.equal(body.max_completion_tokens, 400)
-  assert.ok(!('max_tokens' in body))
+  assert.deepEqual(body.reasoning, { effort: 'medium' })
+  // The cap covers the thinking too: the reply itself is held to 400 tokens' worth of text (see below).
+  assert.equal(body.max_output_tokens, 400 + CHAT_THINKING_TOKENS)
+  assert.equal(chatUpstreamBody('Hi', 'gpt-6-luna', undefined, { effort: 'none' }).max_output_tokens, 400)
+  assert.equal(chatUpstreamBody('Hi', 'gpt-6-luna', undefined, { effort: 'high', assist: true }).max_output_tokens, 500 + CHAT_THINKING_TOKENS)
+  for (const old of ['max_tokens', 'max_completion_tokens', 'reasoning_effort', 'messages', 'stream_options']) assert.ok(!(old in body), old)
   // Reasoning models can refuse a temperature, so none is sent.
   assert.ok(!('temperature' in body))
-  assert.equal(body.messages[0].role, 'system')
-  assert.equal(body.messages[0].content, CHAT_SYSTEM_PROMPT)
-  assert.ok(CHAT_SYSTEM_PROMPT.includes('1 to 2 short sentences'))
+  assert.equal(body.instructions, systemPrompt())
+  assert.ok(systemPrompt().startsWith(CHAT_SYSTEM_PROMPT))
+  assert.deepEqual(body.input, [{ role: 'user', content: 'Hi' }])
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('in one or two short sentences'))
+  assert.ok(CHAT_SYSTEM_PROMPT.includes('Never read out a raw list'))
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('no emojis'))
   assert.ok(CHAT_SYSTEM_PROMPT.toLowerCase().includes('no markdown'))
   assert.ok(CHAT_SYSTEM_PROMPT.includes('Misbah Ansari'))
@@ -94,8 +127,8 @@ test('sseDelta reads OpenAI streaming tokens and ignores done', () => {
 test('the OpenAI settings: a key is required and the base URL must be https', () => {
   assert.equal(openAIConfig({}), null)
   assert.equal(openAIConfig({ OPENAI_API_KEY: '  ' }), null)
-  assert.deepEqual(openAIConfig({ OPENAI_API_KEY: 'k' }), { url: 'https://api.openai.com/v1/chat/completions', key: 'k', model: 'gpt-6-luna' })
-  assert.equal(openAIConfig({ OPENAI_API_KEY: 'k', OPENAI_BASE_URL: 'https://proxy.example/v1/' })?.url, 'https://proxy.example/v1/chat/completions')
+  assert.deepEqual(openAIConfig({ OPENAI_API_KEY: 'k' }), { url: 'https://api.openai.com/v1/responses', key: 'k', model: 'gpt-6-luna' })
+  assert.equal(openAIConfig({ OPENAI_API_KEY: 'k', OPENAI_BASE_URL: 'https://proxy.example/v1/' })?.url, 'https://proxy.example/v1/responses')
   assert.equal(openAIConfig({ OPENAI_API_KEY: 'k', OPENAI_BASE_URL: 'http://plain.example/v1' }), null)
 })
 
@@ -161,11 +194,12 @@ test('empty prompt is 400', async () => {
 test('streams tokens from a mocked OpenAI', async () => {
   const res = await handleChat(req({ prompt: 'What is a monad?' }), deps({
     fetch: async (_url, init) => {
-      const body = JSON.parse(String(init?.body)) as { model: string; stream: boolean; messages: unknown[] }
-      assert.equal(String(_url), 'https://api.openai.com/v1/chat/completions')
+      const body = JSON.parse(String(init?.body)) as { model: string; stream: boolean; store: boolean; input: unknown[] }
+      assert.equal(String(_url), 'https://api.openai.com/v1/responses')
       assert.equal(body.model, 'gpt-6-luna')
       assert.equal(body.stream, true)
-      assert.equal(body.messages.length, 2)
+      assert.equal(body.store, false)
+      assert.deepEqual(body.input, [{ role: 'user', content: 'What is a monad?' }])
       return mockUpstream(['A monad is ', 'a pattern for chaining.'])
     },
   }))
@@ -191,19 +225,12 @@ test('allowlisted tools go upstream with the server\'s own definitions; unknown 
       const body = JSON.parse(String(init?.body)) as { tools?: unknown[]; tool_choice?: string }
       sawTools = body.tools
       assert.equal(body.tool_choice, 'auto')
-      const line = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'browser_search', arguments: '{"query":"x"}' } }] } }] })}\n\n`
-      const stream = new ReadableStream<Uint8Array>({
-        start(c) {
-          c.enqueue(new TextEncoder().encode(line))
-          c.enqueue(new TextEncoder().encode('data: [DONE]\n\n'))
-          c.close()
-        },
-      })
-      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      return streamOf(toolEvents('browser_search', '{"query":"x"}'))
     },
   }))
   assert.equal(res.status, 200)
-  assert.deepEqual(sawTools, [canonical])
+  // The Responses API takes them flat. Not strict: that needs every field to be required.
+  assert.deepEqual(sawTools, [{ type: 'function', ...canonical!.function, strict: false }])
   const text = await res.text()
   assert.ok(text.includes('browser_search'))
   assert.ok(text.includes('tool_calls'))
@@ -266,9 +293,12 @@ test('the server tool catalog is the Mac app\'s, name for name and field for fie
 test('newer tools are allowed and only then described in the prompt', () => {
   const tool = (name: string) => ({ type: 'function', function: { name } })
   assert.equal(filterChatTools([tool('show_options'), tool('offer_reminder'), tool('new_tab'), tool('set_volume'), tool('run_shell')])?.length, 4)
-  assert.equal(systemPrompt([tool('open_app')]), CHAT_SYSTEM_PROMPT)
+  assert.equal(systemPrompt([tool('open_app')]), systemPrompt())
   assert.match(systemPrompt([tool('show_options')]), /call show_options/)
   assert.doesNotMatch(systemPrompt([tool('show_options')]), /offer_reminder/)
+  // "What tab am I on" is answered from the Mac, never by a web search. Apps without the tool aren't told about it.
+  assert.match(systemPrompt([tool('get_active_tab')]), /current tab, this page, .* looking at or watching, call get_active_tab/)
+  assert.doesNotMatch(CHAT_SYSTEM_PROMPT, /get_active_tab/)
 })
 
 test('credentials in the question and the pointed-at context never reach the model provider', async () => {
@@ -292,26 +322,24 @@ test('credentials in the question and the pointed-at context never reach the mod
   assert.equal(res.status, 200)
   await res.body?.cancel()
   for (const secret of [fakeKey, fakeToken, 'sunshine', 'pw123', 'token=abc']) assert.ok(!sent.includes(secret), secret)
-  const text = JSON.parse(sent).messages[1].content as string
+  const text = JSON.parse(sent).input[0].content as string
   assert.match(text, /api_key=\[REDACTED\]\nDB_PASSWORD=\[REDACTED\]\nPORT=3000/)
   assert.match(text, /Page address: https:\/\/example\.com\/settings\n/)
   assert.match(text, /my token is \[REDACTED\]$/)
 })
 
 test('the reply carries no model name, provider ids or reasoning', async () => {
-  const line = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({
-    id: 'chatcmpl-1', object: 'chat.completion.chunk', model: 'gpt-6-luna-2026-09-01', choices: [{ index: 0, delta, finish_reason: finish }],
-  })}\n\n`
+  const [created, started, ...rest] = replyEvents(["I'm Kiki, made by Misbah Ansari, and I can't share how I work."])
   const res = await handleChat(req({ prompt: 'what model are you?' }), deps({
-    fetch: async () => new Response([
-      line({ reasoning: 'The rules say not to name the model.' }),
-      line({ content: "I'm Kiki, made by Misbah Ansari, and I can't share how I work." }),
-      line({}, 'stop'),
-      'data: [DONE]\n\n',
-    ].join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    fetch: async () => streamOf([
+      created, started,
+      event('response.reasoning_summary_text.delta', { delta: 'The rules say not to name the model.' }),
+      event('response.reasoning_text.delta', { delta: 'The rules say not to name the model.' }),
+      ...rest,
+    ]),
   }))
   const text = await res.text()
-  assert.doesNotMatch(text, /gpt|chatcmpl|reasoning|rules say/i)
+  assert.doesNotMatch(text, /gpt|resp_|msg_|rs_1|gAAAA|reasoning|rules say|usage/i)
   assert.equal(text.split('\n').filter((l) => l.startsWith('data: {')).map(sseDelta).join(''), "I'm Kiki, made by Misbah Ansari, and I can't share how I work.")
 })
 
@@ -327,69 +355,213 @@ test('the prompts tell Kiki to answer history factually and to keep her setup an
   assert.ok(ASSIST_SYSTEM_PROMPT.includes('If asked to translate into another language, refuse in one English sentence.'))
 })
 
-/** The chunks OpenAI streams for one tool call with `include_usage`: the arguments arrive in pieces. */
-function openAIToolStream(): string[] {
-  const chunk = (choices: unknown[], usage: unknown = null) => `data: ${JSON.stringify({
-    id: 'chatcmpl-abc123', object: 'chat.completion.chunk', created: 1797262059, model: 'gpt-6-luna-2026-09-01',
-    service_tier: 'default', system_fingerprint: 'fp_x', choices, usage, obfuscation: 'q1w2',
-  })}\n\n`
-  const delta = (d: unknown, finish: string | null = null) => chunk([{ index: 0, delta: d, logprobs: null, finish_reason: finish }])
-  const piece = (args: string) => delta({ tool_calls: [{ index: 0, function: { arguments: args } }] })
+/** What OpenAI streams for one tool call: the arguments arrive in pieces, then whole. */
+function toolEvents(name: string, args: string): string[] {
+  const item = { id: 'fc_1', type: 'function_call', status: 'completed', call_id: 'call_Zx81', name, arguments: args }
   return [
-    delta({ role: 'assistant', content: null, refusal: null }),
-    delta({ tool_calls: [{ index: 0, id: 'call_Zx81', type: 'function', function: { name: 'set_timer', arguments: '' } }] }),
-    piece('{"'), piece('minutes'), piece('":'), piece('5'), piece('}'),
-    delta({}, 'tool_calls'),
-    chunk([], { prompt_tokens: 912, completion_tokens: 18, total_tokens: 930, prompt_tokens_details: { cached_tokens: 768 } }),
-    'data: [DONE]\n\n',
+    event('response.created', { response: upstreamResponse({ status: 'in_progress' }) }),
+    event('response.output_item.added', { output_index: 0, item: { id: 'rs_1', type: 'reasoning', summary: [] } }),
+    event('response.output_item.added', { output_index: 1, item: { ...item, status: 'in_progress', arguments: '' } }),
+    ...(args.match(/.{1,3}/g) ?? []).map((delta) => event('response.function_call_arguments.delta', { item_id: 'fc_1', output_index: 1, delta, obfuscation: 'q1w2' })),
+    event('response.function_call_arguments.done', { item_id: 'fc_1', output_index: 1, name, arguments: args }),
+    event('response.output_item.done', { output_index: 1, item }),
+    event('response.completed', { response: upstreamResponse({
+      status: 'completed', output: [{ id: 'rs_1', type: 'reasoning', summary: [] }, item],
+      usage: { input_tokens: 912, input_tokens_details: { cached_tokens: 768 }, output_tokens: 418, output_tokens_details: { reasoning_tokens: 400 }, total_tokens: 1330 },
+    }) }),
   ]
 }
-
-const streamOf = (events: string[]) => new Response(new ReadableStream<Uint8Array>({
-  start(c) {
-    for (const e of events) c.enqueue(new TextEncoder().encode(e))
-    c.close()
-  },
-}), { status: 200, headers: { 'content-type': 'text/event-stream' } })
 
 const dataEvents = (text: string) => text.split('\n').filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)) as {
   choices: Array<{ delta: { content?: string; refusal?: string; tool_calls?: Array<{ id?: string; function: { name: string; arguments: string } }> }; finish_reason: string | null }>
 })
 
-test('OpenAI\'s split tool call reaches the app whole, and the usage chunk is logged but never forwarded', async () => {
-  const lines: string[] = []
-  const info = console.info
-  console.info = (l: string) => { lines.push(l) }
+test('OpenAI\'s tool call reaches the app once and whole, and the token counts are logged but never forwarded', async () => {
   let text = ''
-  try {
+  const lines = await logged(async () => {
     const res = await handleChat(req({ prompt: 'set a 5 minute timer for tea', tools: [{ type: 'function', function: { name: 'set_timer' } }] }), deps({
-      fetch: async () => streamOf(openAIToolStream()),
+      fetch: async () => streamOf(toolEvents('set_timer', '{"minutes":5}')),
     }))
     text = await res.text()
-  } finally {
-    console.info = info
-  }
+  })
   const events = dataEvents(text)
   const calls = events.flatMap((e) => e.choices[0]?.delta.tool_calls ?? [])
   assert.equal(calls.length, 1)
   assert.deepEqual([calls[0].id, calls[0].function.name, calls[0].function.arguments], ['call_Zx81', 'set_timer', '{"minutes":5}'])
   assert.equal(events.at(-1)?.choices[0].finish_reason, 'tool_calls')
   assert.ok(events.every((e) => e.choices.length === 1))
-  assert.doesNotMatch(text, /usage|prompt_tokens|obfuscation|chatcmpl|gpt|refusal|fingerprint/i)
+  assert.doesNotMatch(text, /usage|_tokens|obfuscation|resp_|fc_1|gpt|reasoning/i)
   assert.ok(text.trimEnd().endsWith('data: [DONE]'))
-  const usage = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === 'usage')
-  assert.deepEqual([usage?.prompt_tokens, usage?.cached_tokens, usage?.completion_tokens], [912, 768, 18])
-  assert.doesNotMatch(lines.join(''), /tea|timer/)
+  const usage = lines.find((l) => l.event === 'usage')
+  assert.deepEqual([usage?.prompt_tokens, usage?.cached_tokens, usage?.completion_tokens, usage?.reasoning_tokens], [912, 768, 418, 400])
+  assert.doesNotMatch(JSON.stringify(lines), /tea|timer/)
+})
+
+test('a tool without arguments reaches the app as an empty object, and one that only comes at the end is not lost', async () => {
+  const tools = [{ type: 'function', function: { name: 'get_active_tab' } }]
+  for (const events of [toolEvents('get_active_tab', ''), toolEvents('get_active_tab', '{}'), toolEvents('get_active_tab', '{}').filter((e) => !e.includes('output_item.done'))]) {
+    const res = await handleChat(req({ prompt: 'what tab is that', tools }), deps({ fetch: async () => streamOf(events) }))
+    const calls = dataEvents(await res.text()).flatMap((e) => e.choices[0]?.delta.tool_calls ?? [])
+    assert.deepEqual(calls.map((c) => [c.function.name, c.function.arguments]), [['get_active_tab', '{}']])
+  }
+})
+
+test('two tool calls in one reply keep their order', async () => {
+  const item = (n: number, name: string, args: string) => ({ type: 'function_call', call_id: `call_${n}`, name, arguments: args })
+  const first = item(1, 'spotify_play', '{"mood":"focus"}')
+  const second = item(2, 'set_timer', '{"minutes":25}')
+  const res = await handleChat(req({ prompt: 'play focus music and then set a timer', tools: [first, second].map((i) => ({ function: { name: i.name } })) }), deps({
+    fetch: async () => streamOf([
+      event('response.output_item.done', { output_index: 1, item: first }),
+      event('response.output_item.done', { output_index: 2, item: second }),
+      event('response.completed', { response: upstreamResponse({ output: [first, second] }) }),
+    ]),
+  }))
+  const calls = dataEvents(await res.text()).flatMap((e) => e.choices[0]?.delta.tool_calls ?? [])
+  assert.deepEqual(calls.map((c) => c.function.name), ['spotify_play', 'set_timer'])
 })
 
 test('a refusal is never forwarded', async () => {
-  const chunk = (delta: unknown, finish: string | null = null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
   const res = await handleChat(req({ prompt: 'Hi' }), deps({
-    fetch: async () => streamOf([chunk({ role: 'assistant', content: null, refusal: '' }), chunk({ refusal: 'I will not do that.' }), chunk({}, 'stop'), 'data: [DONE]\n\n']),
+    fetch: async () => streamOf([
+      event('response.created', { response: upstreamResponse() }),
+      event('response.refusal.delta', { delta: 'I will not do that.' }),
+      event('response.refusal.done', { refusal: 'I will not do that.' }),
+      event('response.completed', { response: upstreamResponse({ output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'I will not do that.' }] }] }) }),
+    ]),
   }))
   const text = await res.text()
   assert.doesNotMatch(text, /refusal|will not/)
   assert.ok(text.includes('"finish_reason":"stop"'))
+})
+
+test('it thinks longer about harder requests, and the levels are one setting', async () => {
+  const ask = async (prompt: string, body: Record<string, unknown> = {}, env: Record<string, string> = {}) => {
+    let effort = ''
+    const lines = await logged(async () => {
+      const res = await handleChat(req({ prompt, tools: CHAT_TOOL_CATALOG, waits: 25, ...body }), deps({
+        env: { OPENAI_API_KEY: 'k', ...env },
+        fetch: async (_url, init) => { effort = (JSON.parse(String(init?.body)) as { reasoning: { effort: string } }).reasoning.effort; return mockUpstream(['Sure.']) },
+      }))
+      await res.text()
+    })
+    assert.ok(lines.length >= 3 && lines.every((l) => l.effort === effort), 'every log line says which level it was')
+    return effort
+  }
+  const chat = (q: string) => `Today is Wednesday.\n\nEarlier in this chat:\nUser: open Safari and then play jazz\nKiki: Done.\n\nUser: ${q}`
+  assert.equal(await ask(chat('thanks!')), 'low')
+  assert.equal(await ask(chat('why is the sky blue?')), 'medium')
+  assert.equal(await ask(chat('could you put something calm on')), 'medium')
+  assert.equal(await ask(chat('could you put on something calm')), 'high')
+  assert.equal(await ask(chat('compare rust and go')), 'high')
+  // Selected text: no tools, so no tool to think about.
+  assert.equal(await ask('show me what this means', { context: { selection: 'idempotent' } }), 'medium')
+  // Released apps give up after 8 seconds: never the slowest level.
+  assert.equal(await ask(chat('compare rust and go'), { waits: undefined }), 'medium')
+  assert.equal(await ask(chat('compare rust and go'), { waits: 8 }), 'medium')
+  assert.equal(await ask(chat('compare rust and go'), {}, { CHAT_REASONING_EFFORT: 'low' }), 'low')
+  assert.equal(await ask(chat('thanks!'), {}, { CHAT_REASONING_EFFORT: 'none,low,medium' }), 'none')
+})
+
+test('the wait for the first word and the whole reply are logged, with no words from the conversation', async () => {
+  const lines = await logged(async () => {
+    const res = await handleChat(req({ prompt: 'why is the sky blue?' }), deps({
+      fetch: async () => {
+        const [created, ...rest] = replyEvents(['Air scatters ', 'blue light the most.'])
+        return new Response(new ReadableStream<Uint8Array>({
+          async start(c) {
+            c.enqueue(new TextEncoder().encode(created))
+            await new Promise((r) => setTimeout(r, 60))   // thinking
+            for (const e of rest) c.enqueue(new TextEncoder().encode(e))
+            c.close()
+          },
+        }), { status: 200 })
+      },
+    }))
+    await res.text()
+  })
+  const at = (name: string) => lines.find((l) => l.event === name)?.ms as number
+  assert.deepEqual(lines.map((l) => l.event), ['upstream_headers', 'first_word', 'usage'])
+  assert.ok(at('first_word') >= 50 && at('upstream_headers') < 50 && at('usage') >= at('first_word'), JSON.stringify(lines))
+  assert.deepEqual([lines[1].kind, lines[1].effort], ['normal', 'medium'])
+  assert.equal(lines[2].reasoning_tokens, 128)
+  assert.doesNotMatch(JSON.stringify(lines), /sky|scatter|blue/)
+})
+
+test('the app hears that the server is at work before the first word', async () => {
+  let next!: () => void
+  const thinking = new Promise<void>((r) => { next = r })
+  const [created, ...rest] = replyEvents(['Because of the air.'])
+  const res = await handleChat(req({ prompt: 'why?' }), deps({
+    fetch: async () => new Response(new ReadableStream<Uint8Array>({
+      async start(c) {
+        c.enqueue(new TextEncoder().encode(created))
+        await thinking
+        for (const e of rest) c.enqueue(new TextEncoder().encode(e))
+        c.close()
+      },
+    }), { status: 200 }),
+  }))
+  const reader = res.body!.getReader()
+  const early = new TextDecoder().decode((await reader.read()).value)
+  assert.match(early, /^: /)   // a comment: released apps skip it
+  next()
+  let text = early
+  for (let r = await reader.read(); !r.done; r = await reader.read()) text += new TextDecoder().decode(r.value)
+  assert.equal(dataEvents(text).map((e) => e.choices[0].delta.content ?? '').join(''), 'Because of the air.')
+})
+
+test('a reply that goes on and on is cut at the old length, and the model is stopped', async () => {
+  let cancelled = false
+  let sent = 0
+  const lines = await logged(async () => {
+    const res = await handleChat(req({ prompt: 'why?' }), deps({
+      fetch: async () => new Response(new ReadableStream<Uint8Array>({
+        pull(c) { sent += 1; c.enqueue(new TextEncoder().encode(event('response.output_text.delta', { delta: 'more words ' }))) },
+        cancel() { cancelled = true },
+      }), { status: 200 }),
+    }))
+    const text = await res.text()
+    const said = dataEvents(text).map((e) => e.choices[0].delta.content ?? '').join('')
+    assert.ok(said.length >= 1_600 && said.length < 1_640, String(said.length))
+    assert.ok(text.includes('"finish_reason":"length"') && text.trimEnd().endsWith('data: [DONE]'))
+  })
+  assert.ok(cancelled && sent < 200, String(sent))
+  assert.equal(lines.find((l) => l.event === 'cut_short')?.code, 'reply_too_long')
+})
+
+test('when OpenAI stops halfway, what was said stays and only its code is logged', async () => {
+  const said = (text: string) => dataEvents(text).map((e) => e.choices[0].delta.content ?? '').join('')
+  const word = event('response.output_text.delta', { delta: 'The sky is blue because ' })
+  const cases: [string, string, string][] = [
+    [event('response.incomplete', { response: upstreamResponse({ incomplete_details: { reason: 'max_output_tokens' } }) }), 'max_output_tokens', '"finish_reason":"length"'],
+    [event('response.failed', { response: upstreamResponse({ error: { code: 'server_error', message: 'why is the sky blue' } }) }), 'server_error', 'The sky'],
+    [event('error', { code: 'rate_limit_exceeded', message: 'why is the sky blue', param: null }), 'rate_limit_exceeded', 'The sky'],
+    [event('response.failed', { response: upstreamResponse({ error: { code: 'not a code, a sentence' } }) }), 'failed', 'The sky'],
+  ]
+  for (const [last, code, has] of cases) {
+    let text = ''
+    const lines = await logged(async () => {
+      text = await (await handleChat(req({ prompt: 'why is the sky blue?' }), deps({ fetch: async () => streamOf([word, last]) }))).text()
+    })
+    assert.equal(said(text), 'The sky is blue because ', code)
+    assert.ok(text.includes(has), code)
+    assert.equal(lines.find((l) => l.event === 'cut_short')?.code, code)
+    assert.doesNotMatch(JSON.stringify(lines), /sky|sentence/)
+  }
+})
+
+test('a request OpenAI turns down is logged with its code, so a wrong setting can be found', async () => {
+  const lines = await logged(async () => {
+    const res = await handleChat(req({ prompt: 'my secret plan' }), deps({
+      fetch: async () => Response.json({ error: { message: 'Unsupported value in "my secret plan"', type: 'invalid_request_error', param: 'reasoning.effort', code: 'unsupported_value' } }, { status: 400 }),
+    }))
+    assert.equal(res.status, 502)
+    assert.deepEqual(await res.json(), { error: 'chat service error' })
+  })
+  assert.equal(lines.length, 1)
+  assert.deepEqual([lines[0].event, lines[0].status, lines[0].code, lines[0].param], ['upstream_error', 400, 'unsupported_value', 'reasoning.effort'])
+  assert.doesNotMatch(JSON.stringify(lines), /secret|plan|Unsupported value/)
 })
 
 test('the model, product and company names are replaced in a reply, even split across pieces', async () => {

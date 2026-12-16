@@ -161,7 +161,7 @@ final class AISessionController: ObservableObject {
     /// Menu bar “Ask Kiki (voice)”: start listening, or finish if already listening.
     func toggleVoice() {
         switch snapshot.stage {
-        case .listening where !snapshot.typing, .transcribing: voice.stop()
+        case .listening where !snapshot.typing, .transcribing: finishListening()
         case .idle, .completed, .failed, .cancelled, .listening: startVoice()
         default: if !snapshot.stage.isBusy { onNeedsAttention?() }   // waiting on you: show it (working: stay closed)
         }
@@ -182,8 +182,17 @@ final class AISessionController: ObservableObject {
     var askedCard: TaskMachine?
     /// True while a "Hey Kiki" command is being spoken.
     private(set) var handsFreeActive = false
-    /// Stop the hands-free microphone (another way of talking to Kiki took over, or the session was cancelled).
+    /// That command was started with the shortcut or the mic button, not with "Hey Kiki".
+    private var askedByHand = false
+    /// Close the hands-free microphone (push-to-talk opens its own).
     var stopHandsFree: () -> Void = {}
+    /// Forget the command being spoken; the microphone stays open.
+    var cancelHandsFree: () -> Void = {}
+    /// Take what is said from now on as the request, on the microphone hands-free already has open: opening another one
+    /// loses the first words. False: it isn't open.
+    var listenNow: (_ holding: Bool) -> Bool = { _ in false }
+    /// The shortcut was only tapped: silence ends the request.
+    var stopHolding: () -> Void = {}
     /// The "Done" button during a hands-free command.
     var finishHandsFree: () -> Void = {}
 
@@ -201,6 +210,7 @@ final class AISessionController: ObservableObject {
         front = ContextReader.frontApp() ?? front
         if snapshot.stage == .listening && snapshot.typing { try? machine.apply(.cancel) }
         handsFreeActive = true
+        askedByHand = false
         send(.startListening(activeApp: front?.name))
         onNeedsAttention?()
         if prefs.pauseMusicWhileTalking { ducker.pause() }
@@ -213,7 +223,7 @@ final class AISessionController: ObservableObject {
         guard handsFreeActive else { return }
         handsFreeActive = false
         // Only "Hey Kiki" and then nothing: close quietly rather than showing an error.
-        if text.isEmpty {
+        if text.isEmpty, !askedByHand {
             musicChoiceAskedAt = nil
             if restoreAskedCard() { return }
             dismiss(); onGaveUp?()
@@ -221,15 +231,23 @@ final class AISessionController: ObservableObject {
     }
     var onGaveUp: (() -> Void)?
 
+    /// You pressed the button, but she can't hear you: say why at once.
+    func handsFreeFailed(_ why: String) {
+        guard handsFreeActive else { return }
+        handsFreeActive = false
+        send(.fail(why, recoverable: false))
+    }
+
     private func leaveHandsFree() {
         guard handsFreeActive else { return }
         handsFreeActive = false
-        stopHandsFree()
+        cancelHandsFree()
     }
 
     func startVoice() {
         guard pro?.isUnlocked != false else { return }
         leaveHandsFree()
+        if listenNow(voice.holdToTalk) { askedByHand = true; return }   // (`handsFreeBegan` has shown it)
         stopHandsFree()
         ducker.dropAnswerHold()
         resetTask?.cancel()
@@ -263,7 +281,12 @@ final class AISessionController: ObservableObject {
     func shortcutUp() {
         guard let t = holdStartedAt else { return }
         holdStartedAt = nil
-        if Date().timeIntervalSince(t) < 0.4 { voice.holdToTalk = false; return }   // a tap: finish on silence
+        let tapped = Date().timeIntervalSince(t) < 0.4   // a tap: finish on silence
+        if handsFreeActive {
+            if tapped { stopHolding() } else { finishHandsFree() }
+            return
+        }
+        if tapped { voice.holdToTalk = false; return }
         // Let go before the microphone was even ready: nothing was heard yet, so keep listening and finish on silence.
         if voice.isRunning { finishListening() } else { voice.holdToTalk = false }
     }
@@ -363,7 +386,7 @@ final class AISessionController: ObservableObject {
         if let path = r.filePath, FileManager.default.fileExists(atPath: path) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         } else {
-            ResultPanel.shared.show(title: r.title, body: r.body)
+            ResultPanel.shared.show(title: r.title, body: r.body, sources: r.sources)
         }
     }
 
@@ -377,9 +400,9 @@ final class AISessionController: ObservableObject {
     // MARK: Chat history
 
     /// Remembers one exchange: for follow-ups now, and in the history kept on this Mac.
-    func remember(question: String, answer: String) {
-        chat.add(question: question, answer: answer)
-        chatLog.add(question: question, answer: answer)
+    func remember(question: String, answer: String, sources: [WebSource] = [], fromWeb: Bool = false) {
+        chat.add(question: question, answer: answer, fromWeb: fromWeb)
+        chatLog.add(question: question, answer: answer, sources: sources)
         ProStore.save(chatLog, Self.chatLogFile)
         onChatLogChange?()
     }

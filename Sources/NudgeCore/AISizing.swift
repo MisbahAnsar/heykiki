@@ -22,6 +22,10 @@ public enum AISizing {
     public static let choiceGap: CGFloat = 4
     public static func choicesHeight(_ n: Int) -> CGFloat { n == 0 ? 0 : CGFloat(n) * choiceRow + CGFloat(n - 1) * choiceGap }
 
+    /// The row of links under an answer from the web, with the space above it.
+    public static let sourceRow: CGFloat = 22
+    static let sourcesHeight: CGFloat = sourceRow + 8
+
     static func lines(_ text: String, perLine: Int, max cap: Int = 99) -> Int {
         var n = 0
         for para in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -67,6 +71,10 @@ public enum AISizing {
             var hint = answer(s.result?.body ?? "", showAll: showAll)
             // Room for Copy / Insert / Save note, and for the Screen Recording prompt.
             if s.result?.isAnswer == true { hint.width = Swift.max(hint.width, 450) }
+            if s.result?.sources.isEmpty == false {
+                hint.width = Swift.max(hint.width, 450)
+                hint.contentHeight += sourcesHeight
+            }
             if s.result?.needsScreenAccess == true { hint.contentHeight += s.result?.screenAccessNote == nil ? 40 : 54 }
             return hint
         case .failed:

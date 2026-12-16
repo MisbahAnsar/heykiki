@@ -1,11 +1,14 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
 import { isPaidPlan } from './plan.ts'
-import { burstPerMinute, globalChatCaps, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
-import { periodCounters, spend, usageSubject } from './usage/meter.ts'
+import { burstPerMinute, globalChatCaps, globalSearchCaps, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
+import { periodCounters, spend, takeLookUp, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 import { redactSecrets } from './redact.ts'
 import { readJson } from './body.ts'
+import { askKind, effortFor, mayNeedWeb, newQuestion } from './chat-effort.ts'
+import { placeFrom } from './chat-lookup.ts'
+import { logCode, responsesToChat } from './chat-responses.ts'
 import { modelNamePattern, sanitizeChatStream } from './chat-stream.ts'
 import {
   CHAT_MAX_BODY_BYTES,
@@ -15,9 +18,18 @@ import {
   cleanContext,
   cleanImage,
   filterChatTools,
+  maxReplyChars,
   openAIConfig,
-  sseUsage,
 } from './chat.ts'
+
+/** An app that says it waits at least this many seconds for the first word can have the hard questions thought through. */
+const PATIENT_SECONDS = 20
+
+/**
+ * Tells the app how it stands with web look-ups for this question: "on" (she could have looked it up), or "day" or "month"
+ * when the plan's look-ups for it are used up. Missing: the question had no use for them, or they are off.
+ */
+export const LOOKUPS_HEADER = 'x-heykiki-lookups'
 
 export type ChatDeps = {
   entitlementFor: (req: Request) => Promise<Entitlement>
@@ -31,6 +43,32 @@ export type ChatDeps = {
    * OpenAI is never called on a count that each server instance keeps for itself. Off for tests and local use.
    */
   requireShared?: boolean
+  /** Lets the host finish this after the reply has ended (Next's `after`): a server may be put to sleep right then. */
+  later?: (work: Promise<void>) => void
+}
+
+/** The same stream, and `done` once when it is over: at its end, when it breaks, or when the app goes away. */
+function whenOver(stream: ReadableStream<Uint8Array>, done: () => void): ReadableStream<Uint8Array> {
+  const reader = stream.getReader()
+  let over = false
+  const end = () => { if (!over) { over = true; done() } }
+  return new ReadableStream<Uint8Array>({
+    async pull(out) {
+      try {
+        const next = await reader.read()
+        if (!next.done) return out.enqueue(next.value)
+        end()
+        out.close()
+      } catch (e) {
+        end()
+        out.error(e)
+      }
+    },
+    cancel(reason) {
+      end()
+      return reader.cancel(reason)
+    },
+  })
 }
 
 export async function handleChat(req: Request, deps: ChatDeps): Promise<Response> {
@@ -43,10 +81,10 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   if (!isPaidPlan(ent.plan)) return json(402, { error: 'plan required' })
   const tier = limitTier(ent.plan, ent.trial === true)!
 
-  // Apps before screen vision send only {prompt, tools}: both extra fields are optional.
+  // Older apps send only {prompt, tools}: every other field is optional.
   const read = await readJson(req, CHAT_MAX_BODY_BYTES)
   if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
-  const body = read.body as { prompt?: unknown; text?: unknown; tools?: unknown; context?: unknown; image?: unknown } | null
+  const body = read.body as { prompt?: unknown; text?: unknown; tools?: unknown; context?: unknown; image?: unknown; waits?: unknown; search?: unknown } | null
   if (!body || typeof body !== 'object') return json(400, { error: 'bad request' })
   const raw = typeof body.prompt === 'string' ? body.prompt : typeof body.text === 'string' ? body.text : ''
   const asked = raw.trim()
@@ -63,18 +101,24 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   // to open a site or start anything on the Mac.
   const assist = Boolean(checked.image || context?.selection)
   const tools = assist ? undefined : filterChatTools(body.tools)
+  const question = newQuestion(prompt)
+  const patient = typeof body.waits === 'number' && body.waits >= PATIENT_SECONDS
+  // Only for an app that can show the pages an answer came from (OpenAI requires that), and never when anything from the
+  // screen came along (selected text, a tab's title): those words stay out of web searches.
+  const wantsWeb = body.search === true && !assist && !context && mayNeedWeb(question)
 
   const bucket = image ? 'vision' : 'chat'
   const now = deps.now?.() ?? new Date()
   const store = deps.requireShared ? deps.usage.strict : deps.usage
   if (!store) return json(503, { error: 'chat is paused' })
   const subject = usageSubject(ent, deps.clientIp(req), deps.env)
+  const limits = limitsFor(tier, deps.env)
   let spent: Awaited<ReturnType<typeof spend>>
   try {
     spent = await spend(store, subject, {
       bucket,
       tier,
-      limits: limitsFor(tier, deps.env),
+      limits,
       amount: 1,
       burst: { name: 'chat', perMinute: burstPerMinute(deps.env) },
       now,
@@ -88,14 +132,21 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   // Everybody together: the last line of defence for the OpenAI bill. A full ceiling gives this request back.
   const everyone = globalChatCaps(deps.env)
   const ceiling = periodCounters('chat', 1, everyone, now)
-  const total = await store.consume('global', ceiling).catch(() => null)
-  const giveBack = () => Promise.all([spent.refund(), total?.ok ? store.refund('global', ceiling).catch(() => {}) : undefined])
-  if (!total) { await spent.refund(); return json(503, { error: 'chat is paused' }) }
-  if (!total.ok) { await spent.refund(); return json(429, { error: 'chat is busy' }) }
+  const [total, lookUp] = await Promise.all([
+    store.consume('global', ceiling).catch(() => null),
+    wantsWeb ? takeLookUp(store, subject, limits.search, globalSearchCaps(deps.env), now) : undefined,
+  ])
+  const returnLookUp = async () => { if (lookUp?.ok) await lookUp.giveBack() }
+  const giveBack = () => Promise.all([spent.refund(), total?.ok ? store.refund('global', ceiling).catch(() => {}) : undefined, returnLookUp()])
+  if (!total) { await giveBack(); return json(503, { error: 'chat is paused' }) }
+  if (!total.ok) { await giveBack(); return json(429, { error: 'chat is busy' }) }
 
   const model = target.model
   const started = Date.now()
-  const upstream = await deps.fetch(target.url, {
+  let web = lookUp?.ok === true
+  let kind = askKind(question, { tools: Boolean(tools), web })
+  let effort = effortFor(kind, deps.env, patient)
+  const ask = () => deps.fetch(target.url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${target.key}`,
@@ -105,49 +156,65 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
     cache: 'no-store',
     // The app closing the connection stops the model too, so nobody is billed for an answer nobody reads.
     signal: req.signal,
-    body: JSON.stringify(chatUpstreamBody(prompt, model, tools, { context, image, assist })),
+    body: JSON.stringify(chatUpstreamBody(prompt, model, tools, { context, image, assist, effort, web: web ? { place: placeFrom(req.headers, question) } : undefined })),
   }).catch(() => null)
+  // Why, as OpenAI's own codes (its message can quote the request, so that stays out).
+  const logError = async (event: string, res: Response | null) => {
+    const why = res ? ((await res.json().catch(() => null)) as { error?: { code?: unknown; param?: unknown } } | null)?.error : undefined
+    console.error(JSON.stringify({
+      src: 'chat', event, model, effort, ms: Date.now() - started, status: res?.status ?? 0, code: logCode(why?.code), param: logCode(why?.param),
+    }))
+  }
+
+  let upstream = await ask()
+  if (web && upstream?.status === 400) {
+    // Not every model or thinking level can search. An answer without it beats none, and a refused request isn't billed.
+    await Promise.all([logError('search_refused', upstream), returnLookUp()])
+    web = false
+    kind = askKind(question, { tools: Boolean(tools), web })
+    effort = effortFor(kind, deps.env, patient)
+    upstream = await ask()
+  }
 
   if (!upstream || !upstream.ok || !upstream.body) {
-    await giveBack()
+    await Promise.all([giveBack(), logError('upstream_error', upstream)])
     if (!upstream) return json(502, { error: 'chat service unreachable' })
     if (upstream.status === 429) return json(429, { error: 'slow down' })
     return json(502, { error: 'chat service error' })
   }
-  // Sizes, timings and token counts only: never the question, the context or the image.
-  const log = (event: string, numbers: Record<string, number> = {}) => console.info(JSON.stringify({
-    src: 'chat', event, model, bucket, ms: Date.now() - started, chars: prompt.length,
+  const lookUps = web ? 'on' : lookUp && !lookUp.ok ? lookUp.period : undefined
+  // Sizes, timings, token counts and codes only: never the question, the context or the image. `first_word` is how long
+  // the user waited, `usage` when the reply was complete.
+  const log = (event: string, more: Record<string, number | string> = {}) => console.info(JSON.stringify({
+    src: 'chat', event, model, bucket, kind, effort, ms: Date.now() - started, chars: prompt.length,
     ...(image ? { image_chars: image.length } : {}),
-    ...numbers,
+    ...(lookUps ? { web: lookUps } : {}),
+    ...more,
   }))
   log('upstream_headers')
 
-  let first = true
-  let line = ''
-  const decoder = new TextDecoder()
-  const timing = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      if (first) {
-        first = false
-        log('upstream_ttfb')
-      }
-      // The token counts come in the last chunk before [DONE]; the sanitizer below never forwards it.
-      const lines = (line + decoder.decode(chunk, { stream: true })).split('\n')
-      line = lines.pop() ?? ''
-      for (const l of lines) {
-        const usage = sseUsage(l)
-        if (usage) log('usage', usage)
-      }
-      controller.enqueue(chunk)
-    },
-  })
-  // Only text, tool calls and the finish reason go back: no model name, ids or reasoning, and no recital of the prompt.
-  const stream = upstream.body.pipeThrough(timing).pipeThrough(sanitizeChatStream({
+  let searched = false
+  // Only text, tool calls, the pages she looked up and the finish reason go back: no model name, ids or reasoning, and no
+  // recital of the prompt.
+  let stream = upstream.body.pipeThrough(responsesToChat({
+    maxText: maxReplyChars(assist),
+    onFirst: () => log('first_word'),
+    onLookUp: () => { searched = true; log('looking_up') },
+    onUsage: (tokens) => log('usage', tokens),
+    onTrouble: (code) => log('cut_short', { code }),
+  })).pipeThrough(sanitizeChatStream({
     tools: new Set((tools ?? []).map((t) => t.function.name)),
     leak: LEAK_WINDOWS,
     modelNames: modelNamePattern([model]),
     onBlocked: () => log('reply_blocked'),
   }))
+  if (web) {
+    // She didn't need the web after all: that look-up goes back.
+    const settled = new Promise<void>((resolve) => {
+      stream = whenOver(stream, () => { void (searched ? Promise.resolve() : returnLookUp()).then(resolve) })
+    })
+    deps.later?.(settled)
+  }
 
   return new Response(stream, {
     status: 200,
@@ -156,6 +223,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
       'cache-control': 'no-store, no-transform',
       'connection': 'keep-alive',
       'x-accel-buffering': 'no',
+      ...(lookUps ? { [LOOKUPS_HEADER]: lookUps } : {}),
     },
   })
 }

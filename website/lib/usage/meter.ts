@@ -1,7 +1,7 @@
 // Turning a plan's limits into counters, and a full counter into the 429 the app understands.
 import { createHash, createHmac } from 'node:crypto'
 import { json } from '../http.ts'
-import { SCREEN_VISION_ENABLED, type Bucket, type LimitTier, type TierLimits } from '../limits.ts'
+import { SCREEN_VISION_ENABLED, type Bucket, type Caps, type LimitTier, type TierLimits } from '../limits.ts'
 import type { Counter, UsageStore } from './store.ts'
 
 export type Period = 'minute' | 'day' | 'month'
@@ -46,7 +46,7 @@ export function periodCounters(bucket: Bucket, amount: number, caps: { day: numb
   ]
 }
 
-const TITLES: Record<LimitBucket, string> = { chat: 'chat', vision: 'screen vision', voice: 'voice', burst: 'request' }
+const TITLES: Record<LimitBucket, string> = { chat: 'chat', search: 'web look-up', vision: 'screen vision', voice: 'voice', burst: 'request' }
 
 export function limitResponse(bucket: LimitBucket, period: Period, tier: LimitTier | 'preview', now: Date): Response {
   const resetAt = period === 'minute' ? nextMinute(now) : period === 'day' ? nextDay(now) : nextMonth(now)
@@ -81,13 +81,40 @@ export async function spend(store: UsageStore, subject: string, input: {
   return { ok: true, refund: () => store.refund(subject, counters.slice(1)).catch(() => {}) }
 }
 
+/** One web look-up, taken. Or why not: this licence has used its own up (`period`), or there are none to have. */
+export type LookUp = { ok: true; giveBack: () => Promise<void> } | { ok: false; period?: 'day' | 'month' }
+
+/**
+ * Takes one web look-up from the licence and from everybody's ceiling. It is taken before OpenAI is asked, so the caps hold
+ * however many questions come at once, and given back when the answer needed no look-up. A count that can't be kept is a no.
+ */
+export async function takeLookUp(store: UsageStore, subject: string, caps: Caps, everyone: Caps, now: Date): Promise<LookUp> {
+  // Switched off, for this plan or for everybody: nothing to count, and nothing that was "used up".
+  if (Math.min(caps.day, caps.month, everyone.day, everyone.month) <= 0) return { ok: false }
+  const mine = periodCounters('search', 1, caps, now)
+  const all = periodCounters('search', 1, everyone, now)
+  const [own, total] = await Promise.all([store.consume(subject, mine).catch(() => null), store.consume('global', all).catch(() => null)])
+  let returned = false
+  const giveBack = async () => {
+    if (returned) return
+    returned = true
+    await Promise.all([
+      own?.ok ? store.refund(subject, mine).catch(() => {}) : undefined,
+      total?.ok ? store.refund('global', all).catch(() => {}) : undefined,
+    ])
+  }
+  if (own?.ok && total?.ok) return { ok: true, giveBack }
+  await giveBack()
+  return own && !own.ok ? { ok: false, period: own.index === 0 ? 'day' : 'month' } : { ok: false }
+}
+
 export type BucketUsage = {
   day: { used: number; limit: number; resetAt: string }
   month: { used: number; limit: number; resetAt: string }
 }
 
 export async function usageSummary(store: UsageStore, subject: string, limits: TierLimits, now: Date): Promise<Record<Bucket, BucketUsage>> {
-  const buckets: Bucket[] = ['chat', 'vision', 'voice']
+  const buckets: Bucket[] = ['chat', 'search', 'vision', 'voice']
   const keys = buckets.flatMap((b) => [`${b}:d:${dayKey(now)}`, `${b}:m:${monthKey(now)}`])
   const used = await store.read(subject, keys)
   // While screen vision is paused it stays in the answer (apps up to 1.0.0 (15) read it) as 0 of 0, whatever was

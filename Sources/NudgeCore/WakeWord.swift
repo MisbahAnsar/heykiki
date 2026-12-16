@@ -11,6 +11,13 @@ public enum WakeWord {
     /// With an Indian English recogniser "Hey Kiki" often arrives as "Play Kiki" or "Play kijiye"; those only count
     /// with an unmistakable name.
     private static let strongNames: Set<String> = ["kiki", "kikki", "kikie", "kiky", "kikey", "keki", "kijiye", "kkk"]
+    /// Greetings that are also ordinary words: "a kitten" and "a kiwi" are no wake phrase, "a Kiki" is a misheard "Hey Kiki".
+    private static let weakGreetings: Set<String> = ["a"]
+    private static func greets(_ greeting: String, _ name: String) -> Bool {
+        guard greetings.contains(greeting) else { return false }
+        if weakGreetings.contains(greeting) { return strongNames.contains(name) }
+        return names.contains(name) || name == "kijiye"
+    }
     /// "Hey" is easily lost: "Kiki, volume 20" counts when the name opens the sentence and a command follows.
     private static let commandWords: Set<String> = ["volume", "set", "turn", "play", "pause", "stop", "start", "open", "mute", "unmute", "remind", "increase", "decrease",
                                                     "lower", "raise", "next", "skip", "search", "type", "send", "timer", "resume", "full", "max", "half"]
@@ -32,6 +39,20 @@ public enum WakeWord {
         return out
     }
 
+    private static let otherAssistants: Set<String> = ["siri", "google", "alexa", "cortana", "bixby"]
+
+    /// The wake phrase in the recogniser's other readings of a finished phrase: it sometimes ranks "Hey" or "Hey, Keith"
+    /// above "Hey Kiki". Only a plain "Kiki" counts here, and never when the first reading calls another assistant.
+    public static func match(otherReadings: [String], of best: String) -> String? {
+        guard !tokens(best).contains(where: { otherAssistants.contains($0.word) }) else { return nil }
+        for reading in otherReadings.prefix(5) {
+            let t = tokens(reading)
+            let named = t.indices.dropFirst().contains { greetings.contains(t[$0 - 1].word) && strongNames.contains(t[$0].word) }
+            if named || t.contains(where: { joined.contains($0.word) }), let tail = match(reading) { return tail }
+        }
+        return nil
+    }
+
     /// The command spoken after the *last* "hey kiki" in `transcript` ("" for just the wake phrase), exactly as heard,
     /// numbers and % signs included; nil when the phrase was not said.
     public static func match(_ transcript: String) -> String? {
@@ -40,9 +61,9 @@ public enum WakeWord {
         var i = 0
         while i < t.count {
             if joined.contains(t[i].word) { end = t[i].range.upperBound }
-            else if i + 1 < t.count, greetings.contains(t[i].word), names.contains(t[i + 1].word) || t[i + 1].word == "kijiye" { end = t[i + 1].range.upperBound }
+            else if i + 1 < t.count, greets(t[i].word, t[i + 1].word) { end = t[i + 1].range.upperBound }
             // "Hey KG". Not after "a": "a kg of rice" is no wake phrase.
-            else if i + 1 < t.count, greetings.contains(t[i].word), t[i].word != "a", t[i + 1].word == "kg" { end = t[i + 1].range.upperBound }
+            else if i + 1 < t.count, greetings.contains(t[i].word), !weakGreetings.contains(t[i].word), t[i + 1].word == "kg" { end = t[i + 1].range.upperBound }
             else if i + 1 < t.count, t[i].word == "play", strongNames.contains(t[i + 1].word) { end = t[i + 1].range.upperBound }
             else if i + 2 < t.count, greetings.contains(t[i].word) || t[i].word == "play", halves.contains(t[i + 1].word), halves.contains(t[i + 2].word) { end = t[i + 2].range.upperBound }
             i += 1

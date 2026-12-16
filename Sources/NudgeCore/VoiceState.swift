@@ -129,13 +129,32 @@ public enum HandsFreePolicy {
 
     public static func shouldListen(_ i: Inputs) -> Bool { pause(i) == nil }
 
-    /// While sound carries on without the wake phrase, a recognition request is replaced after this long, and the new
-    /// one is given the last `wakeWindowOverlap` seconds again.
-    public static let wakeWindow: TimeInterval = 20
-    public static let wakeWindowOverlap: TimeInterval = 1.5
+    /// Whether the follow-up may open the microphone. It needs no wake phrase, so the reasons to keep the microphone closed
+    /// (a video meeting above all) count for it too.
+    public static func allowsFollowUp(_ i: Inputs) -> Bool {
+        switch pause(i) {
+        case nil, .kikiSpeaking?: return true
+        default: return false
+        }
+    }
 
-    /// Quiet time after Kiki stops speaking before the microphone reopens, so the tail of her voice can't wake her.
+    /// While sound carries on without the wake phrase, a recognition request is replaced after this long, and the new
+    /// one is given the last `wakeWindowOverlap` seconds again: the phrase itself, and the time it takes to recognise it.
+    public static let wakeWindow: TimeInterval = 20
+    public static let wakeWindowOverlap: TimeInterval = 2.5
+
+    /// Quiet time after Kiki stops speaking before the microphone reopens, so the tail of her voice can't wake her. Only
+    /// after a line with the wake phrase in it; the microphone stays open during any other.
     public static let speakingCooldown: TimeInterval = 0.8
+
+    /// How soon after her last word the follow-up listens. People answer within a quarter to half a second, so anything
+    /// longer cuts off their first word; it only has to outlast the echo of her voice in the room.
+    public static let followUpDelay: TimeInterval = 0.2
+
+    /// When the follow-up may start: straight away, or after the cooldown if the microphone was closed for her line.
+    public static func followUpDelay(lineHasWakePhrase: Bool) -> TimeInterval {
+        lineHasWakePhrase ? speakingCooldown : followUpDelay
+    }
 
     /// After a spoken reply, listen for a follow-up without needing “Hey Kiki” again.
     public static let followUpWindow: TimeInterval = 3

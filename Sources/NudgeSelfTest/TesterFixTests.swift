@@ -9,6 +9,7 @@ func testerFixTests() {
     chatPromptTests()
     chatHistoryTests()
     macQueryTests()
+    inFrontTests()
     timerTests()
     menuBarRoomTests()
 }
@@ -111,6 +112,76 @@ func macQueryTests() {
     check(MacQuery.tabsAnswer(browser: "Safari", windows: []) == "Safari has no tabs open right now.", "image 8: no tabs")
     check(MacQuery.appsAnswer(["Safari", "Notes"]) == "You have 2 apps open:\n- Safari\n- Notes", "image 10: app list")
     check(MacQuery.appsSpoken(["A", "B", "C", "D", "E"]).hasPrefix("You have 5 apps open, including"), "image 10: spoken summary")
+}
+
+/// "What tab is my screen on rn" listed all 23 tabs, and "what was I watching" searched Google for the question.
+func inFrontTests() {
+    for q in ["what tab is my screen on rn", "what tab am i on", "Which tab am I on right now?", "Hey Kiki, what tab am I in", "what tabs am i on",
+              "what tab is open", "what tab do I have open right now", "what's my current tab", "what is the active tab", "tell me what tab i'm on",
+              "what page am I on", "what page is this", "what website is this?", "which site am I looking at", "what's this tab", "what is this website called",
+              "can you tell me the current tab", "what's on my screen", "what’s on my screen right now", "whats on my screen", "what is open on my screen",
+              "what am i looking at", "what do you see on my screen"] {
+        check(MacQuery.parse(q, seesScreen: false) == .activeTab(browser: nil), "in front: one tab (\(q))")
+    }
+    check(MacQuery.parse("what tab am I on in chrome") == .activeTab(browser: "Google Chrome"), "in front: a named browser")
+    check(MacQuery.parse("what's the current tab in safari?") == .activeTab(browser: "Safari"), "in front: a named browser, current tab")
+    // With screen questions on, the picture answers them; a question about the tab is still about the tab.
+    check(MacQuery.parse("what's on my screen", seesScreen: true) == nil && MacQuery.parse("what am i looking at", seesScreen: true) == nil, "in front: a picture answers when there is one")
+    check(MacQuery.parse("what tab am i on", seesScreen: true) == .activeTab(browser: nil), "in front: the tab needs no picture")
+    for q in ["what are all my tabs", "list every tab", "how many tabs are open", "show me all my open tabs", "what tabs do I have open right now", "read all the tabs in chrome"] {
+        if case .openTabs = MacQuery.parse(q) { check(true, "all tabs: \(q)") } else { check(false, "all tabs: only these list them (\(q))") }
+    }
+    for q in ["what app am I in", "which app is this", "what app is open right now", "what's the active app", "which app am i using rn"] {
+        check(MacQuery.parse(q) == .frontApp, "in front: the app (\(q))")
+    }
+    for q in ["what was i watching", "what am I watching?", "what was I just watching", "what was i watching on youtube", "what did I watch", "which video am I watching",
+              "what video is playing", "what movie is this", "what was i watching before"] {
+        check(MacQuery.parse(q) == .watching(browser: nil), "watching: \(q)")
+    }
+    check(MacQuery.parse("what was I watching on chrome") == .watching(browser: "Google Chrome"), "watching: in a named browser")
+    // Questions that only mention a page, a tab or a screen go to Kiki.
+    for q in ["what's this page about", "summarize this page", "what does this page say", "what page should I read next", "which website is best for recipes", "what site is this quote from",
+              "what should I watch tonight", "what's wrong on my screen", "what does the error on my screen mean", "what is a tab in guitar music", "what tab key shortcuts are there",
+              "which page of the book am I on", "what are you looking at", "what's the weather today"] {
+        check(MacQuery.parse(q, seesScreen: false) == nil, "in front: not this (\(q))")
+    }
+
+    func page(_ title: String, _ url: String = "https://example.com/") -> MacQuery.Page { MacQuery.Page(title: title, url: url) }
+    check(MacQuery.activeTabAnswer(page("Inbox (98) | iCloud Mail"), browser: "Google Chrome") == "You're on Inbox (98) - iCloud Mail.", "in front: one short line")
+    check(MacQuery.activeTabAnswer(page("(1026) Lofi beats - YouTube"), browser: "Safari") == "You're on Lofi beats - YouTube.", "in front: without the count in front")
+    check(MacQuery.activeTabAnswer(page("Who is Kiki?"), browser: "Safari") == "You're on Who is Kiki?", "in front: no full stop after a question mark")
+    check(MacQuery.activeTabAnswer(page("New Tab", "chrome://newtab/"), browser: "Google Chrome") == "You're on a new tab in Chrome.", "in front: a new tab")
+    check(MacQuery.activeTabAnswer(page("about:blank", "about:blank"), browser: "Safari") == "You're on a new tab in Safari.", "in front: an empty page")
+    check(MacQuery.activeTabAnswer(page("", "https://www.example.com/a?token=1"), browser: "Safari") == "You're on example.com.", "in front: no title, the site without its address")
+    check(MacQuery.activeTabAnswer(nil, browser: "Brave Browser") == "Brave has no tab open right now.", "in front: no window")
+    let long = MacQuery.activeTabAnswer(page(String(repeating: "very long title ", count: 30)), browser: "Safari")
+    check(long.count < 110 && long.hasSuffix("…") && !long.contains("\n"), "in front: a long title is cut (\(long.count))")
+    check(MacQuery.frontAppAnswer("Notes") == "You're in Notes." && MacQuery.frontAppAnswer("Google Chrome") == "You're in Chrome.", "in front: another app")
+
+    check(MacQuery.Page(scriptOutput: "") == nil, "script: no window")
+    check(MacQuery.Page(scriptOutput: "https://a.com/\rInbox") == page("Inbox", "https://a.com/") && MacQuery.Page(scriptOutput: "\nStart Page") == page("Start Page", ""), "script: address, then title")
+    check(MacQuery.pages(scriptOutput: "@@TAB@@https://a.com/\nA\n@@TAB@@\nB\n") == [page("A", "https://a.com/"), page("B", "")], "script: every tab")
+    let chrome = MacQuery.activeTabScript(bundle: "com.google.Chrome", titleKey: "title"), safari = MacQuery.activeTabScript(bundle: "com.apple.Safari", titleKey: "name")
+    check(chrome.contains("active tab of front window") && chrome.contains("(title of t)") && !chrome.contains("current tab"), "script: Chrome's words")
+    check(safari.contains("current tab of front window") && safari.contains("(name of t)") && !safari.contains("active tab"), "script: Safari's words")
+
+    let video = page("(3) Lofi beats to code to - YouTube", "https://www.youtube.com/watch?v=abc"), mail = page("Inbox")
+    let show = page("Watch Dark | Netflix", "https://www.netflix.com/watch/80100172"), home = page("YouTube", "https://www.youtube.com/")
+    func watched(_ front: MacQuery.Page?, _ others: [MacQuery.Page]) -> String { MacQuery.watchingAnswer(front: front, others: others, browser: "Google Chrome") }
+    check(watched(video, [mail, video]) == "You're watching Lofi beats to code to on YouTube.", "watching: the tab in front")
+    check(watched(mail, [mail, home, video]) == "You have Lofi beats to code to open on YouTube.", "watching: another tab")
+    check(watched(mail, [show, video]) == "You have 2 videos open: Dark and Lofi beats to code to.", "watching: several")
+    check(watched(page("Netflix", "https://www.netflix.com/watch/1"), []) == "You're watching a video on Netflix.", "watching: a page that only names its site")
+    check(watched(home, [mail, home]).hasPrefix("I don't see a video open in Chrome."), "watching: none, said honestly")
+    check(watched(page("A talk about youtube.com/watch", "https://example.com/youtube.com/watch"), []).hasPrefix("I don't see"), "watching: only the site itself counts")
+
+    // Image 2: a search says where its results are, and a promise without a tool call isn't an answer.
+    check(KikiTool.parse(name: "get_active_tab", argumentsJSON: "{}") == .run(.activeTab) && KikiTool.parse(name: "get_active_tab", argumentsJSON: "") == .run(.activeTab), "tool: the tab in front needs no arguments")
+    check(KikiValidated.activeTab.proIntent == nil, "tool: reading the tab in front is free")
+    check(KikiTool.spoken(.actions([.webSearch("weather today", site: nil, browser: nil)])) == "Opened a Google search for weather today.", "image 2: says it is a Google search")
+    for r in ["Searching for weather today.", "Let me check that for you.", "I’ll look it up.", "Okay, searching the web for flights.", "One moment."] { check(ChatPrompt.claimsAction(r), "image 2: a promise (\(r))") }
+    for r in ["Paris is the capital of France.", "Opened in 1889, the Eiffel Tower is in Paris.", "I can't check live weather.", "Letting dough rest makes it softer.", "It's 5 PM.",
+              "Let me explain: " + String(repeating: "a long answer ", count: 10)] { check(!ChatPrompt.claimsAction(r), "image 2: an answer (\(r.prefix(40)))") }
 }
 
 /// Image 11: the timer box ignored what it couldn't read; "stop the focus timer" started one.

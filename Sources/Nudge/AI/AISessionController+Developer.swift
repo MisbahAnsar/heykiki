@@ -15,6 +15,10 @@ extension AISessionController {
 
     func devPreview(_ name: String) {
         if let body = Self.devAnswers[name] { devShowAnswer(body); return }
+        if name == "answer-web" {   // looked up on the web: the links under the answer
+            devShowAnswer("It's 14 degrees and cloudy in London right now, with rain from about 6 this evening.", sources: Self.devSources)
+            return
+        }
         if name == "screen-blind" {   // an answer given without Screen Recording: the honest note and "Turn on"
             devShowAnswer("This looks like a GitHub pull request page titled \"Fix the notch wings\".", needsScreen: true)
             return
@@ -38,6 +42,11 @@ extension AISessionController {
             go(.finalTranscript("What's on my screen?"))
             go(.plan(summary: "Look and answer", steps: [TaskStep(id: "look", title: "Look at your screen")], provider: "Kiki"))
             go(.stepStarted("look", detail: AISnapshot.lookingDetail))
+        case "looking-up":   // the same while the server searches the web
+            go(.finalTranscript("What's the weather today?"))
+            go(.plan(summary: "Answer your question", steps: [TaskStep(id: "answer", title: "Think it over")], provider: "Kiki"))
+            go(.stepStarted("answer", detail: "Thinking…"))
+            go(.stepProgress("answer", detail: AISnapshot.lookingUpDetail))
         case "listening": go(.level(0.62))
         case "typing": go(.beginTyping(activeApp: "Xcode"))
         case "transcribing": go(.level(0.48)); go(.partialTranscript("Summarize the structure of this project"))
@@ -70,7 +79,7 @@ extension AISessionController {
     // MARK: Answer previews (heykiki://dev/ai/preview/answer-<case>): the response cases from the brief.
 
     /// A finished spoken-style answer, built from real events like a chat reply.
-    func devShowAnswer(_ body: String, title: String = "Kiki", needsScreen: Bool = false) {
+    func devShowAnswer(_ body: String, title: String = "Kiki", needsScreen: Bool = false, sources: [WebSource] = []) {
         cancel()
         var m = TaskMachine()
         func go(_ e: TaskEvent) { try? m.apply(e) }
@@ -80,6 +89,7 @@ extension AISessionController {
         go(.stepCompleted("answer", detail: ""))
         var result = AIResult(title: title, body: body)
         result.isAnswer = true
+        result.sources = sources
         if needsScreen {
             result.needsScreenAccess = true
             result.screenAccessNote = ScreenPlan.blindNotice(context: ["title": "Fix the notch wings", "url": "https://github.com"])
@@ -88,6 +98,13 @@ extension AISessionController {
         showDeveloperState(m)
         onNeedsAttention?()
     }
+
+    /// Long and short names, as they come.
+    static let devSources = [
+        WebSource(title: "London - BBC Weather", url: "https://www.bbc.com/weather/2643743"),
+        WebSource(title: "London weather - Met Office", url: "https://weather.metoffice.gov.uk/forecast/gcpvj0v07"),
+        WebSource(title: "London hourly forecast", url: "https://www.timeanddate.com/weather/uk/london/hourly"),
+    ].compactMap { $0 }
 
     static let devAnswers: [String: String] = {
         let long = (1...40).map { "Sentence number \($0) explains one more detail of the answer, so the text keeps going." }

@@ -38,8 +38,9 @@ final class IslandViewModel: ObservableObject {
     @Published var panelTab: CommandPanelTab = .ask
     @Published var panelThinking = false
     @Published var panelAnswer = ""
-    /// "Thinking…", or that she is looking at your screen.
+    /// "Thinking…", or that she is looking at your screen or something up on the web.
     @Published var panelStatus = "Thinking…"
+    @Published var panelSymbol: String?
     /// The answer offers Copy / Insert / Save note; it may also offer Screen Recording.
     @Published var panelIsAnswer = false
     @Published var panelNeedsScreen = false
@@ -47,6 +48,8 @@ final class IslandViewModel: ObservableObject {
     /// Options to pick from, or a reminder question, under the panel's answer.
     @Published var panelChoices: [KikiChoice] = []
     @Published var panelOffer = false
+    /// The pages an answer from the web came from.
+    @Published var panelSources: [WebSource] = []
     /// "See screen" is on for the next question.
     @Published var panelSeeScreen = false
     /// Paid plan (Basic or Pro). Without one, click does not open the panel.
@@ -115,7 +118,7 @@ final class IslandViewModel: ObservableObject {
         case .media: return showBump && presentation != .expanded ? .mediaBump : .media
         case .assistant(let a):
             guard let session = a.session else { return .assistant }
-            if presentation != .expanded, session.isLooking { return .looking }
+            if presentation != .expanded, session.doing != nil { return .looking }
             return presentation == .expanded && session.stage == .needsApproval ? .aiApproval : .aiSession
         case .timer: return .timer
         case .notice: return .notice

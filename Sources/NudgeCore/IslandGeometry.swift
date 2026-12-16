@@ -79,7 +79,7 @@ public enum IslandContentKind: Equatable, Sendable {
     case idle
     case media
     case mediaBump        // brief "now playing" banner after a track change
-    case looking          // the same banner while Kiki looks at the screen
+    case looking          // the same banner while Kiki looks at the screen, or something up on the web
     case assistant
     /// Kiki Actions session (listening, timeline, result).
     case aiSession

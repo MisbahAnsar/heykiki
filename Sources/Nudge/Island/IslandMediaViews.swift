@@ -30,8 +30,10 @@ struct CompactMediaView: View {
     }
 }
 
-/// The banner under the closed notch while Kiki takes and reads one picture of the screen.
+/// The banner under the closed notch while Kiki takes and reads one picture of the screen, or searches the web.
 struct LookingBanner: View {
+    let line: String
+    let symbol: String
     let layout: IslandLayout
     let attached: Bool
     let reduceMotion: Bool
@@ -40,7 +42,7 @@ struct LookingBanner: View {
         if attached {
             VStack(spacing: 0) {
                 Wings(layout: layout, attached: true) {
-                    KikiIcon(symbol: "eye", size: 15).foregroundStyle(Color.white)
+                    KikiIcon(symbol: symbol, size: 15).foregroundStyle(Color.white)
                 } trailing: {
                     ProcessingSpinner(reduceMotion: reduceMotion)
                 }
@@ -48,7 +50,7 @@ struct LookingBanner: View {
             }
         } else {
             HStack(spacing: 10) {
-                KikiIcon(symbol: "eye", size: 16).foregroundStyle(Color.white)
+                KikiIcon(symbol: symbol, size: 16).foregroundStyle(Color.white)
                 title
                 Spacer(minLength: 4)
                 ProcessingSpinner(reduceMotion: reduceMotion)
@@ -59,7 +61,7 @@ struct LookingBanner: View {
     }
 
     private var title: some View {
-        Text(AISnapshot.lookingDetail)
+        Text(line)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Color.white)
             .lineLimit(1)

@@ -105,8 +105,9 @@ private func settingsResetTests() {
     check(SettingsReset.keysToReset(registered: ["Theme", "Theme"]) == ["Theme"], "reset: duplicates collapse")
 
     // End to end on a scratch defaults suite: changed settings return to factory values, data stays.
-    let suite = "lol.heykiki.selftest.reset.\(UUID().uuidString)"
-    guard let ud = UserDefaults(suiteName: suite) else { return }
+    let folder = testFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    guard let ud = UserDefaults(suiteName: folder.appendingPathComponent("settings").path) else { return }
     ud.register(defaults: SettingsDefaults.registration)
     ud.set(true, forKey: SettingsKeys.handsFree)
     ud.set("light", forKey: SettingsKeys.theme)
@@ -119,7 +120,6 @@ private func settingsResetTests() {
           && ud.bool(forKey: SettingsKeys.showKikiInClosedNotch), "reset: settings back to factory values")
     check(ud.integer(forKey: SettingsKeys.onboardingVersion) == 1 && ud.bool(forKey: SettingsKeys.developerMode)
           && ud.string(forKey: SettingsKeys.aiLastProject) == "/Users/x/project", "reset: tour progress, developer mode, folder kept")
-    UserDefaults().removePersistentDomain(forName: suite)
 }
 
 private func settingsVersionTests() {

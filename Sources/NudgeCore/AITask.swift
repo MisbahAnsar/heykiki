@@ -83,6 +83,8 @@ public struct AIResult: Equatable, Sendable {
     public var choices: [KikiChoice] = []
     /// "Do you want me to set a reminder?": the card offers yes and no.
     public var offer: ReminderOffer?
+    /// The pages an answer from the web came from: links under it.
+    public var sources: [WebSource] = []
     public init(title: String, body: String, filePath: String? = nil) {
         self.title = title; self.body = body; self.filePath = filePath
     }
@@ -132,6 +134,8 @@ public enum TaskEvent: Equatable, Sendable {
     case submitText(String, activeApp: String?)
     case plan(summary: String, steps: [TaskStep], provider: String)
     case stepStarted(String, detail: String)
+    /// The step is still running, and now does this.
+    case stepProgress(String, detail: String)
     case stepCompleted(String, detail: String)
     case stepFailed(String, message: String, recoverable: Bool)
     case requestApproval(ApprovalRequest)
@@ -191,6 +195,9 @@ public struct TaskMachine: Sendable {
             guard stage == .planning || stage == .running, let i = s.steps.firstIndex(where: { $0.id == id }) else { throw illegal(e) }
             guard s.steps[i].status == .pending else { throw illegal(e) }
             s.steps[i].status = .running; s.steps[i].detail = detail; s.stage = .running
+        case .stepProgress(let id, let detail):
+            guard stage == .running, let i = s.steps.firstIndex(where: { $0.id == id }), s.steps[i].status == .running else { throw illegal(e) }
+            s.steps[i].detail = detail
         case .stepCompleted(let id, let detail):
             guard stage == .running, let i = s.steps.firstIndex(where: { $0.id == id }), s.steps[i].status == .running else { throw illegal(e) }
             s.steps[i].status = .completed; if !detail.isEmpty { s.steps[i].detail = detail }

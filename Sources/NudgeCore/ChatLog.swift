@@ -8,8 +8,10 @@ public struct ChatLog: Codable, Equatable, Sendable {
         public var question: String
         public var answer: String
         public var at: Date
-        public init(id: String = UUID().uuidString, question: String, answer: String, at: Date) {
-            self.id = id; self.question = question; self.answer = answer; self.at = at
+        /// The pages of an answer from the web. Older chats don't have the field.
+        public var sources: [WebSource]?
+        public init(id: String = UUID().uuidString, question: String, answer: String, at: Date, sources: [WebSource]? = nil) {
+            self.id = id; self.question = question; self.answer = answer; self.at = at; self.sources = sources
         }
     }
 
@@ -22,10 +24,10 @@ public struct ChatLog: Codable, Equatable, Sendable {
         self.entries = Array(entries.suffix(Self.maxEntries))
     }
 
-    public mutating func add(question: String, answer: String, at: Date = Date()) {
+    public mutating func add(question: String, answer: String, sources: [WebSource] = [], at: Date = Date()) {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines), a = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !a.isEmpty else { return }
-        entries.append(Entry(question: String(q.prefix(Self.maxChars)), answer: String(a.prefix(Self.maxChars)), at: at))
+        entries.append(Entry(question: String(q.prefix(Self.maxChars)), answer: String(a.prefix(Self.maxChars)), at: at, sources: sources.isEmpty ? nil : sources))
         if entries.count > Self.maxEntries { entries.removeFirst(entries.count - Self.maxEntries) }
     }
 
@@ -41,7 +43,8 @@ public struct ChatLog: Codable, Equatable, Sendable {
         let each = max(60, maxChars / max(1, past.count) / 2)
         for e in past {
             let day = e.at.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-            lines.append("[\(day)] User: \(String(e.question.prefix(each))) | Kiki: \(String(e.answer.prefix(each)))")
+            let who = e.sources == nil ? "Kiki" : "Kiki (from web pages)"
+            lines.append("[\(day)] User: \(String(e.question.prefix(each))) | \(who): \(String(e.answer.prefix(each)))")
         }
         var block = lines.joined(separator: "\n")
         if block.count > maxChars { block = String(block.suffix(maxChars)) }

@@ -150,6 +150,8 @@ test('a long reply still streams: text goes out before the provider has finished
     },
   })
   const reader = source.pipeThrough(sanitizeChatStream(opts())).getReader()
+  // First a comment, before anything has come from the provider: the connection is open and the model is at work.
+  assert.equal(new TextDecoder().decode((await reader.read()).value), ': thinking\n\n')
   push(providerEvent({ content: 'Black holes form when very massive stars run out of fuel and collapse ' }))
   push(providerEvent({ content: 'under their own gravity into a single point of enormous density.' }))
   const first = new TextDecoder().decode((await reader.read()).value)

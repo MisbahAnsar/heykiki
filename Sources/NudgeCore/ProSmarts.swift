@@ -115,13 +115,16 @@ public enum IntentClassifier {
                      "streak", "promise", "promised", "copied", "clipboard", "schedule", "write", "paste", "type ", "box", "input", "timer", "translate", "rewrite", "shorter", "polite", "grammar", "wind down", "deep", "quiet", "forget", "ping me",
                      "alert me", "wake me", "later", "send", "answer", "heads down", "disturb", "how focused", "my day", "rundown", "concentrate",
                      "interrupt", "distract", "alarm", "tell sam", "tell him", "tell her", "tell them"]
-        if words.contains(where: { u.contains($0) }) { return true }
-        // A time in the request ("ring my mother in 5 minutes", "tomorrow at 9") usually means a reminder.
-        if NaturalDate.extract(from: utterance, now: Date()).date != nil { return true }
         // Plain questions ("what is…", "how do…", "is it…") are chat. "can/could/would you …" stays a possible command.
         let starters = ["what ", "what's", "whats ", "who ", "who's", "when ", "where ", "why ", "how ", "which ", "whose ", "is ", "are ", "was ", "were ",
                         "do ", "does ", "did ", "will ", "should "]
-        return !starters.contains(where: { u.hasPrefix($0) })
+        let isQuestion = starters.contains { u.hasPrefix($0) }, isCommand = words.contains { u.contains($0) }
+        // "Will it rain later?": the web has the answer, so don't spend a second or more on the classifier first.
+        if ChatPrompt.needsLiveData(u), !isCommand || isQuestion && !u.hasPrefix("will you") && !u.hasPrefix("do you") { return false }
+        if isCommand { return true }
+        // A time in the request ("ring my mother in 5 minutes", "tomorrow at 9") usually means a reminder.
+        if NaturalDate.extract(from: utterance, now: Date()).date != nil { return true }
+        return !isQuestion
     }
 
     public static func prompt(utterance: String, now: Date = Date()) -> String {

@@ -1,7 +1,9 @@
 // The reply stream /api/chat sends back to the app. It is rebuilt event by event from the model provider's stream and
-// carries only what the app reads: text, tool calls and the finish reason, in OpenAI's chat.completion.chunk shape.
+// carries only what the app reads: text, tool calls and the finish reason, in OpenAI's chat.completion.chunk shape, and for
+// something she looked up that she is searching and then the pages (chat-lookup.ts).
 // Everything else the provider sends (its model name, ids, reasoning, token ids, usage) is dropped, model identifiers in
 // the text are replaced, and a reply that starts reciting Kiki's instructions is cut off before any of them goes out.
+import { LOOKUP_EVENT, pickSources, webSource, type Source } from './chat-lookup.ts'
 
 /** How many letters and digits in a row must match the instructions for a reply to count as reciting them. */
 export const LEAK_WINDOW = 32
@@ -45,6 +47,13 @@ export function modelNamePattern(extra: readonly string[] = []): RegExp {
   // The general patterns go first: they also take a dated or vendor-prefixed id whole.
   return new RegExp([...KNOWN_NAMES, ...names].join('|'), 'gi')
 }
+
+/**
+ * An answer from the web may well be about the company behind her ("OpenAI released …"), so there only a sentence about
+ * herself has the name replaced: "Kiki released …" would be false.
+ */
+const HERSELF = /\b(i(['’]m| am| was| run| use| work)|me|my|myself|(hey ?)?kiki)\b/i
+const SENTENCE = /[\s\S]+?(?:[.!?]+(?=\s|$)\s*|$)/g
 
 export type ChatStreamOptions = {
   /** Tool names offered in this request; a call to any other tool is dropped. */
@@ -145,6 +154,29 @@ export function sanitizeChatStream(opts: ChatStreamOptions): TransformStream<Uin
     release(false)
   }
 
+  /** The answer she looked up comes whole, so there is nothing to hold back. */
+  const addAnswer = (text: string) => {
+    const fresh = guardText(text)
+    if (recites(fresh, seen)) return block()
+    seen += fresh
+    release(true)
+    const words = text.replace(SENTENCE, (s) => (HERSELF.test(s) ? scrub(s) : s))
+    write(chunk({ content: (sentText ? ' ' : '') + words }))
+    sentText = true
+  }
+
+  const lookUp = (message: { state?: unknown; sources?: unknown }) => {
+    if (message.state === 'searching') {
+      // "Let me check the weather." was only for the wait: the app says that she is looking.
+      if (!sentText) pending = ''
+      write(event({ object: LOOKUP_EVENT, state: 'searching' }))
+    } else if (message.state === 'done' && Array.isArray(message.sources)) {
+      release(true)
+      const pages = (message.sources as Partial<Source>[]).flatMap((s) => webSource(s?.url, s?.title) ?? [])
+      if (pages.length) write(event({ object: LOOKUP_EVENT, state: 'done', sources: pickSources(pages) }))
+    }
+  }
+
   const sendTool = (index: number, slot: Slot) => {
     slot.sent = true
     if (!opts.tools.has(slot.name)) return
@@ -185,16 +217,23 @@ export function sanitizeChatStream(opts: ChatStreamOptions): TransformStream<Uin
       write(encoder.encode('data: [DONE]\n\n'))
       return
     }
-    let choice: { delta?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown } | undefined
+    let message: {
+      object?: unknown
+      choices?: { delta?: { content?: unknown; tool_calls?: unknown; looked_up?: unknown }; finish_reason?: unknown }[]
+      state?: unknown
+      sources?: unknown
+    } | null
     try {
-      choice = (JSON.parse(payload) as { choices?: (typeof choice)[] })?.choices?.[0]
+      message = JSON.parse(payload) as typeof message
     } catch {
       return
     }
+    if (message?.object === LOOKUP_EVENT) return lookUp(message)
+    const choice = message?.choices?.[0]
     if (!choice) return
     const before = lastWrite
     const content = choice.delta?.content
-    if (typeof content === 'string' && content) addText(content)
+    if (typeof content === 'string' && content) (choice.delta?.looked_up === true ? addAnswer : addText)(content)
     if (Array.isArray(choice.delta?.tool_calls)) for (const tc of choice.delta.tool_calls) if (!finished) addTool(tc)
     if (finished) return
     if (typeof choice.finish_reason === 'string' && choice.finish_reason) {
@@ -209,6 +248,8 @@ export function sanitizeChatStream(opts: ChatStreamOptions): TransformStream<Uin
   return new TransformStream<Uint8Array, Uint8Array>({
     start(controller) {
       out = controller
+      // The response only starts once there is something in it. The app waits longer for an answer once it has.
+      write(encoder.encode(': thinking\n\n'))
     },
     transform(bytes) {
       buffer += decoder.decode(bytes, { stream: true })

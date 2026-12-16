@@ -1,11 +1,10 @@
 import 'server-only'
 import { cache } from 'react'
-import { cookies, headers } from 'next/headers'
+import { cookies } from 'next/headers'
 import { createHash } from 'node:crypto'
 import { createClient } from '../supabase/server'
 import { supabaseConfigured } from '../supabase/env'
 import { isOwner, ownerAllowlist, type AuthUserLike } from './allowlist.ts'
-import { OWNER_HEADER } from './owner-header.ts'
 
 export type AuthUser = NonNullable<AuthUserLike> & { id: string }
 
@@ -53,8 +52,11 @@ export function ownerEmails(): string[] {
   return ownerAllowlist()
 }
 
-/** True only for the confirmed owner account. Server-side only. */
+/**
+ * True only for the confirmed owner account. Server-side only. Always checks the session itself (locally, against Supabase's
+ * public signing key) and never takes the middleware's word for it: a request that got round the middleware could claim
+ * anything in its headers.
+ */
 export async function currentUserIsOwner(): Promise<boolean> {
-  if ((await headers()).get(OWNER_HEADER) === '1') return true
   return isOwner(await getAuthUser(), ownerEmails())
 }

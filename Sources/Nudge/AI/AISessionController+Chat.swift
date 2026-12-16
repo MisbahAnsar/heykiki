@@ -30,6 +30,9 @@ extension AISessionController {
             var turn: CloudChatResult?
             var reply: String?
             var acted = false
+            /// The reply is what the server's model wrote, and whether it wrote that after a web search.
+            var fromServer = false
+            var fromWeb = false
 
             // Simple things stay on this Mac, where Apple Intelligence can take them: free, and never counted.
             let onDevice = await AppleOnDeviceProvider().availability().isAvailable
@@ -53,8 +56,17 @@ extension AISessionController {
                 if let turn {
                     acted = turn.didAct
                     let cleaned = ChatPrompt.clean(turn.text)
-                    if !cleaned.isEmpty { reply = cleaned }
-                    else if let said = turn.toolSpoken, !said.isEmpty { reply = said }
+                    if let said = turn.toolSpoken, !said.isEmpty, turn.toolIsReply || cleaned.isEmpty {
+                        // "What's the weather, and what tab am I on?": two answers, from the web and from the Mac.
+                        fromWeb = turn.lookedUp && !cleaned.isEmpty
+                        reply = fromWeb ? said + " " + cleaned : said
+                    }
+                    // "Searching for that." with no tool call behind it: nothing is happening, so it isn't a reply.
+                    else if !cleaned.isEmpty, turn.didAct || !ChatPrompt.claimsAction(cleaned) {
+                        reply = cleaned
+                        fromServer = true
+                        fromWeb = turn.lookedUp
+                    }
                     // A list or a question is the answer: never talk over it with a second model.
                     if let list = turn.asked.choices { reply = KikiChoices.intro(list.title.lowercased()); acted = true }
                     else if let offer = turn.asked.offer { reply = offer.question(); acted = true }
@@ -87,14 +99,18 @@ extension AISessionController {
                 if let why = refusal.message { throw StepFailure(message: why, recoverable: true) }
                 throw StepFailure(message: turnTimedOut.value ? ChatRequest.slowMessage : "I couldn't come up with an answer. Press Retry.", recoverable: true)
             }
-            if !acted, ChatPrompt.needsLiveData(question) && !reply.lowercased().contains("can't") && !reply.lowercased().contains("cannot") {
-                reply += " I can't check live information, so double-check that."
+            // She could have looked it up and didn't need to: only true of an answer that is hers.
+            let lookUps = fromServer || turn?.lookUps != .on ? turn?.lookUps : nil
+            if let more = LookUps.remark(question: question, reply: reply, lookUps: lookUps, acted: acted, openedSearch: turn?.openedSearch == true) {
+                reply += " " + more
             }
-            s.remember(question: question, answer: reply)
+            let sources = fromWeb ? turn?.sources ?? [] : []
+            s.remember(question: question, answer: reply, sources: sources, fromWeb: fromWeb)
             if !acted, MusicChoice.asksWhatToPlay(reply) { s.askedWhatToPlay() }
             s.data.output = reply
             s.data.result = AIResult(title: "Kiki", body: limit.map { acted ? reply : reply + "\n\n" + $0 } ?? reply)
             s.data.result?.isAnswer = !acted
+            s.data.result?.sources = sources
             s.answerApp = s.front
             s.data.spoken = speakAloud ? ChatPrompt.spoken(reply) : ""
             // The model asked for a list or a reminder: show the rows or the buttons, not a paragraph.
@@ -128,41 +144,57 @@ extension AISessionController {
         let onDevice = await AppleOnDeviceProvider().availability().isAvailable
         let wait = ChatRequest.firstTokenTimeout(onDeviceFallback: onDevice)
         let started = Date()
-        let turn = await ChatRace.collectTurn(firstTokenTimeout: wait, onPiece: { piece in
-            if case .tool(let call) = piece {
-                let line = await self.applyToolCalls([call])
-                await box.add(line)
+        let turn = await ChatRace.collectTurn(firstTokenTimeout: wait, thinkingTimeout: ChatRequest.thinkingTimeout,
+                                              lookUpTimeout: ChatRequest.lookUpTimeout, onPiece: { piece in
+            switch piece {
+            case .tool(let call): await box.add(await self.applyToolCalls([call]))
+            case .lookingUp: await self.showLookingUp()
+            default: break
             }
         }) {
-            cloud.streamTurn(prompt: prompt, tools: true)
+            cloud.streamTurn(prompt: prompt, tools: true, search: true)
         }
+        // How long you waited, in the Mac's log (Console, or `log show`): seconds only, never the words.
+        let waited = Date().timeIntervalSince(started)
         guard let turn else {
-            if Date().timeIntervalSince(started) >= wait - 0.5 { timedOut.set() }
-            Log.app.info("cloud chat using on-device fallback")
+            if waited >= wait - 0.5 { timedOut.set() }
+            Log.app.notice("cloud chat: no answer after \(waited, format: .fixed(precision: 1), privacy: .public) s, using the on-device fallback")
             return nil
         }
+        Log.app.notice("cloud chat\(turn.lookedUp ? ", looked up" : "", privacy: .public): first word after \(turn.firstWord ?? waited, format: .fixed(precision: 1), privacy: .public) s, all of it after \(waited, format: .fixed(precision: 1), privacy: .public) s")
         if turn.text.isEmpty && turn.toolCalls.isEmpty {
             Log.app.info("cloud chat empty; using on-device fallback")
             return nil
         }
         var asked = CloudAsk()
         var didAct = false
+        var openedSearch = false
         for call in turn.toolCalls {
             if case .reject = KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {} else { didAct = true }
             switch KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {
             case .run(.options(let title, let choices)): asked.choices = (title, choices)
             case .run(.offer(let offer)): asked.offer = offer
+            case .run(.actions(let acts)): openedSearch = openedSearch || acts.contains { if case .webSearch(_, site: nil, _) = $0 { true } else { false } }
             default: break
             }
         }
         // A list or a question replaces whatever she said around it.
         let text = asked.choices != nil || asked.offer != nil ? "" : turn.text
-        return CloudChatResult(text: text, toolSpoken: await box.joined(), didAct: didAct, asked: asked)
+        return CloudChatResult(text: text, toolSpoken: await box.joined(), toolIsReply: await box.isReply, didAct: didAct, asked: asked,
+                               lookedUp: turn.lookedUp, sources: text.isEmpty ? [] : turn.sources, lookUps: turn.lookUps, openedSearch: openedSearch)
+    }
+
+    /// She is searching the web: say so in the notch, since the question went there and the answer takes a moment longer.
+    @MainActor
+    private func showLookingUp() {
+        guard let step = snapshot.currentStep, step.status == .running else { return }
+        send(.stepProgress(step.id, detail: AISnapshot.lookingUpDetail))
     }
 
     @MainActor
-    fileprivate func applyToolCalls(_ calls: [KikiRawCall]) async -> String? {
+    fileprivate func applyToolCalls(_ calls: [KikiRawCall]) async -> ToolOutcome {
         var lines: [String] = []
+        var isReply = false
         for call in calls {
             switch KikiTool.parse(name: call.name, argumentsJSON: call.argumentsJSON) {
             case .reject(let why):
@@ -171,49 +203,60 @@ extension AISessionController {
                 // Never offered to the model and never run. Don't show an "Allow this?" card that would do nothing.
                 Log.app.info("tool refused \(name, privacy: .public)")
                 lines.append("I won't delete, quit or send things on my own.")
+                isReply = true
             case .run(let validated):
                 Log.app.notice("tool ran \(call.name, privacy: .public)")
-                if let line = await performValidated(validated) { lines.append(line) }
+                let outcome = await performValidated(validated)
+                if let line = outcome.line { lines.append(line) }
+                isReply = isReply || outcome.isReply
             }
         }
-        return lines.isEmpty ? nil : lines.joined(separator: " ")
+        return ToolOutcome(line: lines.isEmpty ? nil : lines.joined(separator: " "), isReply: isReply)
     }
 
     @MainActor
-    fileprivate func performValidated(_ v: KikiValidated) async -> String? {
+    fileprivate func performValidated(_ v: KikiValidated) async -> ToolOutcome {
         // Same Pro lock as the keyword commands (runPro): a cloud tool call is not a way around it.
-        if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature, named: intent.lockName) { return msg }
+        if let intent = v.proIntent, intent.requiresPro, let msg = pro?.lockedMessage(for: intent.feature, named: intent.lockName) {
+            return ToolOutcome(line: msg, isReply: true)
+        }
         switch v {
-        case .ask(let q): return q
-        case .options, .offer: return KikiTool.spoken(v)
+        case .ask(let q): return ToolOutcome(line: q)
+        case .options, .offer: return ToolOutcome(line: KikiTool.spoken(v))
+        case .activeTab: return ToolOutcome(line: await MacInspector.inFront(), isReply: true)
         case .timer(let minutes):
-            guard let pro else { return nil }
+            guard let pro else { return ToolOutcome() }
             if minutes == 0 { pro.stopFocus() } else { pro.startFocus(minutes) }
-            return KikiTool.spoken(v)
+            return ToolOutcome(line: KikiTool.spoken(v))
         case .save(let cap):
-            guard let pro else { return nil }
+            guard let pro else { return ToolOutcome() }
             do {
                 _ = try await pro.perform(cap)
-                return KikiTool.spoken(v)
+                return ToolOutcome(line: KikiTool.spoken(v))
             } catch {
                 Log.app.error("save failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
-                return "I couldn't save that."
+                return ToolOutcome(line: "I couldn't save that.", isReply: true)
             }
         case .actions(let acts):
-            guard let runner else { return nil }
+            guard let runner else { return ToolOutcome() }
             do {
+                let target = ActionTarget()
+                var search: String?
                 for a in acts {
                     try Task.checkCancellation()
-                    _ = try await runner.perform(a)
+                    let done = try await runner.perform(a, in: target)
                     try Task.checkCancellation()
                     if a.startsMusic { data.startedMusic = true }
+                    if case .webSearch = a { search = done }
                 }
-                return KikiTool.spoken(v)
+                // The results are in the browser, not on this card: say which browser, whatever the model wrote.
+                return ToolOutcome(line: search ?? KikiTool.spoken(v), isReply: search != nil)
             } catch is CancellationError {
-                return nil
+                return ToolOutcome()
             } catch {
                 Log.app.error("action failed: \(Redactor.redact(String(describing: error)), privacy: .public)")
-                return nil
+                // Never let the model's "Opened it" stand for something that didn't happen.
+                return ToolOutcome(line: (error as? MacControlError)?.description ?? "I couldn't do that.", isReply: true, failed: true)
             }
         }
     }
@@ -268,22 +311,38 @@ extension AISessionController {
     fileprivate func performIntent(_ intent: ProIntent) async -> String? {
         switch intent {
         case .control(let acts):
-            return await performValidated(.actions(acts))
+            let outcome = await performValidated(.actions(acts))
+            return outcome.failed ? nil : outcome.line
         case .timer(let m):
-            return await performValidated(.timer(minutes: m))
+            return await performValidated(.timer(minutes: m)).line
         case .capture(let c):
-            return await performValidated(.save(c))
+            return await performValidated(.save(c)).line
         default:
             return nil
         }
     }
 }
 
+/// What a tool call came to.
+private struct ToolOutcome: Sendable {
+    var line: String?
+    /// The line is the reply, whatever the model wrote around the call: it was read from the Mac, or the call failed.
+    var isReply = false
+    var failed = false
+}
+
 private struct CloudChatResult {
     var text: String
     var toolSpoken: String?
+    var toolIsReply = false
     var didAct: Bool
     var asked = CloudAsk()
+    /// The text is from a web search, and these are its pages.
+    var lookedUp = false
+    var sources: [WebSource] = []
+    var lookUps: LookUps?
+    /// She opened a web search in the browser.
+    var openedSearch = false
 }
 
 private struct CloudAsk {
@@ -294,7 +353,11 @@ private struct CloudAsk {
 /// Lets the stream callback record spoken lines from tools without racing the MainActor step.
 private actor ToolRunBox {
     var lines: [String] = []
-    func add(_ line: String?) { if let line, !line.isEmpty { lines.append(line) } }
+    var isReply = false
+    func add(_ outcome: ToolOutcome) {
+        if let line = outcome.line, !line.isEmpty { lines.append(line) }
+        isReply = isReply || outcome.isReply
+    }
     func joined() -> String? { lines.isEmpty ? nil : lines.joined(separator: " ") }
 }
 

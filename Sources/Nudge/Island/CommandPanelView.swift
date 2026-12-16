@@ -9,6 +9,7 @@ struct CommandPanelActions {
     var reply = ReplyActions()
     var pickChoice: (Int) -> Void = { _ in }
     var answerOffer: (Bool) -> Void = { _ in }
+    var openSource: (WebSource) -> Void = { _ in }
     var openScreenSettings: () -> Void = {}
     var startVoice: () -> Void = {}
     var openPlan: () -> Void = {}
@@ -137,8 +138,8 @@ struct CommandPanelView: View {
             }
             if model.panelThinking {
                 HStack(spacing: 9) {
-                    if model.panelStatus == AISnapshot.lookingDetail {
-                        KikiIcon(symbol: "eye", size: 15, weight: 2).foregroundStyle(.white)
+                    if let symbol = model.panelSymbol {
+                        KikiIcon(symbol: symbol, size: 15, weight: 2).foregroundStyle(.white)
                     }
                     ThinkingIndicator(tint: .white, size: 14)
                     Text(model.panelStatus).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.7))
@@ -151,6 +152,7 @@ struct CommandPanelView: View {
             } else if !model.panelAnswer.isEmpty {
                 AnswerView(text: model.panelAnswer, large: false, showAll: true, reduceMotion: reduceMotion)
                     .frame(maxHeight: .infinity)
+                if !model.panelSources.isEmpty { SourceLinks(sources: model.panelSources, open: actions.openSource) }
                 if model.panelNeedsScreen { ScreenAccessPrompt(text: model.panelScreenNote, open: actions.openScreenSettings) }
                 if model.panelOffer {
                     HStack(spacing: 8) {
@@ -170,7 +172,7 @@ struct CommandPanelView: View {
                     PillButton(title: "See Pro", symbol: "sparkles", prominent: true, action: actions.openPlan)
                 }
             } else if !model.panelSeeScreen, !actions.history().isEmpty {
-                ChatHistoryList(entries: actions.history(), clear: actions.clearHistory)
+                ChatHistoryList(entries: actions.history(), openSource: actions.openSource, clear: actions.clearHistory)
                     .frame(maxHeight: .infinity)
             } else {
                 Text(model.panelSeeScreen ? "Kiki takes one picture of the window you were in when you press Return. It isn't saved."
@@ -509,6 +511,7 @@ private struct CustomTimerField: View {
 /// Past chats on this Mac, newest first. A row opens to the whole answer.
 private struct ChatHistoryList: View {
     let entries: [ChatLog.Entry]
+    let openSource: (WebSource) -> Void
     let clear: () -> Void
     @LocalState private var open: String?
     @LocalState private var confirming = false
@@ -530,26 +533,30 @@ private struct ChatHistoryList: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(entries.reversed()) { e in
                         let isOpen = open == e.id
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(e.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
-                                    .lineLimit(isOpen ? nil : 1)
-                                Spacer(minLength: 6)
-                                Text(e.at, format: .relative(presentation: .named)).font(.system(size: 10))
-                                    .foregroundStyle(Color.white.opacity(0.35)).lineLimit(1).fixedSize()
+                        VStack(alignment: .leading, spacing: 7) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(e.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                                        .lineLimit(isOpen ? nil : 1)
+                                    Spacer(minLength: 6)
+                                    Text(e.at, format: .relative(presentation: .named)).font(.system(size: 10))
+                                        .foregroundStyle(Color.white.opacity(0.35)).lineLimit(1).fixedSize()
+                                }
+                                Text(e.answer).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.72))
+                                    .lineLimit(isOpen ? nil : 2)
+                                    .fixedSize(horizontal: false, vertical: isOpen)
+                                    .textSelection(.enabled)
                             }
-                            Text(e.answer).font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.72))
-                                .lineLimit(isOpen ? nil : 2)
-                                .fixedSize(horizontal: false, vertical: isOpen)
-                                .textSelection(.enabled)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { open = isOpen ? nil : e.id }
+                            if isOpen, let sources = e.sources { SourceLinks(sources: sources, open: openSource) }
                         }
                         .padding(9)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(isOpen ? 0.09 : 0.05)))
                         .contentShape(Rectangle())
                         .onTapGesture { open = isOpen ? nil : e.id }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isButton)
                     }
                 }
             }

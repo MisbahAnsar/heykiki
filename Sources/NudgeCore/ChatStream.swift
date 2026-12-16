@@ -15,6 +15,12 @@ public enum ChatRequest {
         onDeviceFallback ? firstTokenTimeout : firstTokenTimeoutWithoutFallback
     }
 
+    /// The server has answered and the model is thinking (hard questions take it 7 to 20 seconds): that is worth more
+    /// patience than a server that says nothing. It is told, so it knows how long it may think.
+    public static let thinkingTimeout: TimeInterval = 25
+    /// She is searching the web, and says so: the answer takes a few seconds more than thinking alone.
+    public static let lookUpTimeout: TimeInterval = 40
+
     public static let slowMessage = "Kiki's server is slow to answer right now. Press Retry in a moment."
 
     public static func endpoint(besideVoice voice: URL) -> URL {
@@ -22,9 +28,11 @@ public enum ChatRequest {
     }
 
     /// `context` and `image` go only with a question that points at something; tools never go with them.
-    public static func body(prompt: String, tools: Bool = false, context: [String: String] = [:], image: String? = nil) -> Data {
-        var o: [String: Any] = ["prompt": prompt]
+    /// `search`: this answer is shown with its pages, so she may look it up on the web.
+    public static func body(prompt: String, tools: Bool = false, search: Bool = false, context: [String: String] = [:], image: String? = nil) -> Data {
+        var o: [String: Any] = ["prompt": prompt, "waits": Int(thinkingTimeout)]
         if tools { o["tools"] = KikiTool.catalogObjects() }
+        if search { o["search"] = true }
         if !context.isEmpty { o["context"] = context }
         if let image { o["image"] = image }
         return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
@@ -56,8 +64,9 @@ public enum SentenceSplitter {
 
 /// Races a streamed cloud reply against a first-token timer.
 /// - Returns the whole streamed text as soon as the stream ends (the timer never delays a reply).
-/// - Returns nil if no token arrives within `firstTokenTimeout`, or the stream fails before its first token,
-///   so the caller can fall back to the on-device model.
+/// - Returns nil if no token arrives within `firstTokenTimeout` (`thinkingTimeout` once the server has answered,
+///   `lookUpTimeout` while she is searching the web), or the stream fails before its first token, so the caller can fall
+///   back to the on-device model.
 /// - If the stream fails after tokens arrived, returns what arrived (a cut-off answer beats none).
 public enum ChatRace {
     private enum Outcome: Sendable { case timerPassed, finished(String) }
@@ -82,15 +91,23 @@ public enum ChatRace {
     }
 
     /// Same race as `collect`, but keeps tool calls. A tool fragment counts as the first token.
-    /// `onPiece` runs as each piece arrives so an action can start before the spoken line exists.
-    public static func collectTurn(firstTokenTimeout: TimeInterval,
+    /// `onPiece` runs as each piece arrives so an action can start before the spoken line exists, and she can say that she
+    /// is looking something up.
+    public static func collectTurn(firstTokenTimeout: TimeInterval, thinkingTimeout: TimeInterval = 0, lookUpTimeout: TimeInterval = 0,
                                    onPiece: (@Sendable (ChatStreamPiece) async -> Void)? = nil,
                                    stream makeStream: @escaping @Sendable () -> AsyncThrowingStream<ChatStreamPiece, Error>) async -> ChatTurn? {
         let flag = FirstTokenFlag()
+        let started = Date()
         do {
             return try await withThrowingTaskGroup(of: PieceOutcome.self) { group in
                 group.addTask {
-                    try await Task.sleep(nanoseconds: UInt64(max(0, firstTokenTimeout) * 1_000_000_000))
+                    /// Sleeps until this long after the start.
+                    func wait(_ seconds: TimeInterval) async throws {
+                        try await Task.sleep(nanoseconds: UInt64(max(0, seconds - Date().timeIntervalSince(started)) * 1_000_000_000))
+                    }
+                    try await wait(firstTokenTimeout)
+                    if flag.isThinking { try await wait(thinkingTimeout) }
+                    if flag.isLookingUp { try await wait(lookUpTimeout) }
                     if flag.expire() { throw FirstTokenTimeout() }
                     return .timerPassed
                 }
@@ -99,10 +116,21 @@ public enum ChatRace {
                     do {
                         for try await part in makeStream() {
                             try Task.checkCancellation()
-                            if !flag.mark() { throw FirstTokenTimeout() }
                             switch part {
-                            case .text(let s): turn.text += s
-                            case .tool(let c): turn.toolCalls.append(c)
+                            case .thinking: flag.think(); continue
+                            case .lookUps(let state): turn.lookUps = state; continue
+                            case .sources(let pages): turn.sources = pages; continue
+                            case .lookingUp:
+                                // "Let me check the weather." was only for the wait.
+                                flag.lookUp()
+                                turn.lookedUp = true
+                                turn.text = ""
+                                turn.firstWord = nil
+                            case .text, .tool:
+                                if !flag.mark() { throw FirstTokenTimeout() }
+                                if turn.firstWord == nil { turn.firstWord = Date().timeIntervalSince(started) }
+                                if case .text(let s) = part { turn.text += s }
+                                if case .tool(let c) = part { turn.toolCalls.append(c) }
                             }
                             if let onPiece { await onPiece(part) }
                         }
@@ -128,6 +156,12 @@ public enum ChatRace {
 public struct ChatTurn: Sendable {
     public var text: String = ""
     public var toolCalls: [KikiRawCall] = []
+    /// Seconds until the first word or tool call. For an answer she looked up, until the answer.
+    public var firstWord: TimeInterval?
+    /// The answer comes from a web search, with the pages it came from.
+    public var lookedUp = false
+    public var sources: [WebSource] = []
+    public var lookUps: LookUps?
     public init(text: String = "", toolCalls: [KikiRawCall] = []) {
         self.text = text
         self.toolCalls = toolCalls
@@ -139,6 +173,16 @@ final class FirstTokenFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var seenFlag = false
     private var expired = false
+    private var thinking = false
+    private var lookingUp = false
+
+    /// The server has answered; its first word is still to come.
+    func think() { lock.lock(); thinking = true; lock.unlock() }
+    var isThinking: Bool { lock.lock(); defer { lock.unlock() }; return thinking && !seenFlag }
+
+    /// She is searching the web; the first word is still to come.
+    func lookUp() { lock.lock(); lookingUp = true; lock.unlock() }
+    var isLookingUp: Bool { lock.lock(); defer { lock.unlock() }; return lookingUp && !seenFlag }
 
     /// Cloud won. False if the timeout already claimed the fallback.
     func mark() -> Bool {

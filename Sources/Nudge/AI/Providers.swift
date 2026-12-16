@@ -137,7 +137,8 @@ struct HeyKikiChatProvider: LLMProvider {
         }
     }
 
-    func streamTurn(prompt: String, tools: Bool = true, context: [String: String] = [:], image: String? = nil) -> AsyncThrowingStream<ChatStreamPiece, Error> {
+    /// `search`: she may look the answer up on the web. Only for a caller that shows the pages it came from.
+    func streamTurn(prompt: String, tools: Bool = true, search: Bool = false, context: [String: String] = [:], image: String? = nil) -> AsyncThrowingStream<ChatStreamPiece, Error> {
         let url = endpoint
         let headers = extraHeaders
         let refused = onRefusal
@@ -150,10 +151,11 @@ struct HeyKikiChatProvider: LLMProvider {
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                    req.httpBody = ChatRequest.body(prompt: prompt, tools: tools, context: context, image: image)
+                    req.httpBody = ChatRequest.body(prompt: prompt, tools: tools, search: search, context: context, image: image)
                     for (k, v) in headers() { req.setValue(v, forHTTPHeaderField: k) }
                     let (bytes, resp) = try await URLSession.shared.bytes(for: req)
-                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    let answer = resp as? HTTPURLResponse
+                    let code = answer?.statusCode ?? 0
                     guard (200..<300).contains(code) else {
                         var body = Data()
                         for try await byte in bytes {
@@ -163,11 +165,18 @@ struct HeyKikiChatProvider: LLMProvider {
                         refused?(code, body)
                         throw ProviderError.http(code, "chat")
                     }
+                    cont.yield(.thinking)
+                    if let state = answer?.value(forHTTPHeaderField: LookUps.header).flatMap(LookUps.init(rawValue:)) { cont.yield(.lookUps(state)) }
                     let assembler = ToolCallAssembler()
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
                         let event = OpenAIWire.sseEvent(line)
-                        if case .text(let s) = event { cont.yield(.text(s)) }
+                        switch event {
+                        case .text(let s): cont.yield(.text(s))
+                        case .lookingUp: cont.yield(.lookingUp)
+                        case .sources(let pages): cont.yield(.sources(pages))
+                        default: break
+                        }
                         for call in assembler.ingest(event) { cont.yield(.tool(call)) }
                     }
                     for call in assembler.ingest(.done) { cont.yield(.tool(call)) }

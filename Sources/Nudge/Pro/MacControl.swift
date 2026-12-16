@@ -44,6 +44,11 @@ enum AppLocator {
     }
 }
 
+/// The app one request works in: the one its last "open …" brought forward. Typing and key presses go there. It ends with
+/// the request, so a later "send it" goes to the app you are in by then.
+@MainActor
+final class ActionTarget { var pid: pid_t? }
+
 /// Does the small, safe set of things a rule or a voice command may do. Nothing here runs arbitrary code.
 @MainActor
 final class ActionRunner {
@@ -54,12 +59,11 @@ final class ActionRunner {
     weak var ducker: MusicDucker?
     /// "Spotify" or "Music". Nil app on playMusic uses this.
     var preferredMusicApp: () -> String? = { nil }
-    /// The app the last "open …" brought forward: typing and key presses go there.
-    private var targetPID: pid_t?
 
+    /// - Parameter target: pass the same one for every step of a request, so "open Notes and type hello" types in Notes.
     /// - Returns: a short past-tense description ("Paused the music.").
     @discardableResult
-    func perform(_ a: RuleAction, ruleID: String? = nil, settle: Bool = true) async throws -> String {
+    func perform(_ a: RuleAction, ruleID: String? = nil, settle: Bool = true, in target: ActionTarget? = nil) async throws -> String {
         if a.startsMusic { HandsFreeCoordinator.shared?.expectMusic() }
         switch a {
         case .notify(let t):
@@ -98,7 +102,8 @@ final class ActionRunner {
                 if let site = SiteDirectory.resolve(name) { return try await openSite(site, browser: nil) }
                 throw MacControlError.appNotFound(name)
             }
-            try await openAndWait(app.url, settle: settle)
+            let pid = try await openAndWait(app.url, settle: settle)
+            target?.pid = pid
             return "Opened \(app.name)."
         case .openURL(let u):
             guard RuleValidator.isSafeURL(u), let url = URL(string: u) else { throw MacControlError.badLink(u) }
@@ -110,7 +115,7 @@ final class ActionRunner {
         case .webSearch(let q, let site, let browser):
             guard let url = WebSearch.url(q, site: site) else { throw MacControlError.badLink(q) }
             let label = try await openInNewTab(url, browser: browser)
-            return "Searching \(site == "youtube" ? "YouTube" : "the web") for “\(q)” in \(label)."
+            return "Opened a \(site == "youtube" ? "YouTube" : "Google") search for “\(q)” in \(label)."
         case .newTab(let spoken, let browser):
             guard let spoken else { return try await openBlankTab(browser: browser) }
             guard let site = SiteDirectory.resolve(spoken, guess: true), let url = URL(string: site.url) else { throw MacControlError.appNotFound(spoken) }
@@ -121,13 +126,13 @@ final class ActionRunner {
             return try await play(q, in: app)
         case .typeText(let t):
             guard TextInjector.hasPermission else { throw MacControlError.noPermission }
-            guard let pid = targetPID ?? ContextReader.frontApp()?.pid else { throw MacControlError.nothingFrontmost }
+            guard let pid = target?.pid ?? ContextReader.frontApp()?.pid else { throw MacControlError.nothingFrontmost }
             TextInjector.paste(t, intoApp: pid)
             try? await Task.sleep(nanoseconds: 700_000_000)
             return "Typed it."
         case .pressKey(let k):
             guard TextInjector.hasPermission else { throw MacControlError.noPermission }
-            guard let pid = targetPID ?? ContextReader.frontApp()?.pid else { throw MacControlError.nothingFrontmost }
+            guard let pid = target?.pid ?? ContextReader.frontApp()?.pid else { throw MacControlError.nothingFrontmost }
             TextInjector.press(k, intoApp: pid)
             try? await Task.sleep(nanoseconds: 300_000_000)
             return k == "return" ? "Sent." : "Pressed \(k)."
@@ -362,15 +367,16 @@ final class ActionRunner {
         if let src, await Self.scriptResult(src, bundle: app.bundle) == "new" { return "Opened a new \(app.label) tab." }
         // No script for this browser, or Automation isn't allowed: press ⌘T in it instead.
         guard TextInjector.hasPermission else { throw MacControlError.noPermission }
-        try await openAndWait(app.url)
-        TextInjector.press("cmd+t", intoApp: targetPID)
+        let pid = try await openAndWait(app.url)
+        TextInjector.press("cmd+t", intoApp: pid)
         return "Opened a new \(app.label) tab."
     }
 
     // MARK: Opening apps and playing music
 
     /// Opens (or brings forward) an app and waits until it is in front and ready for typing.
-    func openAndWait(_ url: URL, settle: Bool = true) async throws {
+    @discardableResult
+    func openAndWait(_ url: URL, settle: Bool = true) async throws -> pid_t {
         let bundle = Bundle(url: url)?.bundleIdentifier
         let wasRunning = bundle.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
         let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
@@ -378,10 +384,10 @@ final class ActionRunner {
             NSWorkspace.shared.openApplication(at: url, configuration: cfg) { app, _ in c.resume(returning: app) }
         }
         guard let app else { throw MacControlError.appNotFound(url.deletingPathExtension().lastPathComponent) }
-        targetPID = app.processIdentifier
-        guard settle else { return }
+        guard settle else { return app.processIdentifier }
         for _ in 0..<40 where !app.isActive { try? await Task.sleep(nanoseconds: 200_000_000) }
         try? await Task.sleep(nanoseconds: wasRunning ? 600_000_000 : 2_000_000_000)
+        return app.processIdentifier
     }
 
     private func play(_ query: String, in app: String?) async throws -> String {
@@ -429,7 +435,7 @@ final class ActionRunner {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts"); p.arguments = ["list"]
-                let pipe = Pipe(); p.standardOutput = pipe; p.standardError = Pipe()
+                let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
                 do { try p.run() } catch { cont.resume(returning: []); return }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
                 cont.resume(returning: String(decoding: data, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
@@ -447,7 +453,8 @@ final class ActionRunner {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts"); p.arguments = ["run", name]
-                p.standardOutput = Pipe(); p.standardError = Pipe()
+                // Not a pipe: nobody reads it, so a Shortcut with a long result would fill it and hang.
+                p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
                 do { try p.run() } catch { cont.resume(returning: false); return }
                 let deadline = Date().addingTimeInterval(90)
                 while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }

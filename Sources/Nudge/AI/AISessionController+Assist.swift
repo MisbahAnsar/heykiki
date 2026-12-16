@@ -146,7 +146,7 @@ extension AISessionController {
         let headers = chatHeaders()
         let cloud = HeyKikiChatProvider(endpoint: chatEndpoint, extraHeaders: { headers }, onRefusal: { _, _ in })
         guard (await cloud.availability()).isAvailable else { return nil }
-        let turn = await ChatRace.collectTurn(firstTokenTimeout: ChatRequest.firstTokenTimeout, onPiece: { _ in }) {
+        let turn = await ChatRace.collectTurn(firstTokenTimeout: ChatRequest.firstTokenTimeout, thinkingTimeout: ChatRequest.thinkingTimeout, onPiece: { _ in }) {
             cloud.streamTurn(prompt: prompt, tools: true)
         }
         for call in turn?.toolCalls ?? [] {

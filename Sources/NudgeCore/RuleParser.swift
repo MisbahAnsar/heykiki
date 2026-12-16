@@ -257,6 +257,9 @@ public enum RuleCommands {
     public static func isQuestion(_ utterance: String) -> Bool {
         let u = utterance.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         if ["whenever", "every time", "each time", "from now on"].contains(where: u.contains) { return false }
+        // "Find out when the museum opens": an answer is wanted, not a rule.
+        if u.range(of: #"^((hey kiki|kiki|please|can you|could you|would you)[, ]+)*(find out|look up|search( for)?|figure out|check|do you know|any idea) (when|what|who|which|where|why|how|if|whether)\b"#,
+                   options: .regularExpression) != nil { return true }
         return ["what ", "what's", "whats ", "who ", "why ", "how ", "which ", "is it ", "are ", "should ", "does ", "do you ", "can i ", "when is", "when does", "when was", "when did"].contains(where: u.hasPrefix) || u.hasSuffix("?") && u.hasPrefix("when ")
     }
 

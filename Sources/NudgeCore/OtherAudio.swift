@@ -35,8 +35,80 @@ public enum OtherAudio {
     }
 
     /// Keep cancelling this long after the sound stops, so a gap between songs (or the pause while you talk) doesn't
-    /// reopen the microphone each time.
+    /// change the microphone each time. Not longer than needed: it uses far more of the processor than plain listening.
     public static let echoReleaseDelay: TimeInterval = 20
+
+    /// Sound has to carry on this long before it is worth cancelling. A browser's notification sound isn't.
+    public static let echoEngageDelay: TimeInterval = 1.2
+}
+
+/// Turns echo cancellation on and off as sound comes and goes. Pure: it is given the time.
+public struct EchoSwitch: Equatable, Sendable {
+    public private(set) var needed = false
+    private var soundSince: TimeInterval?
+    private var quietSince: TimeInterval?
+
+    public init() {}
+
+    /// Sound started or stopped, the output changed, or the time `nextCheck` named has come.
+    public mutating func update(sound: Bool, builtInSpeakers: Bool, at now: TimeInterval) {
+        guard builtInSpeakers else { self = EchoSwitch(); return }   // headphones: off straight away
+        if sound {
+            quietSince = nil
+            let since = soundSince ?? now
+            soundSince = since
+            if now >= since + OtherAudio.echoEngageDelay { needed = true }
+        } else {
+            soundSince = nil
+            guard needed else { quietSince = nil; return }
+            let since = quietSince ?? now
+            quietSince = since
+            if now >= since + OtherAudio.echoReleaseDelay { needed = false; quietSince = nil }
+        }
+    }
+
+    /// Kiki is about to start music: be ready for its first note. Off again as usual if nothing plays.
+    public mutating func expectSound(at now: TimeInterval) {
+        guard !needed || quietSince != nil else { return }
+        needed = true
+        quietSince = now
+    }
+
+    /// When to call `update` again if nothing happens before then (nil: no need to).
+    public var nextCheck: TimeInterval? {
+        if needed { return quietSince.map { $0 + OtherAudio.echoReleaseDelay } }
+        return soundSince.map { $0 + OtherAudio.echoEngageDelay }
+    }
+}
+
+/// Changing microphones without going deaf: the new one is opened while the old one still listens, and takes over once it
+/// delivers sound. (Closing one and then opening the other left her deaf for up to a second and a half each time a video
+/// started or stopped.)
+public enum MicHandover {
+    /// Sound the new microphone must have delivered. Echo cancellation needs a moment to settle.
+    public static let settle: TimeInterval = 0.3
+    /// A microphone that hasn't delivered anything by then isn't going to.
+    public static let limit: TimeInterval = 6
+    /// Wait this long for a pause in what is being said. Not for ever: music has none.
+    public static let patience: TimeInterval = 2.5
+
+    public enum Step: Equatable, Sendable { case wait, takeOver, giveUp }
+
+    /// - Parameters:
+    ///   - waited: since the new microphone was asked for.
+    ///   - delivered: how much sound it has delivered.
+    ///   - ready: since it had delivered enough.
+    ///   - quiet: since anybody last spoke.
+    ///   - capturing: a command is being spoken.
+    ///   - oldIsGone: the old microphone has stopped.
+    public static func next(waited: TimeInterval, delivered: TimeInterval, ready: TimeInterval, quiet: TimeInterval,
+                            capturing: Bool, oldIsGone: Bool) -> Step {
+        guard delivered >= settle else { return waited > limit ? .giveUp : .wait }
+        if oldIsGone { return .takeOver }
+        if capturing { return .wait }
+        if quiet < WakeMachine.pause, ready < patience { return .wait }
+        return .takeOver
+    }
 }
 
 /// The microphone's engine says its setup changed: how often it may be reopened before something is wrong.

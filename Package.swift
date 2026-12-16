@@ -15,10 +15,12 @@ let package = Package(
     targets: [
         // Pure, UI-free logic (models, layout math, bridge protocol, assistant scaffolding).
         .target(name: "NudgeCore", path: "Sources/NudgeCore"),
+        // Our own few lines of Objective-C: AVFoundation raises exceptions, which Swift can't catch.
+        .target(name: "NudgeSafeAudio", path: "Sources/NudgeSafeAudio"),
         // The macOS app: AppKit window management + SwiftUI Island.
         .executableTarget(
             name: "Nudge",
-            dependencies: ["NudgeCore", "Sparkle"],
+            dependencies: ["NudgeCore", "NudgeSafeAudio", "Sparkle"],
             path: "Sources/Nudge",
             linkerSettings: [
                 .linkedFramework("AppKit"),

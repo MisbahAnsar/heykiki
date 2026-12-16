@@ -61,6 +61,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -n "${HEYKIKI_VERSION:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HEYKIKI_VERSION" "$APP/Contents/Info.plist"
 [ -n "${HEYKIKI_BUILD:-}" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $HEYKIKI_BUILD" "$APP/Contents/Info.plist"
 
+# heykiki://dev/... addresses can run and approve requests, and any website can open one: never in a release.
+[ "${HEYKIKI_RELEASE:-0}" = "1" ] || /usr/libexec/PlistBuddy -c "Add :HKDeveloperURLs bool true" "$APP/Contents/Info.plist"
+
 SPARKLE_KEY="$(sparkle_public_key)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP/Contents/Info.plist"

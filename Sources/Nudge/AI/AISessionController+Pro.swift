@@ -113,6 +113,7 @@ extension AISessionController {
                     guard try await s.awaitApproval(ask) else { throw Aborted() }
                 }
                 var opened: [String] = [], missing: [String] = []
+                let target = ActionTarget()
                 for (i, a) in actions.enumerated() {
                     try Task.checkCancellation()   // "Hey Kiki" stopped this request part way
                     do {
@@ -120,7 +121,7 @@ extension AISessionController {
                             // Several apps in a row: launch them one after another without waiting for each to settle.
                             let more = actions.dropFirst(i + 1).first.map { if case .openApp = $0 { return true } else { return false } } ?? false
                             do {
-                                let r = try await runner.perform(a, settle: !more)
+                                let r = try await runner.perform(a, settle: !more, in: target)
                                 opened.append(r.hasPrefix("Opened ") ? String(r.dropFirst(7)).trimmingCharacters(in: CharacterSet(charactersIn: ".")) : r)
                             } catch let e as MacControlError {
                                 if actions.count == 1 { throw e }
@@ -133,7 +134,7 @@ extension AISessionController {
                             guard try await s.awaitApproval(ask) else { throw Aborted() }
                             results.append(try await runner.perform(.runShortcut(exact)))
                         } else {
-                            results.append(try await runner.perform(a))
+                            results.append(try await runner.perform(a, in: target))
                         }
                     } catch let e as MacControlError { throw StepFailure(message: e.description, recoverable: false) }
                 }

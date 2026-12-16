@@ -128,7 +128,7 @@ extension AppDelegate {
                 "planSource": ai.lastPlanSource, "classifier": ai.lastClassifierReply, "app": sn.activeApp ?? "",
                 "steps": sn.steps.map { ["id": $0.id, "title": $0.title, "status": $0.status.rawValue, "detail": $0.detail] },
                 "approval": sn.approval.map { ["title": $0.title, "subject": $0.subject, "kind": $0.kind.rawValue, "diffLines": $0.diff.count, "payload": String($0.payload.prefix(240))] as [String: Any] } ?? NSNull(),
-                "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? "", "choices": $0.choices.map { ["name": $0.name, "source": $0.source, "url": $0.url] }, "offer": $0.offer.map { ["title": $0.title, "due": ISO8601DateFormatter().string(from: $0.due)] } ?? NSNull()] as [String: Any] } ?? NSNull(),
+                "result": sn.result.map { ["title": $0.title, "body": $0.body, "file": $0.filePath ?? "", "sources": $0.sources.map { ["title": $0.title, "url": $0.url] }, "choices": $0.choices.map { ["name": $0.name, "source": $0.source, "url": $0.url] }, "offer": $0.offer.map { ["title": $0.title, "due": ISO8601DateFormatter().string(from: $0.due)] } ?? NSNull()] as [String: Any] } ?? NSNull(),
                 "listed": sn.listed.count,
                 "error": sn.errorMessage ?? "", "retryable": sn.retryable,
                 "appleModel": AppleOnDeviceProvider.statusText, "chatURL": config.chatEndpoint.absoluteString,

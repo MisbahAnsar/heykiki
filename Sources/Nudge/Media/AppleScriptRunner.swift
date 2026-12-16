@@ -90,6 +90,8 @@ final class AppleScriptRunner: @unchecked Sendable {
                 script = cached
             } else if let s = NSAppleScript(source: source) {
                 script = s
+                // Kept for the scripts that run all day. Ones with a song or an address in them would pile up.
+                if compiled.count >= 40 { compiled.removeAll() }
                 compiled[source] = s
             } else {
                 let r: Result<String, AppleScriptFailure> = .failure(AppleScriptFailure(code: -1, message: "Could not create script"))

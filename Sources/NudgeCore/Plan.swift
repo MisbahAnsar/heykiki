@@ -37,14 +37,20 @@ public enum PlanCatalog {
     public static let proYearlyPrice = "144"
 
     /// The limits the server enforces, a day and a month, counted in UTC (website/lib/limits.ts holds the same numbers;
-    /// its tests compare the two). Chats are cloud requests; voice is characters spoken. Requests answered on the Mac
-    /// are never counted.
+    /// its tests compare the two). Chats are cloud requests; look-ups are the chats Kiki searched the web for; voice is
+    /// characters spoken. Requests answered on the Mac are never counted.
     public static let basicChatPerDay = 80
     public static let basicChatPerMonth = 1_500
     public static let proChatPerDay = 250
     public static let proChatPerMonth = 3_000
     public static let trialChatPerDay = 60
     public static let trialChatPerMonth = 420
+    public static let basicLookUpsPerDay = 5
+    public static let basicLookUpsPerMonth = 60
+    public static let proLookUpsPerDay = 15
+    public static let proLookUpsPerMonth = 150
+    public static let trialLookUpsPerDay = 5
+    public static let trialLookUpsPerMonth = 30
     public static let proVoicePerDay = 2_000
     public static let proVoicePerMonth = 35_000
     public static let trialVoicePerDay = 1_500

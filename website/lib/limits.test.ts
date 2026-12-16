@@ -10,7 +10,7 @@ import { handleSpeak, type SpeakDeps } from './speak-handler.ts'
 import { handleUsage } from './usage-handler.ts'
 import { memoryUsageStore, type UsageStore } from './usage/store.ts'
 import { ipSubject, sha256, usageSubject } from './usage/meter.ts'
-import { CHAT_MAX_IMAGE_CHARS, ASSIST_SYSTEM_PROMPT } from './chat.ts'
+import { CHAT_MAX_IMAGE_CHARS, CHAT_THINKING_TOKENS, ASSIST_SYSTEM_PROMPT } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
 import { CHAT_TOOL_CATALOG } from './chat-tools.ts'
 
@@ -29,7 +29,7 @@ function clock(start = '2026-12-13T10:00:00Z') {
   return { now: () => new Date(t), ms: () => t, advance: (ms: number) => { t += ms } }
 }
 
-const sse = () => new Response('data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } })
+const sse = () => new Response('data: {"type":"response.completed","response":{"output":[]}}\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } })
 
 function world(tier: keyof typeof who, env: Record<string, string> = {}) {
   const time = clock()
@@ -92,9 +92,9 @@ async function refusal(res: Response) {
 
 test('default limits', () => {
   const off = { day: 0, month: 0 }
-  assert.deepEqual(DEFAULT_LIMITS.basic, { chat: { day: 80, month: 1500 }, vision: off, voice: off })
-  assert.deepEqual(DEFAULT_LIMITS.pro, { chat: { day: 250, month: 3000 }, vision: off, voice: { day: 2_000, month: 35_000 } })
-  assert.deepEqual(DEFAULT_LIMITS.trial, { chat: { day: 60, month: 420 }, vision: off, voice: { day: 1_500, month: 10_000 } })
+  assert.deepEqual(DEFAULT_LIMITS.basic, { chat: { day: 80, month: 1500 }, search: { day: 5, month: 60 }, vision: off, voice: off })
+  assert.deepEqual(DEFAULT_LIMITS.pro, { chat: { day: 250, month: 3000 }, search: { day: 15, month: 150 }, vision: off, voice: { day: 2_000, month: 35_000 } })
+  assert.deepEqual(DEFAULT_LIMITS.trial, { chat: { day: 60, month: 420 }, search: { day: 5, month: 30 }, vision: off, voice: { day: 1_500, month: 10_000 } })
   assert.equal(DEFAULT_PREVIEW_VOICE_DAY, 5_000)
   assert.equal(DEFAULT_PREVIEW_VOICE_GLOBAL_DAY, 20_000)
   assert.equal(SCREEN_VISION_ENABLED, false)
@@ -201,16 +201,16 @@ test('screen vision paused: a picture is never sent on, and the request is count
   const context = { app: 'Safari', window: 'Invoice', extra: 'dropped' }
   await send(w, 1, { prompt: 'explain this', image: IMAGE, context, tools: [tool] })
   const [{ url, auth, body }] = w.sent
-  assert.equal(url, 'https://api.openai.com/v1/chat/completions')
+  assert.equal(url, 'https://api.openai.com/v1/responses')
   assert.equal(auth, 'Bearer openai-test-key')
   assert.equal(body.model, 'gpt-6-luna')
-  assert.equal(body.max_completion_tokens, 500)
+  assert.equal(body.max_output_tokens, 500 + CHAT_THINKING_TOKENS)
   assert.equal(body.tools, undefined)
-  assert.equal(body.messages[0].content, ASSIST_SYSTEM_PROMPT)
+  assert.equal(body.instructions, ASSIST_SYSTEM_PROMPT)
   // Words only: no picture anywhere in what left the server.
-  assert.equal(typeof body.messages[1].content, 'string')
-  assert.doesNotMatch(JSON.stringify(body), /image_url|data:image|AAAAAAAAAA/)
-  const text = body.messages[1].content as string
+  assert.equal(typeof body.input[0].content, 'string')
+  assert.doesNotMatch(JSON.stringify(body), /image_url|input_image|data:image|AAAAAAAAAA/)
+  const text = body.input[0].content as string
   assert.match(text, /App: Safari/)
   assert.match(text, /explain this$/)
   assert.doesNotMatch(text, /dropped/)
@@ -230,19 +230,20 @@ test('selected text still uses the screen-and-selection prompt, without tools', 
   const tool = { type: 'function', function: { name: 'open_url', parameters: { type: 'object' } } }
   await send(w, 1, { prompt: 'fix this', context: { selection: 'teh end' }, tools: [tool] })
   const [{ body }] = w.sent
-  assert.equal(body.messages[0].content, ASSIST_SYSTEM_PROMPT)
+  assert.equal(body.instructions, ASSIST_SYSTEM_PROMPT)
   assert.equal(body.tools, undefined)
-  assert.match(body.messages[1].content as string, /teh end/)
+  assert.match(body.input[0].content as string, /teh end/)
 })
 
-test('a plain request from the app: words, tools and the 400 token cap', async () => {
+test('a plain request from the app: words, tools and the token cap', async () => {
   const w = world('pro')
   const tool = { type: 'function', function: { name: 'open_url', parameters: { type: 'object' } } }
   await send(w, 1, { prompt: 'open example.com', tools: [tool] })
   const [{ body }] = w.sent
-  assert.equal(body.messages[1].content, 'open example.com')
-  assert.equal(body.max_completion_tokens, 400)
-  assert.deepEqual(body.tools, CHAT_TOOL_CATALOG.filter((t) => t.function.name === 'open_url'))
+  assert.equal(body.input[0].content, 'open example.com')
+  assert.equal(body.max_output_tokens, 400 + CHAT_THINKING_TOKENS)
+  assert.deepEqual(body.tools.map((t: { name: string }) => t.name), ['open_url'])
+  assert.deepEqual(body.tools[0].parameters, CHAT_TOOL_CATALOG.find((t) => t.function.name === 'open_url')?.function.parameters)
 })
 
 test('Basic voice is still 402, and a failed voice call is not counted', async () => {
@@ -362,6 +363,7 @@ test('the Mac app carries the same numbers, day and month', () => {
   const app = (name: string) => Number(new RegExp(`static let ${name} = ([0-9_]+)`).exec(swift)?.[1].replaceAll('_', ''))
   for (const [tier, limits] of Object.entries(DEFAULT_LIMITS)) {
     assert.deepEqual([app(`${tier}ChatPerDay`), app(`${tier}ChatPerMonth`)], [limits.chat.day, limits.chat.month], `${tier} chat`)
+    assert.deepEqual([app(`${tier}LookUpsPerDay`), app(`${tier}LookUpsPerMonth`)], [limits.search.day, limits.search.month], `${tier} look-ups`)
     if (tier === 'basic') continue
     assert.deepEqual([app(`${tier}VoicePerDay`), app(`${tier}VoicePerMonth`)], [limits.voice.day, limits.voice.month], `${tier} voice`)
   }

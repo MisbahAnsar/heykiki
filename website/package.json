@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test \"lib/**/*.test.ts\""
+    "test": "node --test \"lib/**/*.test.ts\"",
+    "chat-times": "node --env-file-if-exists=.env.local scripts/chat-times.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

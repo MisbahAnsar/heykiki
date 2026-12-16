@@ -2,6 +2,9 @@
 
 ## 3. Internet / web search
 
+**Status (16 December 2026):** built, with OpenAI's own web search behind our server and a daily cap per licence. See "Looking
+things up" in `TECHNICAL.md`. What follows is the original note.
+
 **What it is:** "Hey Kiki, who won the match last night?" or "what's the weather in Pune?" answered with current facts.
 
 **Why it's not in yet:** the on-device model knows nothing recent, and HeyKiki's promise is that your voice and files stay on your Mac. A search sends the *question* to a server.

@@ -1,7 +1,7 @@
 # Notes for coding agents
 
 ## Build and verify
-- `swift build` (all targets) and `swift run NudgeSelfTest` (873 checks, must report `0 failed`).
+- `swift build` (all targets) and `swift run NudgeSelfTest` (over 14,700 checks, must report `0 failed`).
 - Incremental builds only re-show warnings for files they recompile. For a full warning check without touching
   `.build`, use a separate scratch dir: `swift build --scratch-path /tmp/hk-clean` (expect 0 compiler warnings;
   the `ld: warning: search path ... not found` lines come from the Command Line Tools setup, not the code).
@@ -10,7 +10,9 @@
   asks to create an ESLint config). `next build` may rewrite the tracked `website/next-env.d.ts`; restore it.
 
 ## Checking the running app
-- Developer mode (`defaults write lol.heykiki.app NudgeDeveloperMode -bool YES`) enables `heykiki://dev/...` hooks
+- Developer mode (`defaults write lol.heykiki.app NudgeDeveloperMode -bool YES`) enables `heykiki://dev/...` hooks in a
+  local build only: any website can open such an address, so a release (`HEYKIKI_RELEASE=1`) never takes them, and a
+  local build only takes one with the key from this Mac. Open them with `./scripts/dev.sh state`, which adds the key
   (see `AppDelegate+Developer.swift`). `heykiki://dev/state` writes
   `~/Library/Application Support/HeyKiki/debug-state.json`; `heykiki://dev/snapshot/<name>` draws HeyKiki's own
   windows to PNGs in `.../HeyKiki/snapshots/` (no Screen Recording permission needed).

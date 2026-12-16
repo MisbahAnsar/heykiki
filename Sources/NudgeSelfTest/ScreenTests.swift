@@ -113,7 +113,7 @@ private func screenContextTests() {
     check(body?["prompt"] as? String == "explain this" && (body?["context"] as? [String: String])?["app"] == "Notes"
           && body?["image"] as? String == "data:image/jpeg;base64,AQID" && body?["tools"] == nil, "request: context and picture, no tools")
     let plain = try? JSONSerialization.jsonObject(with: ChatRequest.body(prompt: "hi")) as? [String: Any]
-    check(plain?.count == 1, "request: an ordinary question is sent as before")
+    check(plain.map { Set($0.keys) } == ["prompt", "waits"], "request: an ordinary question sends its words and how long the app waits, nothing else")
 }
 
 private func screenPermissionTests() {
