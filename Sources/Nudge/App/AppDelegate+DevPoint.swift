@@ -69,6 +69,7 @@ extension AppDelegate {
 
     func devPointDebug() -> [String: Any] {
         var d = PointFinder.lastDebug
+        d["find"] = ScreenTextFinder.lastDebug
         let o = PointerOverlay.shared
         d["overlayVisible"] = o.isVisible
         if let f = o.lastWindowFrame { d["overlayWindow"] = [f.minX, f.minY, f.width, f.height] }

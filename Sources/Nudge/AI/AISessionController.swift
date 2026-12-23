@@ -500,6 +500,12 @@ final class AISessionController: ObservableObject {
             await runMacQuery(query)
             return
         }
+        // "How old is she?" with her page open: answered from the words on screen, which are ringed.
+        if !screenAsked, data.pasted == nil, AXIsProcessTrusted(), let app = front ?? ContextReader.frontApp(),
+           let ask = FindRequest.parse(data.utterance, windowTitle: ScreenTextFinder.windowTitle(pid: app.pid)) {
+            lastPlanSource = "find"
+            if await runFind(ask, app: app, provider: provider, availability: availability) { return }
+        }
         // "Where's the export button?": ring it on screen, found through Accessibility in the front window.
         if !screenAsked, data.pasted == nil, let ask = PointRequest.parse(data.utterance, apps: PointFinder.appsOnThisMac()) {
             lastPlanSource = "point"

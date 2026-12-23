@@ -13,6 +13,7 @@ enum PointFinder {
         var ms = 0
         /// On-screen windows the app has, and the one read first.
         var windows = 0
+        var minimized = 0
         var firstWindow: CGRect?
     }
 
@@ -142,6 +143,7 @@ enum PointFinder {
             }
         }
         guard let hit = found else {
+            if scan.windows == 0, scan.minimized > 0 { return .miss(.minimized(app: app.name), scan) }
             return .miss(scan.windowCandidates == 0 ? .nothingExposed(app: app.name) : .notFound(target: target, role: ask.role, app: app.name), scan)
         }
         let m = hit.match, owner = hit.app, ownerPID = hit.app.pid
@@ -255,7 +257,9 @@ enum PointFinder {
             guard AXValueGetValue(p as! AXValue, .cgPoint, &pt), AXValueGetValue(z as! AXValue, .cgSize, &sz) else { return nil }
             return CGRect(origin: pt, size: sz)
         }
-        let onScreen: [(AXUIElement, CGRect)] = ((attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).compactMap { w in
+        let all = (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        scan.minimized = all.filter { (attribute($0, kAXMinimizedAttribute) as? Bool) == true }.count
+        let onScreen: [(AXUIElement, CGRect)] = all.compactMap { w in
             guard (attribute(w, kAXMinimizedAttribute) as? Bool) != true, let f = frame(w), screens.contains(where: { $0.intersects(f) }) else { return nil }
             return (w, f)
         }
@@ -276,7 +280,9 @@ enum PointFinder {
                 let hasFrame = c.frame.width > 0 && c.frame.height > 0
                 if hasFrame {
                     if !clip.isInfinite && !c.frame.intersects(clip) { continue }   // scrolled out of view
-                    if c.role == "AXWindow" || c.role == "AXScrollArea" { clipHere = clip.isInfinite ? c.frame : clip.intersection(c.frame) }
+                    // Only a scroll area hides what's outside it. Brave and Chrome give the window the page's frame
+                    // while its toolbar sits above, so a window isn't a clip.
+                    if c.role == "AXScrollArea" { clipHere = clip.isInfinite ? c.frame : clip.intersection(c.frame) }
                     var seen = c
                     seen.frame = clip.isInfinite ? c.frame : c.frame.intersection(clip)
                     if c.role != "AXWindow", PointGeometry.isPointable(seen.frame, screen: screen), seen.label != nil {

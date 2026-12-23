@@ -58,6 +58,8 @@ private func pointAppTests() {
     check(PointRequest.parse("where's the compose button in mail", apps: [PointApp(name: "Mail", running: false), PointApp(name: "Mail", bundleID: "x", running: true)])?.app?.running == true,
           "apps: a running app beats an installed one by the same name")
     check(PointAnswer.miss(.appNotOpen(app: "Grok Build", installed: true)) == "Grok Build isn't open. Open it, then ask me again.", "apps: not open")
+    check(PointAnswer.miss(.minimized(app: "Grok Build")).hasPrefix("Grok Build's window is minimised to the Dock") && !PointAnswer.Miss.minimized(app: "x").isNothingExposed,
+          "apps: a minimised window is said plainly")
     check(PointAnswer.miss(.appNotOpen(app: "Figma", installed: false)).contains("can't find an app called Figma"), "apps: not on this Mac")
     check(PointAnswer.miss(.notFound(target: "new chat", role: .button, app: "Grok Build")) == "I couldn't find a “new chat” button in Grok Build's windows, so I'm not pointing at anything.",
           "apps: a miss says where she looked")

@@ -3,7 +3,7 @@ import NudgeCore
 import SwiftUI
 
 /// The ring Kiki draws around what she's pointing at: borderless, click-through, never activates, on every Space and
-/// above other apps (below the Island). It fades after a few seconds.
+/// above other apps and the Island. It fades after a few seconds.
 @MainActor
 final class PointerOverlay {
     static let shared = PointerOverlay()
@@ -54,13 +54,20 @@ final class PointerOverlay {
         return (try? png.write(to: url)) != nil
     }
 
+    /// A non-activating panel, like the Island: macOS keeps a plain window out of another app's full-screen Space
+    /// (Brave or Safari in full screen showed no ring at all).
     private func makeWindow() -> NSWindow {
-        let w = PointerWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        let w = PointerWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.isOpaque = false
         w.backgroundColor = .clear
         w.hasShadow = false
         w.ignoresMouseEvents = true
-        w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)
+        w.isFloatingPanel = true
+        w.hidesOnDeactivate = false
+        w.becomesKeyOnlyIfNeeded = true
+        // After `isFloatingPanel`, which drops the level to "floating". Above the Island (+3): its answer card can sit
+        // right over a control at the top of the screen (Safari's Share button), and the ring is gone in seconds.
+        w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
         w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         w.isReleasedWhenClosed = false
         w.animationBehavior = .none
@@ -68,7 +75,7 @@ final class PointerOverlay {
     }
 }
 
-private final class PointerWindow: NSWindow {
+private final class PointerWindow: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }

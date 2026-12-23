@@ -1226,6 +1226,7 @@ testerFixTests()
 stabilityTests()
 await routingTests()
 pointTests()
+findTests()
 handsTests()
 peopleTests()
 

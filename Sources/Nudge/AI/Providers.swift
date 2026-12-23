@@ -50,6 +50,11 @@ struct AppleOnDeviceProvider: LLMProvider {
     }
 
     func complete(instructions: String, prompt: String) async throws -> String {
+        try await complete(instructions: instructions, prompt: prompt, maxTokens: nil)
+    }
+
+    /// `maxTokens`: a cap on the reply, so a short answer can't run on.
+    func complete(instructions: String, prompt: String, maxTokens: Int?) async throws -> String {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             guard case .available = SystemLanguageModel.default.availability else {
@@ -57,7 +62,7 @@ struct AppleOnDeviceProvider: LLMProvider {
             }
             let session = LanguageModelSession(instructions: instructions)
             do {
-                let r = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2))
+                let r = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2, maximumResponseTokens: maxTokens))
                 return r.content
             } catch let e as LanguageModelSession.GenerationError {
                 if case .exceededContextWindowSize = e { throw ProviderError.contextTooLong }

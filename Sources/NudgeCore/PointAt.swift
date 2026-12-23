@@ -386,6 +386,8 @@ public enum PointAnswer {
         case appNotOpen(app: String, installed: Bool)
         /// "What does this button do?" with nothing usable under the pointer.
         case nothingUnderPointer
+        /// Every window of the app is minimised to the Dock: there's nothing on screen to ring.
+        case minimized(app: String)
 
         public var isNothingExposed: Bool { if case .nothingExposed = self { return true }; return false }
     }
@@ -449,6 +451,7 @@ public enum PointAnswer {
         case .appNotOpen(let app, let installed):
             return installed ? "\(app) isn't open. Open it, then ask me again." : "I can't find an app called \(app) open on this Mac."
         case .nothingUnderPointer: return "Hold the mouse pointer over the button, then ask me again."
+        case .minimized(let app): return "\(app)'s window is minimised to the Dock, so there's nothing on screen for me to circle. Click it in the Dock, then ask me again."
         }
     }
 }
