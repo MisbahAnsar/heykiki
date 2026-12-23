@@ -51,6 +51,10 @@ public struct ApprovalRequest: Equatable, Sendable {
         case runShortcut
         /// Pro: type into another app and/or press Return there (send), as asked by voice.
         case controlApp
+        /// Pro: add an event to Calendar on this Mac.
+        case addEvent
+        /// Pro: send the email draft Kiki opened in Mail (only when the user asked to send).
+        case sendMail
     }
     public var kind: Kind
     public var stepID: String
@@ -251,7 +255,7 @@ public enum IslandPriority {
 public enum ApprovalPolicy {
     public static func canAlwaysAllow(_ kind: ApprovalRequest.Kind) -> Bool {
         switch kind {
-        case .capture, .copyReply, .replaceText, .runShortcut, .controlApp: return true
+        case .capture, .copyReply, .replaceText, .runShortcut, .controlApp, .addEvent, .sendMail: return true
         case .writeFile, .sendContext, .saveRule: return false
         }
     }
@@ -264,6 +268,8 @@ public enum ApprovalPolicy {
         case .replaceText: return "Replace my selected text without asking (⌘Z undoes it)"
         case .runShortcut: return "Run my Shortcuts when I ask, without asking"
         case .controlApp: return "Type and press Return in apps when I ask, without asking"
+        case .addEvent: return "Add events to my calendar when I ask, without asking"
+        case .sendMail: return "Send emails I ask Kiki to send, without asking (drafts never send)"
         case .saveRule: return "Save rules (always asks)"
         case .writeFile: return "Write files (always asks)"
         case .sendContext: return "Send text to a cloud model (always asks)"

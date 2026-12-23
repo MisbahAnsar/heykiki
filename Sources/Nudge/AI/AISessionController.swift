@@ -56,6 +56,8 @@ final class AISessionController: ObservableObject {
     /// Conversational replies. Production is heykiki.lol; developer mode may point at localhost.
     var chatEndpoint: URL = ChatRequest.defaultEndpoint
     var chatHeaders: () -> [String: String] = { [:] }
+    /// An email address for a name the user said ("Sam"), from what Kiki remembers about people. Nil: not known.
+    var mailAddress: ((String) -> String?)?
 
     struct PlannedStep {
         let step: TaskStep
@@ -505,6 +507,17 @@ final class AISessionController: ObservableObject {
             await runPoint(ask, provider: provider, availability: availability)
             return
         }
+        // "Put lunch with Sam on Thursday at 1", "draft an email to Sam saying …": Calendar and Mail on this Mac.
+        if !screenAsked, data.pasted == nil, let event = EventRequest.parse(data.utterance) {
+            lastPlanSource = "calendar"
+            await runEvent(event)
+            return
+        }
+        if !screenAsked, data.pasted == nil, let mail = MailRequest.parse(data.utterance) {
+            lastPlanSource = "mail"
+            await runMail(mail, provider: provider, availability: availability)
+            return
+        }
         // "Open the second one", "yes": the answer to a list or a reminder question.
         if await runPendingAnswer(provider: provider, availability: availability) { return }
         guard !Task.isCancelled else { return }
@@ -696,6 +709,8 @@ final class AISessionController: ObservableObject {
         case .replaceText: return prefs.autoAllowReplace
         case .runShortcut: return prefs.autoAllowShortcut
         case .controlApp: return prefs.autoAllowAppControl
+        case .addEvent: return prefs.autoAllowEvent
+        case .sendMail: return prefs.autoAllowMailSend
         case .writeFile, .sendContext, .saveRule: return false   // never skipped
         }
     }
@@ -709,6 +724,8 @@ final class AISessionController: ObservableObject {
         case .replaceText: prefs.autoAllowReplace = true
         case .runShortcut: prefs.autoAllowShortcut = true
         case .controlApp: prefs.autoAllowAppControl = true
+        case .addEvent: prefs.autoAllowEvent = true
+        case .sendMail: prefs.autoAllowMailSend = true
         case .writeFile, .sendContext, .saveRule: return
         }
         approve()

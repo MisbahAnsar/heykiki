@@ -133,6 +133,8 @@ final class NudgePreferences: ObservableObject {
     @Published var autoAllowReplace: Bool = false { didSet { save(autoAllowReplace, Keys.autoAllowReplace) } }
     @Published var autoAllowAppControl: Bool = false { didSet { save(autoAllowAppControl, Keys.autoAllowAppControl) } }
     @Published var autoAllowShortcut: Bool = false { didSet { save(autoAllowShortcut, Keys.autoAllowShortcut) } }
+    @Published var autoAllowEvent: Bool = false { didSet { save(autoAllowEvent, Keys.autoAllowEvent) } }
+    @Published var autoAllowMailSend: Bool = false { didSet { save(autoAllowMailSend, Keys.autoAllowMailSend) } }
     let developerMode: Bool
 
     /// Key names and factory values live in NudgeCore (`SettingsKeys`, `SettingsDefaults`) so they can be tested.
@@ -210,6 +212,8 @@ final class NudgePreferences: ObservableObject {
         autoAllowReplace = defaults.bool(forKey: Keys.autoAllowReplace)
         autoAllowShortcut = defaults.bool(forKey: Keys.autoAllowShortcut)
         autoAllowAppControl = defaults.bool(forKey: Keys.autoAllowAppControl)
+        autoAllowEvent = defaults.bool(forKey: Keys.autoAllowEvent)
+        autoAllowMailSend = defaults.bool(forKey: Keys.autoAllowMailSend)
     }
 
     /// Settings › About › Reset to defaults. Removes the saved value of every setting that has a factory default, so

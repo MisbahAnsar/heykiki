@@ -283,6 +283,8 @@ struct AISessionView: View {
         case .saveRule?: return a?.title.hasPrefix("Delete") == true ? "Delete" : "Save rule"
         case .runShortcut?: return "Run it"
         case .controlApp?: return "Do it"
+        case .addEvent?: return "Add"
+        case .sendMail?: return "Send"
         default: return a?.title.hasPrefix("Update") == true ? "Approve & write" : "Create file"
         }
     }
@@ -504,7 +506,7 @@ private struct ApprovalBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : (a.kind == .replaceText ? "arrow.left.arrow.right" : (a.kind == .saveRule ? "bolt.fill" : (a.kind == .runShortcut ? "play.square.fill" : (a.kind == .controlApp ? "keyboard" : "doc.text"))))))).font(.system(size: 11))
+                Image(systemName: a.kind == .sendContext ? "network" : (a.kind == .capture ? "checklist" : (a.kind == .copyReply ? "arrowshape.turn.up.left.fill" : (a.kind == .replaceText ? "arrow.left.arrow.right" : (a.kind == .saveRule ? "bolt.fill" : (a.kind == .runShortcut ? "play.square.fill" : (a.kind == .controlApp ? "keyboard" : (a.kind == .addEvent ? "calendar" : (a.kind == .sendMail ? "paperplane.fill" : "doc.text"))))))))).font(.system(size: 11))
                 Text(a.subject).font(.system(size: 11.5, weight: .semibold, design: .monospaced)).lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Color.white.opacity(0.85))

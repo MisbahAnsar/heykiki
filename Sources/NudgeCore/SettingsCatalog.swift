@@ -109,6 +109,7 @@ public enum SettingsKeys {
     public static let proClipMemory = "ProClipboardMemory", proMeetingBriefs = "ProMeetingBriefs", proCoaching = "ProCoaching"
     public static let proConfirmCapture = "ProConfirmCapture", autoAllowCopy = "AutoAllowCopy", autoAllowReplace = "AutoAllowReplace"
     public static let autoAllowShortcut = "AutoAllowShortcut", autoAllowAppControl = "AutoAllowAppControl"
+    public static let autoAllowEvent = "AutoAllowEvent", autoAllowMailSend = "AutoAllowMailSend"
     public static let expandOnHover = "ExpandOnHover", hoverDelay = "HoverDelay", showTrackBanner = "ShowTrackBanner"
     public static let showKikiInClosedNotch = "ShowKikiInClosedNotch"
     public static let display = "Display", style = "Style", floatingGap = "FloatingGap", horizontalOffset = "HorizontalOffset"
@@ -171,6 +172,7 @@ public enum SettingsDefaults {
         K.proVoice: .bool(true), K.proSpokenAlerts: .bool(true), K.proBriefs: .bool(true), K.proClipMemory: .bool(true),
         K.proMeetingBriefs: .bool(true), K.proCoaching: .bool(true), K.proConfirmCapture: .bool(false),
         K.autoAllowCopy: .bool(false), K.autoAllowReplace: .bool(false), K.autoAllowShortcut: .bool(false), K.autoAllowAppControl: .bool(false),
+        K.autoAllowEvent: .bool(false), K.autoAllowMailSend: .bool(false),
     ]
 
     /// For `UserDefaults.register(defaults:)`.

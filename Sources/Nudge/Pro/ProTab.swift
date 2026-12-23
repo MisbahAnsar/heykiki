@@ -94,6 +94,8 @@ struct ProTab: View {
             approvalToggle(ApprovalPolicy.explanation(.replaceText), isOn: $prefs.autoAllowReplace)
             approvalToggle(ApprovalPolicy.explanation(.runShortcut), isOn: $prefs.autoAllowShortcut)
             approvalToggle(ApprovalPolicy.explanation(.controlApp), isOn: $prefs.autoAllowAppControl)
+            approvalToggle(ApprovalPolicy.explanation(.addEvent), isOn: $prefs.autoAllowEvent)
+            approvalToggle(ApprovalPolicy.explanation(.sendMail), isOn: $prefs.autoAllowMailSend)
             Text("Typing into a field with “type …” never asks and never presses Return. Writing files, sending text to a cloud model and saving a rule always ask.")
                 .kfont(11).foregroundStyle(Kiki.ink3).fixedSize(horizontal: false, vertical: true)
         }

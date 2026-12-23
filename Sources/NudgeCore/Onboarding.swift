@@ -41,13 +41,13 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var reason: String {
         switch self {
         case .microphone: return "Only while you hold ⌃Space or after you tap the mic. Nothing is recorded."
-        case .accessibility: return "Media keys for web players, and reading text you select when you ask Kiki about it."
+        case .accessibility: return "Media keys for web players, reading text you select when you ask Kiki about it, and finding the button you ask her to point at."
         case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
         case .automationMusic: return "Shows what's playing in the Music app and lets the Island play, pause and skip."
         case .automationBrave: return "Reads the open.spotify.com tab title in Brave, and the page you ask about. No extension, never opens Brave."
         case .notifications: return "A banner when a timer ends or an agent needs you. Never used for marketing."
         case .speech: return "Turns what you say into text on this Mac."
-        case .calendar: return "Your next meeting about 5 minutes before it starts, with a Join button."
+        case .calendar: return "Your next meeting about 5 minutes before it starts, with a Join button, and events you ask Kiki to add."
         case .bluetooth: return "A small notice when AirPods or other devices connect or disconnect."
         case .screenRecording: return "One picture of your screen, only when you ask Kiki about it. Never stored."
         }
@@ -57,13 +57,13 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var withoutIt: String {
         switch self {
         case .microphone: return "Without it you can still type to Kiki; talking to her and hands-free \u{201C}Hey Kiki\u{201D} are off."
-        case .accessibility: return "Without it media keys for web players and \u{201C}explain this selection\u{201D} don't work."
+        case .accessibility: return "Without it media keys for web players, \u{201C}explain this selection\u{201D} and pointing at buttons don't work."
         case .automationSpotify: return "Without it the Island can't see or control the Spotify app."
         case .automationMusic: return "Without it the Island can't see or control the Music app."
         case .automationBrave: return "Without it Spotify playing in Brave won't show up."
         case .notifications: return "Without it finished timers and waiting agents stay in the notch only."
         case .speech: return "Without it Kiki can't understand what you say. Typing still works."
-        case .calendar: return "Without it the Island doesn't show meetings."
+        case .calendar: return "Without it the Island doesn't show meetings and Kiki can't add events."
         case .bluetooth: return "Without it you won't see device connect notices or AirPods battery."
         case .screenRecording: return "Without it Kiki answers from text only."
         }
