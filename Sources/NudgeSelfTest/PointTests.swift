@@ -8,6 +8,69 @@ func pointTests() {
     pointMatchTests()
     pointAnswerTests()
     pointGeometryTests()
+    pointAppTests()
+}
+
+private func pointAppTests() {
+    let grok = PointApp(name: "Grok Build", bundleID: "com.example.grok", running: true)
+    let notes = PointApp(name: "Notes", bundleID: "com.apple.Notes", running: true)
+    let terminal = PointApp(name: "Terminal", bundleID: "com.apple.Terminal", running: true)
+    let safari = PointApp(name: "Safari", bundleID: "com.apple.Safari", running: true)
+    let chrome = PointApp(name: "Google Chrome", bundleID: "com.google.Chrome", running: true)
+    let code = PointApp(name: "Visual Studio Code", bundleID: "com.microsoft.VSCode", running: false)
+    let mail = PointApp(name: "Mail", bundleID: "com.apple.mail", running: false)
+    let apps = [grok, notes, terminal, safari, chrome, code, mail]
+    check(grok.aliases == ["grok build", "grok"] && chrome.aliases.contains("chrome") && code.aliases.contains("vs code") && !code.aliases.contains("visual"), "apps: aliases")
+    let cases: [(String, String?, PointApp?)] = [
+        ("where's the new chat button in grok build", "new chat", grok),
+        ("Where's the new chat button in Grok Build?", "new chat", grok),
+        ("where's the new chat button in grok", "new chat", grok),
+        ("in Notes, where's the new note button", "new note", notes),
+        ("in notes where is the new note button", "new note", notes),
+        ("Terminal, where's the close button", "close", terminal),
+        ("terminal where's the close button", "close", terminal),
+        ("where's grok's new chat button", "new chat", grok),
+        ("where's the new tab button in safari's toolbar", "new tab", safari),
+        ("where's the new tab button in chrome", "new tab", chrome),
+        ("what do I click to open a new window in terminal", "open a new window", terminal),
+        ("where is the compose button in mail", "compose", mail),
+        ("where's the run button in vs code", "run", code),
+        ("where's the export button", "export", nil),
+        ("where's the notes button", "notes", nil),
+        ("what do I click to export in the dialog", "export", nil),
+        ("where's the export button in the toolbar", "export", nil),
+        ("what should I click on to print", "print", nil),
+        ("where's the share button in figma", "share", PointApp(name: "Figma", running: false)),
+        ("where's the new frobnicate button in grok build", "new frobnicate", grok),
+    ]
+    for (said, target, app) in cases {
+        let r = PointRequest.parse(said, apps: apps)
+        check(r?.target == target && r?.app == app, "apps: “\(said)” (got \(String(describing: r)))")
+    }
+    for said in ["open grok build", "where is grok build", "terminal", "is notes open", "what's in my notes", "close terminal"] {
+        check(PointRequest.parse(said, apps: apps) == nil, "apps: not pointing: “\(said)”")
+    }
+    // Two apps answer to "grok": the one listed first (the caller lists apps with a window on screen first) wins.
+    let bot = PointApp(name: "Grok Bot", bundleID: "com.example.bot", running: true)
+    check(PointRequest.parse("where's grok's new chat button", apps: [grok, bot])?.app == grok, "apps: shared first word, first listed")
+    check(PointRequest.parse("where's grok's new chat button", apps: [bot, grok])?.app == bot, "apps: shared first word, order decides")
+    check(PointRequest.parse("where's the new chat button in grok build", apps: [bot, grok])?.app == grok, "apps: the full name beats a shared first word")
+    check(PointRequest.parse("where's the compose button in mail", apps: [PointApp(name: "Mail", running: false), PointApp(name: "Mail", bundleID: "x", running: true)])?.app?.running == true,
+          "apps: a running app beats an installed one by the same name")
+    check(PointAnswer.miss(.appNotOpen(app: "Grok Build", installed: true)) == "Grok Build isn't open. Open it, then ask me again.", "apps: not open")
+    check(PointAnswer.miss(.appNotOpen(app: "Figma", installed: false)).contains("can't find an app called Figma"), "apps: not on this Mac")
+    check(PointAnswer.miss(.notFound(target: "new chat", role: .button, app: "Grok Build")) == "I couldn't find a “new chat” button in Grok Build's windows, so I'm not pointing at anything.",
+          "apps: a miss says where she looked")
+    check(!PointAnswer.miss(.notFound(target: "new chat", role: .button, app: "Grok Build")).contains("is open"), "apps: a miss never says the app is open")
+
+    // Which window is read first.
+    let left = CGRect(x: 0, y: 0, width: 1512, height: 982), right = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+    let a = CGRect(x: 100, y: 100, width: 600, height: 400), b = CGRect(x: 1600, y: 100, width: 800, height: 600), big = CGRect(x: 50, y: 50, width: 1400, height: 900)
+    check(PointGeometry.windowOrder([a, b], focused: 0, cursorScreen: left) == [0, 1], "windows: the key window on the cursor's screen")
+    check(PointGeometry.windowOrder([a, b], focused: 0, cursorScreen: right) == [1, 0], "windows: the cursor's screen beats a key window elsewhere")
+    check(PointGeometry.windowOrder([a, big], focused: nil, cursorScreen: nil) == [1, 0], "windows: else the largest")
+    check(PointGeometry.windowOrder([b, a], focused: 1, cursorScreen: CGRect(x: 5000, y: 0, width: 10, height: 10)) == [1, 0], "windows: else the key window")
+    check(PointGeometry.windowOrder([], focused: nil, cursorScreen: left).isEmpty, "windows: none")
 }
 
 private func pointParseTests() {
@@ -15,7 +78,6 @@ private func pointParseTests() {
         ("Where's the export button?", "export", .button, false),
         ("where is the export button", "export", .button, false),
         ("Hey Kiki, where is the Share icon?", "share", .button, false),
-        ("where’s the new tab button in safari's toolbar", "new tab", .button, false),
         ("where is the search field", "search", .field, false),
         ("Where's the bookmarks menu?", "bookmarks", .menu, false),
         ("where is the dark mode toggle", "dark mode", .checkbox, false),
@@ -30,7 +92,6 @@ private func pointParseTests() {
         ("show me the export button", "export", .button, false),
         ("point at the save button", "save", .button, false),
         ("point to export", "export", nil, false),
-        ("where's the export button in figma", "export", .button, false),
         ("What does this button do?", nil, .button, true),
         ("what does that icon do", nil, .button, true),
         ("What does the export button do?", "export", .button, true),
@@ -108,7 +169,7 @@ private func pointAnswerTests() {
     check(PointAnswer.found(c("AXButton", title: String(repeating: "x", count: 90)), explain: false, app: nil).contains("…"), "answer: long names are cut")
     check(PointAnswer.miss(.notTrusted).contains("Accessibility"), "answer: needs Accessibility")
     check(PointAnswer.miss(.nothingExposed(app: "Figma")) == "Figma doesn't show its buttons to other apps, so I can't point at them.", "answer: nothing exposed")
-    check(PointAnswer.miss(.notFound(target: "export", app: "Safari")) == "I couldn't find “export” in Safari's window, so I'm not pointing at anything.", "answer: not found")
+    check(PointAnswer.miss(.notFound(target: "export", role: nil, app: "Safari")) == "I couldn't find “export” in Safari's windows, so I'm not pointing at anything.", "answer: not found")
     check(PointAnswer.miss(.nothingUnderPointer).contains("pointer"), "answer: nothing under the pointer")
 }
 

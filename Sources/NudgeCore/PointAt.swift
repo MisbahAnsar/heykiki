@@ -10,9 +10,11 @@ public struct PointRequest: Equatable, Sendable {
     public var role: PointRole?
     /// They asked what it does, not only where it is.
     public var explain: Bool
+    /// The app they named ("in Notes, …", "… in Grok Build"); nil means the app in front.
+    public var app: PointApp?
 
-    public init(target: String?, role: PointRole? = nil, explain: Bool = false) {
-        self.target = target; self.role = role; self.explain = explain
+    public init(target: String?, role: PointRole? = nil, explain: Bool = false, app: PointApp? = nil) {
+        self.target = target; self.role = role; self.explain = explain; self.app = app
     }
 
     private static let nouns: [(word: String, role: PointRole?)] = [
@@ -25,7 +27,9 @@ public struct PointRequest: Equatable, Sendable {
     private static var nounPattern: String { nouns.map { NSRegularExpression.escapedPattern(for: $0.word) }.joined(separator: "|") }
     private static let place = #"( (on|in|at) (my |the |this |[a-z0-9]+'s )?(screen|window|app|page|toolbar|sidebar|menu bar|top|bottom|[a-z0-9]+))*"#
 
-    public static func parse(_ utterance: String) -> PointRequest? {
+    /// - Parameter apps: the apps on this Mac (running ones, then installed ones), so "in Notes" or "Terminal, …" picks
+    ///   that app. A name that isn't on the Mac comes back as an app that isn't running.
+    public static func parse(_ utterance: String, apps: [PointApp] = []) -> PointRequest? {
         var u = utterance.lowercased()
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: #"^(hey |hi |ok |okay )?kiki[, ]*"#, with: "", options: .regularExpression)
@@ -33,6 +37,15 @@ public struct PointRequest: Equatable, Sendable {
         u = u.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .replacingOccurrences(of: #"^((please|so|ok|okay|um|uh|hey|can you|could you|tell me) )+"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"( (please|for me|kiki|right now|now))+$"#, with: "", options: .regularExpression)
+        guard !u.isEmpty, u.count <= 160,
+              u.range(of: #"\b(where|wheres|click|press|tap|point|show me|find|highlight|what (does|do|will|would))\b"#, options: .regularExpression) != nil else { return nil }
+        let (rest, app) = PointApp.extract(from: u, apps: apps)
+        guard var r = parseRest(rest) else { return nil }
+        r.app = app
+        return r
+    }
+
+    private static func parseRest(_ u: String) -> PointRequest? {
         guard !u.isEmpty, u.count <= 120 else { return nil }
         let noun = "(\(nounPattern))"
         // "What does this button do?", "what does the export button do?"
@@ -87,6 +100,91 @@ public struct PointRequest: Equatable, Sendable {
         guard let re = try? NSRegularExpression(pattern: pattern),
               let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
+    }
+}
+
+/// An app on this Mac that a pointing request can name.
+public struct PointApp: Equatable, Sendable {
+    public var name: String
+    public var bundleID: String?
+    public var running: Bool
+
+    public init(name: String, bundleID: String? = nil, running: Bool) {
+        self.name = name; self.bundleID = bundleID; self.running = running
+    }
+
+    private static let known: [String: [String]] = [
+        "visual studio code": ["vs code", "vscode"], "google chrome": ["chrome"], "brave browser": ["brave"], "microsoft teams": ["teams"],
+        "microsoft word": ["word"], "microsoft excel": ["excel"], "microsoft powerpoint": ["powerpoint"], "microsoft outlook": ["outlook"],
+        "microsoft edge": ["edge"], "zoom.us": ["zoom"], "system settings": ["system preferences"], "iterm2": ["iterm"],
+        "firefox": ["firefox"], "whatsapp": ["whatsapp", "whats app"],
+    ]
+    /// First words that aren't a name on their own ("Visual Studio Code" isn't "visual").
+    private static let vague: Set<String> = ["the", "visual", "google", "microsoft", "apple", "adobe", "new", "system", "activity", "font", "image",
+                                             "quick", "disk", "screen", "text", "script", "photo", "digital", "audio", "voice", "mission", "my", "app"]
+
+    static func normalize(_ s: String) -> String {
+        s.lowercased().replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: #"\.app$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"[^a-z0-9.+' -]"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Ways people say it: "grok build" and "grok"; "google chrome" and "chrome".
+    public var aliases: [String] {
+        let full = Self.normalize(name)
+        var out = [full]
+        out += Self.known[full] ?? []
+        let short = full.replacingOccurrences(of: #"^(google|microsoft|apple|adobe) | (browser|app)$"#, with: "", options: .regularExpression)
+        if short != full, short.count >= 3 { out.append(short) }
+        let words = full.split(separator: " ").map(String.init)
+        if words.count >= 2, let first = words.first, first.count >= 4, !Self.vague.contains(first) { out.append(first) }
+        var seen = Set<String>()
+        return out.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// Words after "in" that are a place, not an app: "in the toolbar", "in settings".
+    private static let places: Set<String> = ["screen", "window", "windows", "app", "page", "toolbar", "sidebar", "menu bar", "menu", "menus", "top", "bottom",
+                                              "left", "right", "corner", "dialog", "dialogue", "popup", "pop up", "sheet", "panel", "header", "footer", "settings",
+                                              "preferences", "tab", "this app", "here", "there", "front", "background", "bar", "list", "box", "editor", "browser"]
+    private static let tail = #"( app| window| windows|'s window|'s windows|'s toolbar| toolbar| sidebar|'s sidebar|'s menu bar| menu bar)?"#
+
+    /// Takes the app's name out of the request, wherever it was said: "in Notes, …", "Terminal, …", "… in Grok Build",
+    /// "… on grok's toolbar", "where's grok's new chat button".
+    static func extract(from u: String, apps: [PointApp]) -> (String, PointApp?) {
+        let named: [(alias: String, app: PointApp, order: Int)] = apps.enumerated().flatMap { i, a in a.aliases.map { (alias: $0, app: a, order: i) } }
+        let ordered = named.sorted { x, y in
+            if x.alias.count != y.alias.count { return x.alias.count > y.alias.count }
+            if x.app.running != y.app.running { return x.app.running }
+            return x.order < y.order
+        }
+        let asking = #"(where|what|which|how|show|point|find|highlight|help)\b"#
+        for (alias, app, _) in ordered {
+            let a = NSRegularExpression.escapedPattern(for: alias)
+            let patterns = [
+                #"^((in|on|inside|using|within) )?(the )?"# + a + #"( app)?\s*[,:]?\s+(?="# + asking + ")",
+                #"\s+(in|on|inside|within|from) (the )?"# + a + tail + "$",
+                #"\b(in |on )?"# + a + #"'s (?=\w)"#,
+            ]
+            for (i, p) in patterns.enumerated() {
+                guard let r = u.range(of: p, options: .regularExpression) else { continue }
+                var rest = u
+                rest.replaceSubrange(r, with: i == 2 ? (u[..<r.lowerBound].hasSuffix("the ") ? "" : "the ") : (i == 1 ? "" : ""))
+                rest = rest.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+                return (rest, app)
+            }
+        }
+        // "… in Figma" when no app by that name is on this Mac.
+        if let m = u.range(of: #"\s+(in|on|inside|within) (the )?([a-z][a-z0-9.+-]*( [a-z][a-z0-9.+-]*)?)"# + tail + "$", options: .regularExpression) {
+            let phrase = String(u[m]).replacingOccurrences(of: #"^\s+(in|on|inside|within) (the )?"#, with: "", options: .regularExpression)
+            let said = phrase.replacingOccurrences(of: tail + "$", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            let first = said.split(separator: " ").first.map(String.init) ?? ""
+            if !places.contains(said), !places.contains(first), !["my", "your", "this", "that", "a", "an", "order", "two", "one", "to", "it", "them", "here", "there", "and", "or", "for", "time", "case"].contains(first) {
+                var rest = u; rest.removeSubrange(m)
+                let name = said.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+                return (rest, PointApp(name: name, running: false))
+            }
+        }
+        return (u, nil)
     }
 }
 
@@ -283,9 +381,13 @@ public enum PointAnswer {
         case noApp
         /// The app gave Accessibility nothing to read (some games, some Electron and Java apps).
         case nothingExposed(app: String)
-        case notFound(target: String, app: String)
+        case notFound(target: String, role: PointRole?, app: String)
+        /// They named an app that isn't running (`installed`: it is on this Mac).
+        case appNotOpen(app: String, installed: Bool)
         /// "What does this button do?" with nothing usable under the pointer.
         case nothingUnderPointer
+
+        public var isNothingExposed: Bool { if case .nothingExposed = self { return true }; return false }
     }
 
     public static func kind(_ role: String, subrole: String? = nil) -> String? {
@@ -341,7 +443,11 @@ public enum PointAnswer {
             return "I need Accessibility access to point at things. Turn on HeyKiki in System Settings › Privacy & Security › Accessibility."
         case .noApp: return "I couldn't tell which app you're in, so I can't point at anything."
         case .nothingExposed(let app): return "\(app) doesn't show its buttons to other apps, so I can't point at them."
-        case .notFound(let target, let app): return "I couldn't find “\(shorten(target))” in \(app)'s window, so I'm not pointing at anything."
+        case .notFound(let target, let role, let app):
+            let thing = role.map { "a “\(shorten(target))” \($0 == .popup ? "pop-up menu" : $0.rawValue)" } ?? "“\(shorten(target))”"
+            return "I couldn't find \(thing) in \(app)'s windows, so I'm not pointing at anything."
+        case .appNotOpen(let app, let installed):
+            return installed ? "\(app) isn't open. Open it, then ask me again." : "I can't find an app called \(app) open on this Mac."
         case .nothingUnderPointer: return "Hold the mouse pointer over the button, then ask me again."
         }
     }
@@ -360,6 +466,18 @@ public enum PointGeometry {
         if o.width < minimum { o = o.insetBy(dx: -(minimum - o.width) / 2, dy: 0) }
         if o.height < minimum { o = o.insetBy(dx: 0, dy: -(minimum - o.height) / 2) }
         return o.integral
+    }
+
+    /// Which of an app's on-screen windows to read first: the key window when it is on the cursor's screen, else the
+    /// front-most one on that screen, else the key window, else the largest. The rest follow front to back.
+    public static func windowOrder(_ frames: [CGRect], focused: Int?, cursorScreen: CGRect?) -> [Int] {
+        guard !frames.isEmpty else { return [] }
+        let first: Int
+        if let f = focused, f < frames.count, cursorScreen.map({ frames[f].intersects($0) }) ?? true { first = f }
+        else if let c = cursorScreen, let i = frames.firstIndex(where: { $0.intersects(c) }) { first = i }
+        else if let f = focused, f < frames.count { first = f }
+        else { first = frames.indices.max { frames[$0].width * frames[$0].height < frames[$1].width * frames[$1].height } ?? 0 }
+        return [first] + frames.indices.filter { $0 != first }
     }
 
     /// Big areas (a whole sidebar, a web page) aren't pointed at as if they were a button.

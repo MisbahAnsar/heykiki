@@ -13,8 +13,9 @@ extension AISessionController {
         let outcome = await PointFinder.find(ask, app: app)
         guard !Task.isCancelled else { return }
         switch outcome {
-        case .found(let match, _, let owner):
-            let line = PointAnswer.found(match.candidate, explain: ask.explain, app: owner ?? app?.name)
+        case .found(let match, _, let owner, let forward):
+            let lead = forward ? "I brought \(owner ?? "the app") forward. " : owner.map { $0 != app?.name ? "It's in \($0). " : "" } ?? ""
+            let line = lead + PointAnswer.found(match.candidate, explain: ask.explain, app: owner ?? app?.name)
             plan = [PlannedStep(step: TaskStep(id: "point", title: "Point at it"), startDetail: app?.name ?? "This Mac") { s in
                 PointerOverlay.shared.show(axFrame: match.candidate.frame)
                 s.remember(question: question, answer: line)
@@ -28,8 +29,9 @@ extension AISessionController {
             }]
             send(.plan(summary: "Point at it", steps: plan.map(\.step), provider: "This Mac"))
             await runSteps()
-        case .miss(.nothingUnderPointer, _):
-            await runFixedAnswer(PointAnswer.miss(.nothingUnderPointer), detail: "This Mac")
+        case .miss(let why, _) where why != .notTrusted && !why.isNothingExposed:
+            // Say where she looked; never a chat reply like "Grok Build is open".
+            await runFixedAnswer(PointAnswer.miss(why), detail: "This Mac")
         case .miss(let why, _):
             lastPlanSource = "point-miss"
             data.answerNote = PointAnswer.miss(why)

@@ -501,7 +501,7 @@ final class AISessionController: ObservableObject {
             return
         }
         // "Where's the export button?": ring it on screen, found through Accessibility in the front window.
-        if !screenAsked, data.pasted == nil, let ask = PointRequest.parse(data.utterance) {
+        if !screenAsked, data.pasted == nil, let ask = PointRequest.parse(data.utterance, apps: PointFinder.appsOnThisMac()) {
             lastPlanSource = "point"
             await runPoint(ask, provider: provider, availability: availability)
             return

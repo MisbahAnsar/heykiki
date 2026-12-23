@@ -20,17 +20,17 @@ extension AppDelegate {
             _ = PointerOverlay.shared.snapshot(to: dir.appendingPathComponent("\(name).png"))
         default:
             let ask: PointRequest?
-            if let said = arg("say") { ask = PointRequest.parse(said) }
+            if let said = arg("say") { ask = PointRequest.parse(said, apps: PointFinder.appsOnThisMac()) }
             else { ask = PointRequest(target: arg("text"), role: arg("role").flatMap(PointRole.init(rawValue:)), explain: arg("explain") == "1") }
             guard let ask else { PointFinder.lastDebug = ["say": arg("say") ?? "", "parsed": false]; writeDebugState(); return }
             Task { @MainActor in
                 let outcome = await PointFinder.find(ask, app: ContextReader.frontApp())
                 if arg("dump") == "1" {
                     let scan: PointFinder.Scan?
-                    switch outcome { case .found(_, let s, _), .miss(_, let s): scan = s }
+                    switch outcome { case .found(_, let s, _, _), .miss(_, let s): scan = s }
                     PointFinder.lastDebug["labels"] = (scan?.candidates ?? []).prefix(400).map { "\($0.role) \($0.subrole ?? "") | \($0.label ?? "") | \($0.menuPath.joined(separator: ">"))" }
                 }
-                if case .found(let m, _, let owner) = outcome {
+                if case .found(let m, _, let owner, _) = outcome {
                     PointerOverlay.shared.show(axFrame: m.candidate.frame)
                     PointFinder.lastDebug["answer"] = PointAnswer.found(m.candidate, explain: ask.explain, app: owner)
                     try? await Task.sleep(nanoseconds: 900_000_000)
