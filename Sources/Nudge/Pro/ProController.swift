@@ -16,6 +16,9 @@ final class ProController: ObservableObject {
     @Published private(set) var reminders: [ScheduledReminder] = []
     private var reminderTimer: Timer?
     @Published private(set) var memory = KikiMemory()
+    /// People and projects the user told Kiki about (pro/people.json). Kept on this Mac only.
+    @Published private(set) var people = ProStore.load(PeopleMemory.self, ProController.peopleFile) ?? PeopleMemory()
+    static let peopleFile = "people.json"
     let voice: KikiVoice
     /// The activated licence (for trial limits). Set by the app.
     var licenseRecord: () -> LicenseRecord? = { nil }
@@ -285,6 +288,22 @@ final class ProController: ObservableObject {
 
     func forgetClips() { clips.forget(); ProStore.wipe(Self.clipsFile) }
 
+    // MARK: People and projects
+
+    @discardableResult
+    func remember(_ statement: MemoryStatement) -> MemoryEntry {
+        let e = people.add(statement)
+        ProStore.save(people, Self.peopleFile)
+        return e
+    }
+
+    func forgetPerson(id: String) {
+        people.remove(id: id)
+        if people.entries.isEmpty { ProStore.wipe(Self.peopleFile) } else { ProStore.save(people, Self.peopleFile) }
+    }
+
+    func forgetPeople() { people.clear(); ProStore.wipe(Self.peopleFile) }
+
     // MARK: Promises
 
     func addPromise(_ text: String, due: Date?) {
@@ -414,6 +433,7 @@ final class ProController: ObservableObject {
         focus = FocusLog(); promises = []; reminders = []; ProStore.wipe(Self.remindersFile)
         var m = KikiMemory(); m.introducedAt = memory.introducedAt; m.firstName = ""; memory = m
         SavedNotes.clear()
+        forgetPeople()
         save()
         scheduleNextPromise()
         onEraseMemory?()

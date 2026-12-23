@@ -55,7 +55,7 @@ extension AISessionController {
         if case .new(let names) = request.kind {
             for n in names {
                 if MailRequest.isAddress(n) { to.append(n) }
-                else if let found = mailAddress?(n) { to.append(found) }
+                else if let found = pro?.people.email(for: n) { to.append(found) }
                 else { unknown.append(n) }
             }
         }

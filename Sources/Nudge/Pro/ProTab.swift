@@ -52,6 +52,7 @@ struct ProTab: View {
                     }
                 }
                 approvalsCard
+                peopleCard
                 KikiColumns {
                     info(.capture, tint: .green, hint: "Say “remind me to call Sam tomorrow at 9”, “take a note that…” or “I promised Priya the deck by Friday”. Kiki does it right away (change this under “Always allow”).")
                     info(.modes, tint: .teal, hint: "Say “start deep work” or “wind down”. Now: \(pro.mode.title).")
@@ -98,6 +99,31 @@ struct ProTab: View {
             approvalToggle(ApprovalPolicy.explanation(.sendMail), isOn: $prefs.autoAllowMailSend)
             Text("Typing into a field with “type …” never asks and never presses Return. Writing files, sending text to a cloud model and saving a rule always ask.")
                 .kfont(11).foregroundStyle(Kiki.ink3).fixedSize(horizontal: false, vertical: true)
+        }
+        .kpadding(15).frame(maxWidth: .infinity, alignment: .leading).kikiGlass(radius: 16, opacity: 0.72)
+    }
+
+    /// People and projects Kiki remembers: see them, forget one, or forget them all.
+    private var peopleCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("People and projects").kfont(13, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
+                Spacer()
+                Button("Forget all") { pro.forgetPeople() }.buttonStyle(KikiSecondaryButton(compact: true)).disabled(pro.people.entries.isEmpty)
+            }
+            Text("Say “Sam is my flatmate, he's on 07911 123456” or “remember the deck for the Lisbon trip is in Dropbox”. Kiki uses it when you mention them. Phone numbers and email addresses never leave this Mac; the rest goes with a question that mentions them.")
+                .kfont(11.5).foregroundStyle(Kiki.ink3).fixedSize(horizontal: false, vertical: true)
+            if pro.people.entries.isEmpty {
+                Text("Nothing remembered yet.").kfont(11.5, .medium).foregroundStyle(Kiki.ink2)
+            }
+            ForEach(pro.people.entries) { e in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    KikiIcon(symbol: e.kind == .person ? "person.fill" : "folder.fill", size: 11).foregroundStyle(Kiki.ink2)
+                    Text(e.line).kfont(12, .medium).foregroundStyle(Kiki.ink2).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Forget") { pro.forgetPerson(id: e.id) }.buttonStyle(KikiSecondaryButton(compact: true))
+                }
+            }
         }
         .kpadding(15).frame(maxWidth: .infinity, alignment: .leading).kikiGlass(radius: 16, opacity: 0.72)
     }

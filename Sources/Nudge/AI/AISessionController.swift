@@ -56,8 +56,6 @@ final class AISessionController: ObservableObject {
     /// Conversational replies. Production is heykiki.lol; developer mode may point at localhost.
     var chatEndpoint: URL = ChatRequest.defaultEndpoint
     var chatHeaders: () -> [String: String] = { [:] }
-    /// An email address for a name the user said ("Sam"), from what Kiki remembers about people. Nil: not known.
-    var mailAddress: ((String) -> String?)?
 
     struct PlannedStep {
         let step: TaskStep
@@ -421,7 +419,8 @@ final class AISessionController: ObservableObject {
     /// The prompt for `question`: recent turns, plus earlier chats when the user asks Kiki to remember them.
     func chatPrompt(for question: String) -> String {
         let recall = ChatMemory.wantsRecall(question) ? chatLog.recallBlock(before: Date()) : ""
-        return chat.prompt(for: question, recall: recall)
+        let people = pro?.people.promptBlock(for: question) ?? ""
+        return chat.prompt(for: question, recall: people.isEmpty ? recall : people + (recall.isEmpty ? "" : "\n" + recall))
     }
 
     /// When the finished card will go away by itself (nil: no timer running, e.g. while held).
@@ -506,6 +505,21 @@ final class AISessionController: ObservableObject {
             lastPlanSource = "point"
             await runPoint(ask, provider: provider, availability: availability)
             return
+        }
+        // "Sam is my flatmate, he's on 07911 123456": kept on this Mac. "What's Sam's number?": answered from it.
+        if !screenAsked, data.pasted == nil, let pro {
+            if let statement = MemoryStatement.parse(data.utterance) {
+                lastPlanSource = "remember"
+                let entry = pro.remember(statement)
+                Log.app.info("remembered a \(entry.kind.rawValue, privacy: .public)")
+                await runFixedAnswer(statement.confirmation, detail: "Kiki's memory")
+                return
+            }
+            if let line = pro.people.answer(data.utterance) {
+                lastPlanSource = "remembered"
+                await runFixedAnswer(line, detail: "Kiki's memory")
+                return
+            }
         }
         // "Put lunch with Sam on Thursday at 1", "draft an email to Sam saying …": Calendar and Mail on this Mac.
         if !screenAsked, data.pasted == nil, let event = EventRequest.parse(data.utterance) {
