@@ -104,6 +104,7 @@ extension AISessionController {
             if let more = LookUps.remark(question: question, reply: reply, lookUps: lookUps, acted: acted, openedSearch: turn?.openedSearch == true) {
                 reply += " " + more
             }
+            if let note = s.data.answerNote { reply = note + " " + reply }
             let sources = fromWeb ? turn?.sources ?? [] : []
             s.remember(question: question, answer: reply, sources: sources, fromWeb: fromWeb)
             if !acted, MusicChoice.asksWhatToPlay(reply) { s.askedWhatToPlay() }

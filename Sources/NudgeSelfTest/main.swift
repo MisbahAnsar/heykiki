@@ -1225,6 +1225,7 @@ redactorParityTests()
 testerFixTests()
 stabilityTests()
 await routingTests()
+pointTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

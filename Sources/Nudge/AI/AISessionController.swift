@@ -85,6 +85,8 @@ final class AISessionController: ObservableObject {
         var startedMusic = false
         /// The text to transform was selected in the front app (so it can be replaced in place).
         var fromSelection = false
+        /// Said before the answer: why Kiki couldn't do the part of the request that needed this Mac.
+        var answerNote: String?
         var provider: LLMProvider = AppleOnDeviceProvider()
         init(utterance: String, pasted: String? = nil) {
             self.utterance = utterance; self.pasted = pasted
@@ -495,6 +497,12 @@ final class AISessionController: ObservableObject {
         if !screenAsked, data.pasted == nil, let query = MacQuery.parse(data.utterance) {
             lastPlanSource = "mac"
             await runMacQuery(query)
+            return
+        }
+        // "Where's the export button?": ring it on screen, found through Accessibility in the front window.
+        if !screenAsked, data.pasted == nil, let ask = PointRequest.parse(data.utterance) {
+            lastPlanSource = "point"
+            await runPoint(ask, provider: provider, availability: availability)
             return
         }
         // "Open the second one", "yes": the answer to a list or a reminder question.

@@ -109,7 +109,7 @@ extension AppDelegate {
             "volumeHUD": prefs.volumeHUDEnabled, "onboardingVersion": prefs.onboardingCompletedVersion, "onboardingVisible": onboarding.isVisible,
             "permissions": Dictionary(uniqueKeysWithValues: onboarding.permissions.states.map { ($0.key.rawValue, $0.value.rawValue) }),
             "activity": activities.current?.transitionKey ?? "none", "screens": NSScreen.screens.map { $0.localizedName },
-            "queuedNotices": activities.queuedNoticeCount,
+            "queuedNotices": activities.queuedNoticeCount, "point": devPointDebug(),
             "ai": aiDebug(), "pro": pro.debug, "rules": rules.debug, "wake": ["running": wake?.isRunning ?? false, "capturing": wake?.isCapturing ?? false, "heard": wake?.lastHeard ?? "", "starts": wake?.starts ?? 0], "handsFree": HandsFreeCoordinator.shared?.debug ?? [:], "license": ["active": license.isActive, "masked": license.record?.masked ?? "", "email": license.record?.email ?? "", "message": license.message ?? ""],
         ]
         if let np = media.nowPlaying {
@@ -286,6 +286,7 @@ extension AppDelegate {
             case "pro": devPro(Array(parts.dropFirst()), url)
             case "rules": devRules(Array(parts.dropFirst()), url)
             case "stability": devStability(parts, url)   // heykiki://dev/stability/...: display, sleep and power checks (AppDelegate+DevStability.swift)
+            case "point": devPoint(Array(parts.dropFirst()), url)   // heykiki://dev/point?say=...: find and ring a control (AppDelegate+DevPoint.swift)
             case "voice": devVoice(parts, url)   // heykiki://dev/voice/...: voice-state previews (AppDelegate+DevVoice.swift)
             case "media":   // heykiki://dev/media/pause|play|toggle: the same path as the notch buttons
                 let w = parts.dropFirst().first
