@@ -81,26 +81,35 @@ private final class PointerWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+/// A thin violet line (the Island's accent) a few points off the target, drawn on, over a white under-stroke with a
+/// dark hairline inside and a soft glow outside, so it holds on white pages and black ones.
 private struct PointerRingView: View {
     let ring: CGSize
     let margin: CGFloat
-    @LocalState private var settled = false
-    private let color = Color(red: 1.0, green: 0.82, blue: 0.22)
+    @LocalState private var shown = false
+    private let violet = Color(red: 0.62, green: 0.55, blue: 1.0)
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var contrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+
+    /// `ring` carries 6 points of padding: the mark sits 4.5 off the target, clear of the glyphs.
+    private var size: CGSize { CGSize(width: max(24, ring.width - 3), height: max(24, ring.height - 3)) }
+    /// Small controls are pills or rounded squares; text and big areas get a gentle corner.
+    private var corner: CGFloat { size.height <= 40 ? min(size.height / 2, 10) : 8 }
+    private var line: CGFloat { contrast ? 2.5 : 1.75 }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: corner, style: .continuous) }
 
     var body: some View {
-        let corner = min(12, min(ring.width, ring.height) / 2)
         ZStack {
-            RoundedRectangle(cornerRadius: corner + 8)
-                .stroke(color.opacity(settled ? 0 : 0.85), lineWidth: 3)
-                .frame(width: ring.width + (settled ? 0 : margin * 1.4), height: ring.height + (settled ? 0 : margin * 1.4))
-            RoundedRectangle(cornerRadius: corner)
-                .stroke(Color.black.opacity(0.35), lineWidth: 7)
-                .frame(width: ring.width, height: ring.height)
-            RoundedRectangle(cornerRadius: corner)
-                .stroke(color, lineWidth: 3.5)
-                .frame(width: ring.width, height: ring.height)
+            shape.stroke(violet.opacity(0.35), lineWidth: 6).blur(radius: 5).opacity(shown ? 1 : 0)
+            shape.trim(from: 0, to: shown ? 1 : 0).stroke(Color.white.opacity(contrast ? 1 : 0.85), style: StrokeStyle(lineWidth: line + 2, lineCap: .round))
+            shape.trim(from: 0, to: shown ? 1 : 0).stroke(violet, style: StrokeStyle(lineWidth: line, lineCap: .round))
+            shape.inset(by: line / 2 + 0.75).stroke(Color.black.opacity(contrast ? 0.7 : 0.35), lineWidth: 0.75).opacity(shown ? 1 : 0)
         }
+        .frame(width: size.width, height: size.height)
+        .rotationEffect(.degrees(180))
         .frame(width: ring.width + margin * 2, height: ring.height + margin * 2)
-        .onAppear { withAnimation(.easeOut(duration: 0.8).repeatCount(3, autoreverses: false)) { settled = true } }
+        .onAppear {
+            if reduceMotion { shown = true } else { withAnimation(.easeOut(duration: 0.45)) { shown = true } }
+        }
     }
 }
