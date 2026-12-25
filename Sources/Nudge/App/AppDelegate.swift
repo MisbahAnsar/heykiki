@@ -532,9 +532,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// After the user answers a permission prompt (e.g. in the welcome tour), start what was waiting on it.
     private func recheckPermissionGatedActivities() {
         if prefs.bluetoothEnabled { bluetooth.recheck() }
-        if prefs.calendarEnabled, CalendarWatcher.status == .denied || CalendarWatcher.status == .waiting,
-           EKEventStore.authorizationStatus(for: .event) == .fullAccess {
+        guard prefs.calendarEnabled else { return }
+        let granted = CalendarAccess.isGranted
+        if (CalendarWatcher.status == .denied || CalendarWatcher.status == .waiting), granted {
             calendar.stop(); calendar.start()
+        } else if CalendarWatcher.status == .active, !granted {
+            calendar.stop(); calendar.start(requestIfNeeded: false)
         }
     }
 

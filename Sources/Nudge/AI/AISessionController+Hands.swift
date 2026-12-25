@@ -13,13 +13,13 @@ extension AISessionController {
             PlannedStep(step: TaskStep(id: "approve", title: "Add to Calendar (needs approval)"), startDetail: "Waiting for you") { s in
                 s.data.keepLast = true
                 let store = EKEventStore()
-                let status = EKEventStore.authorizationStatus(for: .event)
+                let access = CalendarAccess.current
                 var title = event.calendarName
-                if status == .fullAccess {
+                if access == .granted {
                     do { title = try LocalCalendar.target(event.calendarName, in: store).title }
                     catch let f as LocalCalendar.Failure { throw StepFailure(message: f.message, recoverable: false) }
                 }
-                let asks = status == .notDetermined
+                let asks = access == .notDetermined
                 let req = ApprovalRequest(kind: .addEvent, stepID: "approve", title: "Add to your calendar?", subject: title ?? "Calendar",
                                           explanation: asks ? "Kiki understood this. To add it, HeyKiki needs Calendar access, so macOS asks next. Nothing leaves your Mac."
                                                             : "Kiki understood this. Nothing is added until you allow it.",
@@ -168,15 +168,13 @@ enum LocalCalendar {
     }
 
     static func add(_ e: EventRequest, store: EKEventStore) async throws -> (id: String, calendar: String) {
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess, .writeOnly: break
-        case .notDetermined:
+        if CalendarAccess.current == .notDetermined {
             let granted = (try? await store.requestFullAccessToEvents()) ?? false
-            guard granted else { throw Failure(message: denied) }
-        default: throw Failure(message: denied)
+            CalendarAccess.record(granted)
         }
+        guard CalendarAccess.canAdd else { throw Failure(message: denied) }
         let calendar: EKCalendar
-        if EKEventStore.authorizationStatus(for: .event) == .fullAccess { calendar = try target(e.calendarName, in: store) }
+        if CalendarAccess.isGranted { calendar = try target(e.calendarName, in: store) }
         else if let c = store.defaultCalendarForNewEvents { calendar = c }
         else { throw Failure(message: "Calendar isn't set up on this Mac yet: there's no calendar to add to.") }
         let event = EKEvent(eventStore: store)
@@ -194,7 +192,7 @@ enum LocalCalendar {
     /// Developer mode: removes an event Kiki added (used to clean up after checking).
     static func remove(id: String) -> Bool {
         let store = EKEventStore()
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let e = store.event(withIdentifier: id) else { return false }
+        guard CalendarAccess.isGranted, let e = store.event(withIdentifier: id) else { return false }
         return (try? store.remove(e, span: .thisEvent, commit: true)) != nil
     }
 }

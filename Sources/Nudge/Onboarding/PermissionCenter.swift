@@ -18,6 +18,15 @@ final class PermissionCenter: ObservableObject {
     private var timer: Timer?
     private var pollers: Set<String> = []
     private var automationInFlight = false
+    private var calendarAskInFlight = false
+
+    init() {
+        // Coming back from System Settings (or any app): re-read the answers, since a grant made there while we ran
+        // is invisible to EventKit's cached status until it is asked again.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
 
     static let spotifyID = "com.spotify.client"
     static let musicID = "com.apple.Music"
@@ -55,13 +64,33 @@ final class PermissionCenter: ObservableObject {
         s[.accessibility] = AXIsProcessTrusted() ? .granted : .notDetermined
         s[.microphone] = Self.map(AVCaptureDevice.authorizationStatus(for: .audio))
         s[.speech] = Self.map(SFSpeechRecognizer.authorizationStatus())
-        s[.calendar] = Self.map(EKEventStore.authorizationStatus(for: .event))
+        s[.calendar] = CalendarAccess.current
         s[.bluetooth] = BluetoothWatcher.authorization
         s[.screenRecording] = ScreenGrabber.isAllowed ? .granted : .notDetermined
         if s != states { states = s; NotificationCenter.default.post(name: Self.didChange, object: nil) }
         refreshNotifications()
         refreshAutomation()
         onRefresh?()
+        recheckCalendar()
+    }
+
+    /// EventKit keeps its first answer for the life of the process, so a change made in System Settings while the app
+    /// runs is not seen in its status: a grant after a refusal, or access turned off. Asking again shows no prompt
+    /// once the person has decided, and answers with the live state.
+    private func recheckCalendar() {
+        guard CalendarAccess.canRecheck, !calendarAskInFlight else { return }
+        calendarAskInFlight = true
+        EKEventStore().requestFullAccessToEvents { [weak self] granted, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.calendarAskInFlight = false
+                    let before = CalendarAccess.current
+                    CalendarAccess.record(granted)
+                    if CalendarAccess.current != before { self.refresh() }
+                }
+            }
+        }
     }
 
     private func refreshNotifications() {
@@ -158,8 +187,13 @@ final class PermissionCenter: ObservableObject {
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
             }
         case .calendar:
-            EKEventStore().requestFullAccessToEvents { _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
+            EKEventStore().requestFullAccessToEvents { granted, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        CalendarAccess.record(granted)
+                        self.refresh()
+                    }
+                }
             }
         case .bluetooth:
             BluetoothWatcher.requestPermission()
@@ -200,11 +234,4 @@ final class PermissionCenter: ObservableObject {
         }
     }
 
-    private static func map(_ s: EKAuthorizationStatus) -> PermissionState {
-        switch s {
-        case .fullAccess: return .granted
-        case .notDetermined: return .notDetermined
-        default: return .denied
-        }
-    }
 }

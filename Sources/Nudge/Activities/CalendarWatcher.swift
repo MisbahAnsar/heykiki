@@ -31,13 +31,14 @@ final class CalendarWatcher {
     func start(requestIfNeeded: Bool = true) {
         guard observers.isEmpty else { return }
         Self.status = .waiting
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess: begin()
+        switch CalendarAccess.current {
+        case .granted: begin()
         case .notDetermined:
             guard requestIfNeeded else { return }   // waits for Allow in Settings › Permissions
             store.requestFullAccessToEvents { [weak self] granted, _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated {
                     guard let self, Self.status != .off else { return }
+                    CalendarAccess.record(granted)
                     if granted { self.begin() } else { Self.status = .denied; ErrorLog.warning("Calendar access was not allowed", category: "calendar") }
                 } }
             }
@@ -75,7 +76,7 @@ final class CalendarWatcher {
         timer?.invalidate(); timer = nil
         guard Self.status == .active else { next = nil; return }
         // Access turned off in System Settings while running: show nothing rather than stale meetings.
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+        guard CalendarAccess.isGranted else {
             Self.status = .denied
             next = nil; laterToday = 0
             ErrorLog.warning("Calendar access was turned off; meetings hidden until it is allowed again", category: "calendar")
@@ -103,7 +104,7 @@ final class CalendarWatcher {
 
     /// Timed meetings on `day` (empty unless Calendar access is allowed). Read on demand for the daily brief.
     func meetings(on day: Date) -> [MeetingCandidate] {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+        guard CalendarAccess.isGranted else { return [] }
         let cal = Calendar.current
         let start = cal.startOfDay(for: day)
         guard let end = cal.date(byAdding: .day, value: 2, to: start) else { return [] }   // today + tomorrow (for the recap)
