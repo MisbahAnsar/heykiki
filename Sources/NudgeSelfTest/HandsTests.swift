@@ -86,6 +86,8 @@ private func mailScriptTests() {
     check(s.contains("visible:true") && s.contains("sam@example.com") && !s.contains("address:\"Sam\""), "mail: draft window, real addresses only")
     check(s.contains("Plan \\\"B\\\"") && s.contains("Hi\\\\there"), "mail: quotes and backslashes escaped")
     check(!s.contains("send"), "mail: a draft script never sends")
+    check(s.contains("repeat 40 times") && MailRequest.selectedMessageScript.contains("repeat 40 times"),
+          "mail: waits for Mail to load its accounts after a cold start")
     check(!MailRequest.replyDraftScript(body: "ok").contains("send") && MailRequest.replyDraftScript(body: "ok").contains("with opening window"), "mail: a reply draft never sends")
     let mark = MailRequest.DraftMark(subject: "Plan", to: ["sam@example.com", "Sam"], body: "  Hi there, the build is green and the release notes are ready to go out today.")
     check(mark.to == ["sam@example.com"] && mark.bodyStart.count == 60 && mark.bodyStart.hasPrefix("Hi there"), "mail: draft mark")

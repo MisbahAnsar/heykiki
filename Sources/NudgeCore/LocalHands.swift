@@ -210,6 +210,19 @@ public struct MailRequest: Equatable, Sendable {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     }
 
+    /// Right after Mail starts it hasn't loaded its accounts yet, and then `count of accounts` throws instead of
+    /// returning 0. Wait a few seconds for Mail to answer before deciding there is no account.
+    private static let accountCheck = """
+            repeat 40 times
+                try
+                    if (count of accounts) is 0 then return "NOACCOUNT"
+                    exit repeat
+                on error
+                    delay 0.1
+                end try
+            end repeat
+    """
+
     /// Opens a new message window in Mail with the draft in it. Never sends.
     public static func newDraftScript(to addresses: [String], subject: String, body: String) -> String {
         let recipients = addresses.filter(isAddress).map {
@@ -217,7 +230,7 @@ public struct MailRequest: Equatable, Sendable {
         }.joined(separator: "\n")
         return """
         tell application id "com.apple.mail"
-            if (count of accounts) is 0 then return "NOACCOUNT"
+        \(accountCheck)
             set m to make new outgoing message with properties {subject:"\(escape(subject))", content:"\(escape(body))", visible:true}
             tell m
         \(recipients)
@@ -232,7 +245,7 @@ public struct MailRequest: Equatable, Sendable {
     public static func replyDraftScript(body: String) -> String {
         """
         tell application id "com.apple.mail"
-            if (count of accounts) is 0 then return "NOACCOUNT"
+        \(accountCheck)
             set sel to selection
             if (count of sel) is 0 then return "NOSELECTION"
             set r to reply (item 1 of sel) with opening window
@@ -247,7 +260,7 @@ public struct MailRequest: Equatable, Sendable {
     /// The selected message, for writing the reply: sender, subject and text.
     public static let selectedMessageScript = """
     tell application id "com.apple.mail"
-        if (count of accounts) is 0 then return "NOACCOUNT"
+    \(accountCheck)
         set sel to selection
         if (count of sel) is 0 then return "NOSELECTION"
         set m to item 1 of sel
