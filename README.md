@@ -13,7 +13,9 @@ Native SwiftUI + AppKit. Apple silicon Macs (M1 or later), macOS 14 or later. In
 supported. Distributed straight from the website (not the Mac App Store, whose sandbox would block
 the Automation/Accessibility access it uses). The download is signed and notarized by Apple.
 
-## Free: the notch
+## The Island (Basic and Pro)
+
+The Island shows once a Basic or Pro licence key is active. Its activities:
 
 | Feature | Default | Notes |
 |---|---|---|
@@ -27,26 +29,31 @@ the Automation/Accessibility access it uses). The download is signed and notariz
 | **Bluetooth** | on (after you allow Bluetooth) | Notice when AirPods or other devices connect/disconnect, with battery (e.g. "L 80% R 75%") when macOS reports it. |
 | **Volume HUD** | on | Shows volume and mute in the notch, for the volume keys and any other change. macOS still shows its own volume popup too. |
 
-Also: a clean 4-step **welcome tour** (reopen from the menu bar › Welcome Tour…), and **Settings** with
-General, Permissions, Activities, Music, Kiki voice, Pro, Rules, Ask Kiki and Claude Code. On notch-less displays the Island becomes a
+Also: a 5-step **welcome tour** (reopen from the menu bar › Welcome Tour…), and **Settings** with
+General, Notch, Activities, Music, Kiki voice, Hands-free, Permissions, Pro, Rules, Ask Kiki and About. On notch-less displays the Island becomes a
 floating capsule under the menu bar. The app is a menu-bar accessory (no Dock icon).
 
-**Kiki voice actions** (hold ⌃Space, or use the mic button in the Island): explain selected text, explain
-what you copied, summarize a folder you pick (read-only), diagnose an error (optionally writes a draft
-`KIKI_FIX.md` only after you approve the diff). Uses Apple's on-device speech recognition and Apple
-Intelligence (FoundationModels, macOS 26+). Nothing else (shell commands, deleting/editing files) is
-implemented; a validator rejects it.
+**Kiki actions** (typed, or by voice with Pro; hold ⌃Space or use the mic button in the Island): ask
+anything; explain selected text or what you copied; summarize a folder you pick (read-only); diagnose an
+error (optionally writes a draft `KIKI_FIX.md` only after you approve the diff); point at a control in the
+app in front ("where's the export button?"); remember people and projects; add events to Calendar and
+draft emails in Mail; quick-capture to Reminders and Notes. Simple requests use Apple's on-device model
+(Apple Intelligence, macOS 26+); the rest go to heykiki.lol. Nothing else (shell commands,
+deleting/editing files) is implemented; a validator rejects it.
 
 ## Permissions (asked only when you tap Allow or turn a feature on)
 
 | Permission | Why |
 |---|---|
 | Automation › Spotify | Read what's playing and send play/pause/skip. |
+| Automation › Apple Music | Read and control the Music app. |
 | Automation › Brave Browser | Read the open.spotify.com tab title (and click the player buttons if Brave's JS setting is on). |
-| Accessibility (optional) | Media keys for the web player, reading selected text, and typing/replacing text when you ask. Apps that don't expose their selection (browsers, Electron) get one ⌘C, only when you ask Kiki to work on your selection, and your clipboard is put back. |
-| Microphone + Speech Recognition (optional) | Only while listening after ⌃Space. Transcribed on the Mac, never recorded. |
+| Automation › Mail, Notes, Reminders | Draft emails in Mail, and save the notes and reminders you ask Kiki to capture. Only when you ask; a draft is never sent by itself. |
+| Accessibility (optional) | Media keys for the web player, reading selected text, pointing at controls, and typing/replacing text when you ask. Apps that don't expose their selection (browsers, Electron) get one ⌘C, only when you ask Kiki to work on your selection, and your clipboard is put back. |
+| Microphone + Speech Recognition (optional) | Only while listening (hold ⌃Space, or hands-free "Hey Kiki" when you turn it on). Transcribed on the Mac, never recorded. |
+| Notifications | A banner when a timer ends or an agent needs you. |
 | Downloads folder | File names of finished downloads. |
-| Calendars | Only when the Calendar activity is on. |
+| Calendars | Only when the Calendar activity is on, or when you ask Kiki to add an event. |
 | Bluetooth | Only when the Bluetooth activity is on. |
 
 The Permissions screen shows each one with a plain-English reason, a live status and an Allow button
@@ -59,7 +66,7 @@ Xcode Command Line Tools are enough (no full Xcode).
 ```bash
 ./scripts/build-app.sh                       # release build -> build/HeyKiki.app (signed with a local identity)
 ./scripts/run.sh                             # (re)launch build/HeyKiki.app; passes vars from .env if present
-swift run NudgeSelfTest                      # self-tests (873 passing)
+swift run NudgeSelfTest                      # self-tests (15,382 passing)
 ./scripts/smoke-test.sh                      # visual smoke test -> screenshots/ (git-ignored)
 ```
 
@@ -86,8 +93,7 @@ and `website/public/appcast.xml`.
 
 ```
 Sources/NudgeCore/      UI-free logic: models, arbiter, geometry, parsing, AI action validation, config
-Sources/Nudge/          the app: App/ Window/ Island/ Media/ Activities/ AI/ Pro/ ClaudeCode/ Onboarding/ Preferences/ Design/ Support/
-Sources/NudgeHook/      the small command Claude Code runs for its hooks (bundled as Contents/Helpers/heykiki-hook)
+Sources/Nudge/          the app: App/ Window/ Island/ Media/ Activities/ AI/ Pro/ Onboarding/ Preferences/ Design/ Support/
 Sources/NudgeSelfTest/  dependency-free test runner
 Resources/              Info.plist (bundle id lol.heykiki.app), menu bar icons
 scripts/                build, run, signing, smoke and activity tests, icon generator
@@ -98,37 +104,47 @@ supabase/migrations/    SQL for the accounts database (run in Supabase's SQL edi
 
 ## Privacy
 
-The free app runs on your Mac: no account, no analytics. Its only network call is an optional
-album-artwork lookup (Apple's public iTunes Search API, title + artist only; can be turned off in
-Settings › Music). An optional OpenAI-compatible provider can be configured for Kiki actions; it is off
-by default, needs an explicit "allow sending task context" switch, and keeps its key in the Keychain.
+The app runs on your Mac: no account, no analytics. On-device requests stay on the Mac. What leaves it,
+all to heykiki.lol unless noted:
 
-Pro adds two server calls, both to heykiki.lol: the sentence Kiki is about to say (to make her voice via
-Cartesia; not stored) and the licence key + Mac name (checked with Dodo Payments). Kiki's memory
-(recent clipboard text, focus log, promises) stays in `~/Library/Application Support/HeyKiki/pro`.
-The public wording is on the website's privacy page.
+- a question the on-device model can't answer goes to `/api/chat`, which asks OpenAI (with the selected text,
+  only when you ask about it; a web look-up also gets a rough location from your internet address);
+- Pro's voice: the sentence Kiki is about to say goes to `/api/speak` (Cartesia; not stored);
+- the licence key and Mac name, checked with Dodo Payments about daily (works offline for 7 days);
+- an optional album-artwork lookup (Apple's public iTunes Search API, title + artist only; can be turned off
+  in Settings › Music);
+- an optional OpenAI-compatible provider you configure yourself; it is off by default, needs an explicit
+  "allow sending task context" switch, and keeps its key in the Keychain.
 
-## Pro ($9.99/month, 7-day free trial at checkout)
+Kiki's memory (clipboard clips, chat history, focus log, promises, people) stays in
+`~/Library/Application Support/HeyKiki/pro`. The public wording is on the website's privacy page.
+
+## Plans: Basic ($9/month) and Pro ($14.99/month, 7-day free trial at checkout)
 
 Built and self-tested; see `docs/DODO.md` for payments and `docs/ACCOUNTS.md` for the sign-in plan.
+Yearly prices: Basic $86, Pro $144. Exact limits live in `website/lib/limits.ts` (`DEFAULT_LIMITS`) and
+`Sources/NudgeCore/Plan.swift`: Basic 80 chats a day / 1,500 a month and no voice; Pro 250 a day / 3,000 a
+month and 2,000 voice characters a day / 35,000 a month; trial 60 chats a day / 420 in total and 1,500
+voice characters a day / 10,000 in total.
 
+- **Basic:** the Island, the command panel, typed chat, smart actions, Spotify/Apple Music, timers, notes,
+  reminders, browser tabs and selected text.
+- **Pro:** everything in Basic, plus the features below.
 - **Kiki talks back:** ask her anything (spoken or typed) and she answers in a few sentences, out loud when you spoke the question,
-  and follow-ups work ("and Spain?"). Answers come from the on-device model and are spoken in Kiki's own voice for everyone (free users included). If the voice server can't be reached she stays quiet and says so; the app never switches to a different voice. Alerts, briefs and the rest of Pro use the same voice.
-- **Kiki's voice** (Cartesia, via our server so no key ships in the app; falls back to the Mac voice) and a
-  first-launch introduction.
+  and follow-ups work ("and Spain?"). Simple requests run on Apple's on-device model and don't count toward a limit; the rest go
+  to the server. If the voice server can't be reached she stays quiet and says so; the app never switches to a different voice.
+- **Kiki's voice** (Cartesia, via our server so no key ships in the app) and a first-launch introduction. Voice in and out is Pro;
+  the server enforces the limits above and over a limit she stays quiet while the answer is still shown as text.
 - **Spoken alerts** (meetings, finished timers, low battery, downloads), **morning brief and daily recap**,
   **pre-meeting briefs and promise reminders**.
 - **Clipboard memory by voice**, **quick capture** to Reminders/Notes (done right away; reminders pop up in the notch when due; optional confirmation), **voice-drafted replies**
   (approve to copy; nothing is ever sent), **deep work / wind-down modes**, **focus streaks and coaching**.
-- **Voice allowances** (Kiki's voice only: there is no Mac-voice fallback): free app 5,000 characters a month (resets monthly); during Dodo's
-  7-day trial a key gets 20,000; a paid key is unlimited. Over a limit she stays quiet and the answer is still shown as text. These are
-  soft local limits; real enforcement needs accounts.
 - **Acts on your text:** "type hello world" or "paste that into the box" types into the field you were using (⌘V, never Return, your clipboard is put back); "make this more polite", "translate this to Hindi", "fix the grammar", "write a commit message for what I copied" rewrite what you selected (replacing it in place only after you approve; ⌘Z undoes it); "copy that", "say that again" and "make that shorter" refer to Kiki's last answer. Code answers stay on screen and she says one sentence. "Set a timer for 10 minutes" starts the focus timer.
 - **Always allow:** Kiki asks with an Allow card before changing anything (reminders/notes, copying a result, replacing your text; writing files and cloud sending always ask). Each card has an "Always allow" button, and Settings › Pro lists the switches.
 - **Smarter understanding:** typed or spoken, Kiki understands number words ("in one minute"), many phrasings, and rephrased requests via an on-device classifier that picks from a fixed list of intents (we validate its answer). Drafts are built from what you say, and keep your times exact ("3 p.m." never becomes "3 a.m.").
-- **Licence keys:** buy on the website, get a key by email, paste it in Settings › Pro. The app re-checks it
-  about daily and works offline for 7 days. Without an active key Pro features stay locked. The 7-day free trial is
-  Dodo's (card required at checkout); the app has no trial of its own. Free users can still hear Kiki's introduction
+- **Licence keys:** buy on the website, get a key by email, paste it in the welcome tour or Settings › Pro. The app re-checks it
+  about daily and works offline for 7 days. Without an active key nothing unlocks. The 7-day free trial is
+  Dodo's (card required at checkout); the app has no trial of its own. Without a plan you can still hear Kiki's introduction
   and the "Hear Kiki" preview.
 
 See `RELEASING.md` for shipping a Developer ID / notarized build and the Sparkle appcast.
