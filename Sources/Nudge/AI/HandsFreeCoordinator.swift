@@ -77,6 +77,7 @@ final class HandsFreeCoordinator {
     private var followUpTimeout = HandsFreePolicy.followUpWindow
     /// What is said from this moment on answers her last line.
     private var followUpFrom = Date.distantPast
+    private var bargeIn = BargeIn()
     private var failures = 0
     private var errorUntil = Date.distantPast
     /// One-shot timers: end of the speaking cooldown, a retry, the end of the error flash, the next meeting change.
@@ -97,6 +98,7 @@ final class HandsFreeCoordinator {
         listener.onWake = { [weak ai] in ai?.handsFreeBegan() }
         listener.onPartial = { [weak ai] t in ai?.handsFreeHeard(t) }
         listener.onLevel = { [weak ai] l in ai?.handsFreeLevel(l) }
+        listener.onBargeInLevel = { [weak self] l in self?.handleBargeInLevel(l) }
         listener.onCommand = { [weak self, weak ai] t in ai?.handsFreeFinished(t); self?.evaluateSoon() }
         listener.onOpened = { [weak self] in self?.opened() }
         listener.onInterrupted = { [weak self] why in
@@ -130,6 +132,7 @@ final class HandsFreeCoordinator {
         app.pro.voice.$isSpeaking.removeDuplicates().dropFirst()
             .sink { [weak self] speaking in
                 guard let self else { return }
+                self.bargeIn.reset()
                 if !speaking { self.beginCooldown(after: HandsFreePolicy.followUpDelay(lineHasWakePhrase: self.lineHasWakePhrase)) }
                 self.evaluateSoon()
             }
@@ -215,6 +218,21 @@ final class HandsFreeCoordinator {
         if Date() >= followUpFrom, app?.pro.voice.isSpeaking != true {
             evaluate()
             startFollowUpIfNeeded()
+        }
+    }
+
+    /// Sustained user speech above Kiki's speaker echo interrupts her and opens direct capture.
+    private func handleBargeInLevel(_ level: Double) {
+        guard let app, app.prefs.handsFree, app.pro.isUnlocked,
+              app.pro.voice.isSpeaking, !listener.isCapturing, listener.isLive, !lineHasWakePhrase else {
+            return
+        }
+        let nowMs = Int64(ProcessInfo.processInfo.systemUptime * 1000)
+        let speaker = app.pro.voice.outputLevel() ?? 0
+        if bargeIn.feed(micLevel: level, speakerLevel: speaker, nowMs: nowMs) {
+            bargeIn.reset()
+            app.pro.voice.stop()
+            _ = listenNow(holding: false)
         }
     }
 

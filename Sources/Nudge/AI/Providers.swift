@@ -117,6 +117,19 @@ struct HeyKikiChatProvider: LLMProvider {
     var displayName: String { "Kiki" }
     var destination: String { endpoint.host ?? "HeyKiki" }
 
+    private static let warmGate = WarmGate()
+
+    /// Prewarms the TLS/HTTP2 connection and serverless function before the user finishes speaking or typing.
+    static func warm(endpoint: URL) {
+        guard OpenAIWire.isAllowedEndpoint(endpoint), warmGate.shouldWarm() else { return }
+        Task.detached(priority: .utility) {
+            var req = URLRequest(url: endpoint, timeoutInterval: 5)
+            req.httpMethod = "GET"
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            _ = try? await URLSession.shared.data(for: req)
+        }
+    }
+
     func availability() async -> ProviderAvailability {
         OpenAIWire.isAllowedEndpoint(endpoint) ? .available : .unavailable("chat endpoint must be https or localhost")
     }
@@ -286,5 +299,23 @@ enum Keychain {
     static func delete() {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
         SecItemDelete(q as CFDictionary)
+    }
+}
+
+/// Thread-safe 20-second cooldown gate for endpoint warm-up pings.
+final class WarmGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastWarmed: TimeInterval = 0
+    private let cooldown: TimeInterval
+
+    init(cooldown: TimeInterval = 20) { self.cooldown = cooldown }
+
+    func shouldWarm() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        defer { lock.unlock() }
+        if now - lastWarmed < cooldown { return false }
+        lastWarmed = now
+        return true
     }
 }

@@ -24,7 +24,7 @@ func planTests() {
     check(!IslandDismiss.islandClickCollapsesExpanded(), "dismiss: a click on the Island stays open")
     check(IslandDismiss.outsideClickCollapses(expanded: true) && !IslandDismiss.outsideClickCollapses(expanded: false),
           "dismiss: a click outside closes the expanded Island")
-    check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Ask"], "panel: tabs")
+    check(CommandPanelTab.allCases.map(\.title) == ["Commands", "Music", "Timer", "Saved", "Files", "Ask"], "panel: tabs")
     check(CommandPanelKeys.openMs >= 350 && CommandPanelKeys.openMs <= 450, "panel: open/close is a morph, not a snap")
     check(CommandTile.matching("").count == CommandTile.allCases.count, "panel: all tiles")
     check(ProLock.isLock(ProLock.message("Spoken alerts", basic: true)) && ProLock.isLock(ProLock.message("Spoken alerts", basic: false)), "lock: both wordings are recognised")

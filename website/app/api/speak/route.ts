@@ -10,6 +10,11 @@ import { usageStore } from '@/lib/usage/store'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/** Lightweight connection/function warm-up ping so TTS avoids a cold start. */
+export async function GET() {
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+}
+
 export async function POST(req: Request) {
   return handleSpeak(req, { entitlementFor, rateLimited, clientIp, fetch, env: process.env, usage: await usageStore() })
 }

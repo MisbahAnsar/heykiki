@@ -22,6 +22,8 @@ final class WakeListener {
     /// The command so far.
     var onPartial: (String) -> Void = { _ in }
     var onLevel: (Double) -> Void = { _ in }
+    /// Raw microphone RMS level while waiting (not capturing), used for speech barge-in over Kiki's voice.
+    var onBargeInLevel: ((Double) -> Void)?
     /// The finished command ("" when nothing followed the wake phrase).
     var onCommand: (String) -> Void = { _ in }
     /// The microphone is open.
@@ -280,6 +282,8 @@ final class WakeListener {
         if isCapturing, Date().timeIntervalSince(lastLevelSent) > 1.0 / 15.0 {
             lastLevelSent = Date()
             onLevel(level)
+        } else if !isCapturing, !blank {
+            onBargeInLevel?(level)
         }
         if incoming != nil { considerChangeover() }
     }

@@ -62,7 +62,7 @@ struct ClosedIslandView: View {
     private func column(_ signal: ClosedSignal) -> some View {
         VStack(spacing: 0) {
             if showGhost {
-                ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
+                ClosedGhost(mood: mood(signal), reaction: closed.reaction?.mood, reduceMotion: reduceMotion)
                     .frame(width: 22, height: 16)
                     .frame(height: 22)
                     .padding(.top, 13)
@@ -82,7 +82,7 @@ struct ClosedIslandView: View {
         HStack(spacing: 0) {
             // No room beside the notch (a menu or icon sits right against it): the wings and what they show step aside.
             if layout.wingWidth >= MenuBarRoom.minimumWing {
-                ClosedGhost(mood: mood(signal), reduceMotion: reduceMotion)
+                ClosedGhost(mood: mood(signal), reaction: closed.reaction?.mood, reduceMotion: reduceMotion)
                     .frame(width: 22, height: 16)
                     .frame(width: layout.wingWidth, alignment: .center)
                     .accessibilityHidden(true)

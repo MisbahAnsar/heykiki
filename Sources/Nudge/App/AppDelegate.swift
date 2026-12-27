@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let downloads = DownloadsWatcher()
     let calendar = CalendarWatcher()
     private let volume = VolumeWatcher()
+    private let audioOutput = AudioOutputWatcher()
     private let clipboard = ClipboardWatcher()
     private let bluetooth = BluetoothWatcher()
     var onboarding: OnboardingWindowController!
@@ -35,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var rules: RuleEngine!
     private(set) var runner: ActionRunner!
     let closedNotch = ClosedNotchModel()
+    private var fileShelf = FileShelf()
     /// The plan the notch was last set up for; nil before the first time (launching paid is not an unlock).
     private var shownPlanTier: PlanTier?
     /// Developer mode only: the window runFullScreenTest uses.
@@ -185,6 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clipboard.onText = { [weak self] t in self?.pro.noteCopied(t) }
         bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }
         volume.onChange = { [weak self] level, muted in self?.volumeChanged(level: level, muted: muted) }
+        audioOutput.onSwitch = { [weak self] n in self?.activities.post(n) }
+        audioOutput.start()
         onboarding = OnboardingWindowController(prefs: prefs)
         onboarding.license = license
         onboarding.pro = pro
@@ -292,7 +296,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return "Basic · \(PlanCatalog.basicChatPerDay) AI chats a day, \(PlanCatalog.basicChatPerMonth.formatted()) a month"
                 },
                 history: { [weak self] in self?.ai.chatLog.entries ?? [] },
-                clearHistory: { [weak self] in self?.ai.clearChatHistory() }))
+                clearHistory: { [weak self] in self?.ai.clearChatHistory() },
+                dropFiles: { [weak self] urls in self?.handleDroppedFiles(urls) },
+                openFile: { path in NSWorkspace.shared.open(URL(fileURLWithPath: path)) },
+                revealFile: { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) },
+                removeFile: { [weak self] path in self?.removeShelfFile(path) },
+                clearShelf: { [weak self] in self?.clearFileShelf() }))
         island = IslandController(model: model, prefs: prefs, actions: actions)
         // The panel reads the history when it draws: redraw it when a chat is added or the history is cleared.
         ai.onChatLogChange = { [weak model] in model?.objectWillChange.send() }
@@ -305,6 +314,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.onKeyCommand = { [weak self] in self?.media.perform($0) }
         island.aiSessionActive = { [weak self] in self?.ai.isActive ?? false }
         island.onAIEscape = { [weak self] in self?.aiEscape() }
+        island.onFilesDropped = { [weak self] urls in self?.handleDroppedFiles(urls) }
+        loadFileShelf()
+        ai.onShelfRequest = { [weak self] req in self?.answerShelfRequest(req) ?? "Your shelf is empty." }
+        ai.onReaction = { [weak self] reaction in self?.closedNotch.setReaction(reaction) }
         island.show()
         ai.isIslandExpanded = { [weak self] in self?.island.model.presentation == .expanded }
         ai.onNeedsAttention = { [weak self] in
@@ -734,6 +747,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             handleDeveloperURL(parts, url)
         default: break
+        }
+    }
+}
+
+// MARK: - Notch File Shelf
+
+extension AppDelegate {
+    private static let shelfFile = "shelf.json"
+
+    func loadFileShelf() {
+        var loaded = ProStore.load(FileShelf.self, Self.shelfFile) ?? FileShelf()
+        if loaded.forgetMissing() > 0 { ProStore.save(loaded, Self.shelfFile) }
+        fileShelf = loaded
+        island.model.shelfFiles = fileShelf.paths
+    }
+
+    func handleDroppedFiles(_ urls: [URL]) {
+        guard pro.hasPlan else { showActivation(); return }
+        let paths = urls.filter { $0.isFileURL }.map { $0.path }
+        guard !paths.isEmpty else { return }
+        _ = fileShelf.forgetMissing()
+        let drop = fileShelf.add(paths)
+        ProStore.save(fileShelf, Self.shelfFile)
+        island.model.shelfFiles = fileShelf.paths
+        island.model.showShelfNote(FileShelf.describe(drop))
+        island.model.openFilesTab()
+    }
+
+    func removeShelfFile(_ path: String) {
+        if fileShelf.remove(path) {
+            ProStore.save(fileShelf, Self.shelfFile)
+            island.model.shelfFiles = fileShelf.paths
+        }
+    }
+
+    func clearFileShelf() {
+        fileShelf.clear()
+        ProStore.save(fileShelf, Self.shelfFile)
+        island.model.shelfFiles = []
+        island.model.shelfNote = nil
+    }
+
+    func answerShelfRequest(_ request: ShelfRequest) -> String {
+        guard pro.hasPlan else { showActivation(); return "Activate a plan to use the file shelf." }
+        _ = fileShelf.forgetMissing()
+        island.model.shelfFiles = fileShelf.paths
+        switch request {
+        case .clear:
+            guard !fileShelf.isEmpty else {
+                return "Your shelf is already empty."
+            }
+            clearFileShelf()
+            return "Done, your shelf is empty. The files themselves are still where they were."
+        case .hide:
+            island.model.collapse()
+            return "Okay."
+        case .show:
+            guard !fileShelf.isEmpty else {
+                return "Your shelf is empty. Drag a file to the notch and I'll keep it there."
+            }
+            island.model.openFilesTab()
+            return "Here " + (fileShelf.count == 1 ? "is your file." : "are your " + FileShelf.label(for: fileShelf.count) + ".")
         }
     }
 }

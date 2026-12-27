@@ -28,6 +28,11 @@ struct CommandPanelActions {
     /// Past chats kept on this Mac, oldest first.
     var history: () -> [ChatLog.Entry] = { [] }
     var clearHistory: () -> Void = {}
+    var dropFiles: ([URL]) -> Void = { _ in }
+    var openFile: (String) -> Void = { _ in }
+    var revealFile: (String) -> Void = { _ in }
+    var removeFile: (String) -> Void = { _ in }
+    var clearShelf: () -> Void = {}
 }
 
 /// Black command panel that grows out of the notch. Tabs, search, tiles, keyboard hints.
@@ -118,6 +123,7 @@ struct CommandPanelView: View {
         case .music: musicTab
         case .timer: timerTab
         case .saved: savedTab
+        case .files: FileShelfView(model: model, actions: actions, query: $query, searchFocused: $searchFocused)
         }
     }
 

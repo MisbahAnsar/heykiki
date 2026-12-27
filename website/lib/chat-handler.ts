@@ -76,13 +76,16 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const target = openAIConfig(deps.env)
   if (!target) return json(503, { error: 'chat is not configured' })
 
-  const ent = await deps.entitlementFor(req)
+  // Overlap licence check and request JSON parsing; status code precedence stays identical.
+  const [ent, read] = await Promise.all([
+    deps.entitlementFor(req),
+    readJson(req, CHAT_MAX_BODY_BYTES),
+  ])
   if (!ent.ok) return json(ent.status, { error: ent.reason })
   if (!isPaidPlan(ent.plan)) return json(402, { error: 'plan required' })
   const tier = limitTier(ent.plan, ent.trial === true)!
 
   // Older apps send only {prompt, tools}: every other field is optional.
-  const read = await readJson(req, CHAT_MAX_BODY_BYTES)
   if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
   const body = read.body as { prompt?: unknown; text?: unknown; tools?: unknown; context?: unknown; image?: unknown; waits?: unknown; search?: unknown } | null
   if (!body || typeof body !== 'object') return json(400, { error: 'bad request' })
@@ -113,31 +116,34 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   if (!store) return json(503, { error: 'chat is paused' })
   const subject = usageSubject(ent, deps.clientIp(req), deps.env)
   const limits = limitsFor(tier, deps.env)
-  let spent: Awaited<ReturnType<typeof spend>>
-  try {
-    spent = await spend(store, subject, {
+  // Per-licence metering, global ceiling, and optional web-lookup reservation run in one parallel round-trip
+  // so every chat saves a full DB round-trip before calling OpenAI. If any check fails, the others are refunded.
+  const everyone = globalChatCaps(deps.env)
+  const ceiling = periodCounters('chat', 1, everyone, now)
+  const [spent, total, lookUp] = await Promise.all([
+    spend(store, subject, {
       bucket,
       tier,
       limits,
       amount: 1,
       burst: { name: 'chat', perMinute: burstPerMinute(deps.env) },
       now,
-    })
-  } catch {
-    // Can't tell what this licence has used: nothing goes to OpenAI.
-    return json(503, { error: 'chat is paused' })
-  }
-  if (!spent.ok) return spent.response
-
-  // Everybody together: the last line of defence for the OpenAI bill. A full ceiling gives this request back.
-  const everyone = globalChatCaps(deps.env)
-  const ceiling = periodCounters('chat', 1, everyone, now)
-  const [total, lookUp] = await Promise.all([
+    }).catch(() => null),
     store.consume('global', ceiling).catch(() => null),
     wantsWeb ? takeLookUp(store, subject, limits.search, globalSearchCaps(deps.env), now) : undefined,
   ])
   const returnLookUp = async () => { if (lookUp?.ok) await lookUp.giveBack() }
-  const giveBack = () => Promise.all([spent.refund(), total?.ok ? store.refund('global', ceiling).catch(() => {}) : undefined, returnLookUp()])
+  const refundGlobal = () => (total?.ok ? store.refund('global', ceiling).catch(() => {}) : undefined)
+  const giveBack = () => Promise.all([spent?.ok ? spent.refund() : undefined, refundGlobal(), returnLookUp()])
+  if (!spent) {
+    await Promise.all([refundGlobal(), returnLookUp()])
+    // Can't tell what this licence has used: nothing goes to OpenAI.
+    return json(503, { error: 'chat is paused' })
+  }
+  if (!spent.ok) {
+    await Promise.all([refundGlobal(), returnLookUp()])
+    return spent.response
+  }
   if (!total) { await giveBack(); return json(503, { error: 'chat is paused' }) }
   if (!total.ok) { await giveBack(); return json(429, { error: 'chat is busy' }) }
 

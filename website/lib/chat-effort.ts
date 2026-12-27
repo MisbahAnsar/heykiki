@@ -13,7 +13,7 @@
 
 /** The one place to tweak it: none, low, medium or high, three times, or one word for every request ("none" is how it was
  *  before). An environment variable of the same name wins, so it can be changed without a deploy of new code. */
-export const CHAT_REASONING_EFFORT = 'low,medium,high'
+export const CHAT_REASONING_EFFORT = 'none,low,medium'
 
 // The model also takes xhigh and max, but they think for half a minute and more, longer than the app waits.
 const LEVELS = ['none', 'low', 'medium', 'high'] as const

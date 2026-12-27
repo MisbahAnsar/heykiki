@@ -27,7 +27,7 @@ extension AISessionController {
         }
         plan = proSteps(intent, pro: pro, provider: provider)
         send(.plan(summary: intent.title, steps: plan.map(\.step), provider: provider.kind == .appleOnDevice ? "Kiki Pro" : provider.displayName))
-        try? await Task.sleep(nanoseconds: 450_000_000)
+        if plan.count > 1 { try? await Task.sleep(nanoseconds: 120_000_000) }
         await runSteps()
     }
 

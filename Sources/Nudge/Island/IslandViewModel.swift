@@ -52,6 +52,13 @@ final class IslandViewModel: ObservableObject {
     @Published var panelSources: [WebSource] = []
     /// "See screen" is on for the next question.
     @Published var panelSeeScreen = false
+    /// Paths currently kept on the notch file shelf.
+    @Published var shelfFiles: [String] = []
+    /// Brief feedback after dropping files ("Kept 2 files", "Already here").
+    @Published var shelfNote: String?
+    /// True while a file drag is hovering over or approaching the notch.
+    @Published var isFileDragOver = false
+    private var shelfNoteTask: Task<Void, Never>?
     /// Paid plan (Basic or Pro). Without one, click does not open the panel.
     var hasPlan: () -> Bool = { false }
     var onNeedsPlan: () -> Void = {}
@@ -290,6 +297,35 @@ final class IslandViewModel: ObservableObject {
                 guard !Task.isCancelled, let self, !self.isHovering, !self.isPinned else { return }
                 guard IslandDismiss.hoverLeaveCollapses(expanded: self.presentation == .expanded) else { return }
                 self.collapse()
+            }
+        }
+    }
+
+    func openFilesTab() {
+        guard hasPlan() else { onNeedsPlan(); return }
+        opensPanel = true
+        panelTab = .files
+        expand(pinned: true, wantsKeyFocus: false)
+    }
+
+    func showShelfNote(_ text: String) {
+        shelfNote = text
+        shelfNoteTask?.cancel()
+        shelfNoteTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.shelfNote = nil
+        }
+    }
+
+    func setFileDragActive(_ active: Bool) {
+        guard isFileDragOver != active else { return }
+        isFileDragOver = active
+        if active, hasPlan() {
+            opensPanel = true
+            panelTab = .files
+            if presentation != .expanded {
+                expand(pinned: true, wantsKeyFocus: false)
             }
         }
     }

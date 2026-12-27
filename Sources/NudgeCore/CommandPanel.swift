@@ -2,7 +2,7 @@ import Foundation
 
 /// Tabs in the notch command panel (click to open, hover only peeks).
 public enum CommandPanelTab: String, CaseIterable, Sendable, Identifiable {
-    case commands, music, timer, saved, ask
+    case commands, music, timer, saved, files, ask
     public var id: String { rawValue }
 
     public var title: String {
@@ -12,6 +12,7 @@ public enum CommandPanelTab: String, CaseIterable, Sendable, Identifiable {
         case .music: return "Music"
         case .timer: return "Timer"
         case .saved: return "Saved"
+        case .files: return "Files"
         }
     }
 
@@ -22,6 +23,7 @@ public enum CommandPanelTab: String, CaseIterable, Sendable, Identifiable {
         case .music: return "music.note"
         case .timer: return "timer"
         case .saved: return "bookmark.fill"
+        case .files: return "folder.fill"
         }
     }
 
@@ -32,6 +34,7 @@ public enum CommandPanelTab: String, CaseIterable, Sendable, Identifiable {
         case .music: return "Search music"
         case .timer: return "Search timers"
         case .saved: return "Search saved"
+        case .files: return "Search dropped files"
         }
     }
 
@@ -128,6 +131,7 @@ public enum CommandPanelKeys {
         case .commands: return "\u{2191}\u{2193} select  \u{21B5} run  " + shared
         case .ask: return "\u{21B5} send  " + shared
         case .music, .timer, .saved: return shared
+        case .files: return "drag out to any app  " + shared
         }
     }
     public static let timerPresets = [5, 15, 25, 50]

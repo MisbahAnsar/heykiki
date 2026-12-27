@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import NudgeCore
 
@@ -21,6 +22,10 @@ extension AISessionController {
     func runChat(provider: LLMProvider, availability: ProviderAvailability) async {
         // "Who made you?": a fixed answer, not the model's guess.
         if let line = KikiIdentity.answer(for: data.utterance) { await runFixedAnswer(line, detail: "About Kiki"); return }
+        if !screenAsked, data.pasted == nil, let local = await tryLocalShortcut(data.utterance) {
+            await runFixedAnswer(local.line, detail: local.detail)
+            return
+        }
         let question = data.utterance
         let prompt = String(Redactor.redact(chatPrompt(for: question)).suffix(ConversationHistory.maxPromptChars))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
@@ -50,7 +55,7 @@ extension AISessionController {
             try Task.checkCancellation()
 
             if reply == nil {
-                turn = await s.cloudTurn(prompt: prompt, refusal: refusal, timedOut: turnTimedOut)
+                turn = await s.cloudTurn(prompt: prompt, onDevice: onDevice, refusal: refusal, timedOut: turnTimedOut)
                 // Stopped by "Hey Kiki" while waiting: don't fall back to doing it on this Mac instead.
                 try Task.checkCancellation()
                 if let turn {
@@ -135,19 +140,23 @@ extension AISessionController {
     }
 
     /// Streams /api/chat. Nil means fall back. Tool calls run as they arrive, before she speaks.
-    private func cloudTurn(prompt: String, refusal: RefusalBox, timedOut: FlagBox) async -> CloudChatResult? {
+    private func cloudTurn(prompt: String, onDevice: Bool, refusal: RefusalBox, timedOut: FlagBox) async -> CloudChatResult? {
         let headers = chatHeaders()
         let endpoint = chatEndpoint
         let cloud = HeyKikiChatProvider(endpoint: endpoint, extraHeaders: { headers }, onRefusal: { refusal.set(status: $0, body: $1) })
         guard (await cloud.availability()).isAvailable else { return nil }
         let box = ToolRunBox()
+        let streamPreview = StreamPreviewBox()
         // Without Apple's on-device model there is nothing to fall back to, so a slow first word is worth waiting for.
-        let onDevice = await AppleOnDeviceProvider().availability().isAvailable
         let wait = ChatRequest.firstTokenTimeout(onDeviceFallback: onDevice)
         let started = Date()
         let turn = await ChatRace.collectTurn(firstTokenTimeout: wait, thinkingTimeout: ChatRequest.thinkingTimeout,
                                               lookUpTimeout: ChatRequest.lookUpTimeout, onPiece: { piece in
             switch piece {
+            case .text(let chunk):
+                if let preview = await streamPreview.append(chunk) {
+                    await self.showStreamingPreview(preview)
+                }
             case .tool(let call): await box.add(await self.applyToolCalls([call]))
             case .lookingUp: await self.showLookingUp()
             default: break
@@ -190,6 +199,13 @@ extension AISessionController {
     private func showLookingUp() {
         guard let step = snapshot.currentStep, step.status == .running else { return }
         send(.stepProgress(step.id, detail: AISnapshot.lookingUpDetail))
+    }
+
+    /// Shows streamed reply tokens in the notch as they arrive so the user sees words right away instead of "Thinking…".
+    @MainActor
+    private func showStreamingPreview(_ text: String) {
+        guard let step = snapshot.currentStep, step.status == .running else { return }
+        send(.stepProgress(step.id, detail: text))
     }
 
     @MainActor
@@ -394,5 +410,85 @@ final class RefusalBox: @unchecked Sendable {
     var message: String? {
         lock.lock(); defer { lock.unlock() }
         return text
+    }
+}
+
+/// Accumulates streamed reply tokens and throttles UI preview updates (~60 ms) so SwiftUI stays smooth.
+private actor StreamPreviewBox {
+    private var buffer = ""
+    private var lastPublished: TimeInterval = 0
+
+    func append(_ chunk: String) -> String? {
+        buffer += chunk
+        let cleaned = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastPublished == 0 || now - lastPublished >= 0.06 {
+            lastPublished = now
+            return cleaned
+        }
+        return nil
+    }
+}
+
+extension AISessionController {
+    /// Instant local-first shortcuts ported from KikiforWindows (shelf, window snap,
+    /// direct top-result YouTube playback, free weather/currency, nearby places, and validated compound combinations).
+    /// Respects existing licence gating and validates every part of a compound command before executing anything.
+    /// Returns nil for everything else so OpenAI / Apple Intelligence handle it normally.
+    func tryLocalShortcut(_ raw: String) async -> (line: String, detail: String)? {
+        guard pro?.hasPlan == true else { return nil }
+        guard let actions = LocalShortcutPlan.parse(raw, allowShelf: onShelfRequest != nil) else { return nil }
+
+        if actions.count == 1 {
+            return await executeSingleLocalShortcut(actions[0], allowFallback: true)
+        }
+
+        // Compound plan: every part was already validated above. Never fall through once execution begins.
+        var lines: [String] = []
+        for action in actions {
+            if let outcome = await executeSingleLocalShortcut(action, allowFallback: false) {
+                lines.append(outcome.line)
+            }
+        }
+        guard !lines.isEmpty else { return nil }
+        return (lines.joined(separator: " "), "Quick actions")
+    }
+
+    private func executeSingleLocalShortcut(_ action: LocalShortcutAction, allowFallback: Bool) async -> (line: String, detail: String)? {
+        switch action {
+        case .identity(let idLine):
+            return (idLine, "About Kiki")
+        case .shelf(let shelfReq):
+            guard let line = onShelfRequest?(shelfReq) else {
+                return allowFallback ? nil : ("Your shelf is empty.", "File shelf")
+            }
+            return (line, "File shelf")
+        case .windowSnap(let side):
+            return (WindowSnapper.snap(side, pid: front?.pid), "Window snap")
+        case .youtubePlay(let ytQuery):
+            if let resolved = await YouTubeResolver.resolveURL(query: ytQuery) {
+                NSWorkspace.shared.open(resolved.url)
+                let msg = resolved.directVideo
+                    ? "Playing “\(ytQuery)” on YouTube."
+                    : "Opened YouTube search for “\(ytQuery)”."
+                return (msg, "YouTube")
+            }
+            if let searchURL = WebSearch.url(ytQuery, site: "youtube") {
+                NSWorkspace.shared.open(searchURL)
+                return ("Opened YouTube search for “\(ytQuery)”.", "YouTube")
+            }
+            return allowFallback ? nil : ("Couldn't open YouTube for “\(ytQuery)”.", "YouTube")
+        case .dailyInfo(let daily):
+            if let answer = await DailyInfoService.shared.answer(daily) {
+                return (answer, "Quick info")
+            }
+            return allowFallback ? nil : ("Couldn't fetch that right now.", "Quick info")
+        case .nearby(let query):
+            if let answer = await NearbyPlacesService.shared.answer(query) {
+                return (answer, "Nearby")
+            }
+            return allowFallback ? nil : ("Couldn't look up nearby \(query.topic) right now.", "Nearby")
+        }
     }
 }

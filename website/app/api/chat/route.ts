@@ -9,6 +9,11 @@ export const dynamic = 'force-dynamic'
 // A reply is a few hundred tokens: a stream still open after a minute is stuck, and must not run on.
 export const maxDuration = 60
 
+/** Lightweight connection/function warm-up ping called when the user starts speaking or typing. */
+export async function GET() {
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+}
+
 export async function POST(req: Request) {
   return handleChat(req, {
     entitlementFor, clientIp, fetch, env: process.env, usage: await usageStore(),

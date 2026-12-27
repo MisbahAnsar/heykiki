@@ -84,8 +84,9 @@ public enum AppCommandParser {
             if genericMusic.contains(q.lowercased()) { return [.openApp(name), .media(.play)] }
             return [.openApp(name), .playMusic(q, app: explicit ?? (name.lowercased().contains("spotify") ? "Spotify" : (name == "Music" ? "Music" : nil)))]
         }
-        // play <song> [on spotify]
-        if let m = rx("^(?:please )?(?:play|put on|start playing|listen to)\\s+(.+)$", in: t), let rest = group(m, 1, in: t) {
+        // play <song> [on spotify] — leave "play <query> on youtube" to YouTubePlay.
+        if YouTubePlay.parseDirectPlay(t) == nil,
+           let m = rx("^(?:please )?(?:play|put on|start playing|listen to)\\s+(.+)$", in: t), let rest = group(m, 1, in: t) {
             let (q, app) = musicTarget(rest)
             if !genericMusic.contains(q.lowercased()), !q.isEmpty, q.count <= 120 { return [.playMusic(q, app: app)] }
             return nil

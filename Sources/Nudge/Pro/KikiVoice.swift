@@ -46,7 +46,23 @@ final class KikiVoice: NSObject, ObservableObject {
     /// Called on the main actor before a line is fetched, so the microphone can close first.
     var onSpeakStarted: () -> Void = {}
 
+    private var lastWarmedAt: TimeInterval = 0
+
     init(endpoint: URL) { self.endpoint = endpoint }
+
+    /// Prewarms /api/speak (at most every 20 s) so TTS doesn't hit a cold TLS or serverless start.
+    func warm() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastWarmedAt >= 20, VoiceRequest.isAllowedEndpoint(endpoint) else { return }
+        lastWarmedAt = now
+        let url = endpoint
+        Task.detached(priority: .utility) {
+            var req = URLRequest(url: url, timeoutInterval: 5)
+            req.httpMethod = "GET"
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            _ = try? await URLSession.shared.data(for: req)
+        }
+    }
 
     func speak(_ raw: String) {
         lineQueue.removeAll()

@@ -5,8 +5,8 @@ import { CHAT_REASONING_EFFORT, askKind, effortFor, mayNeedWeb, newQuestion, rea
 const kind = (q: string, tools = true) => askKind(q, { tools })
 
 test('one setting holds the levels: medium by default, low for chit-chat, high for several steps and tools', () => {
-  assert.equal(CHAT_REASONING_EFFORT, 'low,medium,high')
-  assert.deepEqual(reasoningEfforts({}), { quick: 'low', normal: 'medium', hard: 'high' })
+  assert.equal(CHAT_REASONING_EFFORT, 'none,low,medium')
+  assert.deepEqual(reasoningEfforts({}), { quick: 'none', normal: 'low', hard: 'medium' })
   assert.deepEqual(reasoningEfforts({ CHAT_REASONING_EFFORT: ' None, low ,MEDIUM ' }), { quick: 'none', normal: 'low', hard: 'medium' })
   assert.deepEqual(reasoningEfforts({ CHAT_REASONING_EFFORT: 'none' }), { quick: 'none', normal: 'none', hard: 'none' })
   for (const junk of ['', 'meduim', 'low,medium', 'low,medium,max', 'low,medium,high,high', ',,']) {
@@ -15,10 +15,10 @@ test('one setting holds the levels: medium by default, low for chit-chat, high f
 })
 
 test('an app that stops waiting after 8 seconds never gets the hard level', () => {
-  assert.equal(effortFor('hard', {}, true), 'high')
-  assert.equal(effortFor('hard', {}, false), 'medium')
-  assert.equal(effortFor('normal', {}, false), 'medium')
-  assert.equal(effortFor('quick', {}, false), 'low')
+  assert.equal(effortFor('hard', {}, true), 'medium')
+  assert.equal(effortFor('hard', {}, false), 'low')
+  assert.equal(effortFor('normal', {}, false), 'low')
+  assert.equal(effortFor('quick', {}, false), 'none')
 })
 
 test('only the new question counts, not the turns before it', () => {

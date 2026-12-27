@@ -15,12 +15,15 @@ final class ClosedNotchModel: ObservableObject {
     @Published private(set) var lowBattery: Int?
     /// Kiki's voice as the hands-free coordinator sees it (armed, listening, thinking, speaking, error).
     @Published private(set) var voice: VoiceState = .idle
+    /// Brief expressive mood after a completed turn (clears automatically).
+    @Published private(set) var reaction: KikiReaction?
     /// Kiki's current output loudness, 0…1 (nil before her audio starts). Pulled by the speaking bars only while they
     /// are on screen, so nothing is metered while the notch is hidden, expanded or the screen sleeps.
     var outputLevel: () -> Double? = { nil }
 
     private var upcoming: Date?
     private var timer: Timer?
+    private var reactionTimer: Timer?
     private var batteries: [String: Int] = [:]
 
     func setSpeaking(_ on: Bool) {
@@ -29,6 +32,20 @@ final class ClosedNotchModel: ObservableObject {
 
     func setVoice(_ v: VoiceState) {
         if voice != v { voice = v }
+    }
+
+    func setReaction(_ r: KikiReaction) {
+        reaction = r
+        reactionTimer?.invalidate()
+        let t = Timer(timeInterval: 4.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reactionTimer = nil
+                self?.reaction = nil
+            }
+        }
+        t.tolerance = 0.5
+        RunLoop.main.add(t, forMode: .common)
+        reactionTimer = t
     }
 
     /// Call whenever the next meeting may have changed (calendar refresh, setting switched).

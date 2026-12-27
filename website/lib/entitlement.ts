@@ -131,7 +131,14 @@ export function makeEntitlement(deps: EntitlementDeps): (req: Request) => Promis
     const ip = ipSubject(deps.clientIp(req), deps.env)
     if (await guessing(ip)) return { ok: false, status: 429, reason: 'slow down' }
 
-    const r = await deps.validate(key, instance)
+    const lookupPromise = deps.lookup(key, instance).then(
+      value => ({ ok: true as const, value }),
+      error => ({ ok: false as const, error }),
+    )
+    const [r, lookupSettled] = await Promise.all([
+      deps.validate(key, instance),
+      lookupPromise,
+    ])
     const answered = r && (r.status === 403 || r.status === 404 || (r.status === 200 && typeof r.body?.valid === 'boolean'))
     if (!answered) {
       // Dodo is down, rate-limited or garbled. Only a key it confirmed recently keeps working.
@@ -146,7 +153,8 @@ export function makeEntitlement(deps: EntitlementDeps): (req: Request) => Promis
     let plan: PlanTier | null = null
     let trial = false
     if (ok) {
-      const found = await deps.lookup(key, instance)
+      if (!lookupSettled.ok) throw lookupSettled.error
+      const found = lookupSettled.value
       const fields = dodoPlanFields(r.body)
       plan = found?.plan ?? (fields.productId || fields.metadataPlan || fields.entitlement ? resolvePlan(fields) : null)
       trial = found?.trial ?? false

@@ -165,3 +165,16 @@ test('without a shared store the outage rule still holds on this server', async 
   assert.equal((await ent(req())).ok, true)
   assert.equal((await makeEntitlement({ ...w.deps, store: async () => null })(req())).ok, false)
 })
+
+test('lookup rejection propagates when validate succeeds and is ignored when validate fails', async () => {
+  const w = world()
+  w.valid()
+  const boom = new Error('lookup store down')
+  const entOk = makeEntitlement({ ...w.deps, lookup: async () => { throw boom } })
+  await assert.rejects(() => entOk(req()), /lookup store down/)
+
+  w.cancelled('BAD-KEY-1234567890')
+  const entBad = makeEntitlement({ ...w.deps, lookup: async () => { throw boom } })
+  const res = await entBad(req('BAD-KEY-1234567890'))
+  assert.equal(res.ok, false)
+})

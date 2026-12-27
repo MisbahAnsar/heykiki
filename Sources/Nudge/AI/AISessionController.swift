@@ -40,6 +40,9 @@ final class AISessionController: ObservableObject {
     private(set) var chatLog = ProStore.load(ChatLog.self, AISessionController.chatLogFile) ?? ChatLog()
     static let chatLogFile = "chat-history.json"
     var onChatLogChange: (() -> Void)?
+    var onShelfRequest: ((ShelfRequest) -> String)?
+    private var reactionEngine = KikiReactionEngine()
+    var onReaction: ((KikiReaction) -> Void)?
     /// True when the current request was spoken (not typed): chat answers are then spoken back.
     var requestWasSpoken = false
     /// The last thing Kiki produced (answer, draft, rewrite): what "paste that", "copy that" and "make that shorter" refer to.
@@ -215,7 +218,14 @@ final class AISessionController: ObservableObject {
         askedByHand = false
         send(.startListening(activeApp: front?.name))
         onNeedsAttention?()
+        warmConnections()
         if prefs.pauseMusicWhileTalking { ducker.pause() }
+    }
+
+    /// Prewarms the chat and voice endpoints while the user is speaking or typing (debounced 20 s).
+    func warmConnections() {
+        HeyKikiChatProvider.warm(endpoint: chatEndpoint)
+        pro?.voice.warm()
     }
 
     func handsFreeHeard(_ text: String) { if handsFreeActive { send(.partialTranscript(text)) } }
@@ -258,6 +268,7 @@ final class AISessionController: ObservableObject {
         if snapshot.stage == .listening && snapshot.typing { try? machine.apply(.cancel) }
         send(.startListening(activeApp: front?.name))
         onNeedsAttention?()
+        warmConnections()
         if prefs.pauseMusicWhileTalking { ducker.pause() }
         Task { await voice.start() }
     }
@@ -303,6 +314,7 @@ final class AISessionController: ObservableObject {
         if snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
         send(.beginTyping(activeApp: front?.name))
         onNeedsAttention?()
+        warmConnections()
     }
 
     /// Text request (keyboard fallback, or developer tests). `pasted` is extra text such as an error log.
@@ -316,6 +328,7 @@ final class AISessionController: ObservableObject {
         // A new request looks at the app you're in now, not the one from the card still on screen.
         if front == nil || snapshot.stage == .idle || snapshot.stage.isTerminal { front = ContextReader.frontApp() ?? front }
         send(.submitText(t, activeApp: front?.name))
+        warmConnections()
         requestWasSpoken = spoken
         screenAsked = seeScreen && ScreenVision.isEnabled
         begin(utterance: t, pasted: pasted)
@@ -407,6 +420,10 @@ final class AISessionController: ObservableObject {
         chatLog.add(question: question, answer: answer, sources: sources)
         ProStore.save(chatLog, Self.chatLogFile)
         onChatLogChange?()
+        let reaction = reactionEngine.resolve(heard: question, answer: answer)
+        if reaction.mood != .neutral || reaction.secretID != nil {
+            onReaction?(reaction)
+        }
     }
 
     func clearChatHistory() {
@@ -647,7 +664,7 @@ final class AISessionController: ObservableObject {
         plan = steps(for: kind, provider: provider)
         let summary = proposal.summary.isEmpty || proposal.summary.count > 140 ? kind.title : proposal.summary
         send(.plan(summary: summary, steps: plan.map(\.step), provider: provider.displayName))
-        try? await Task.sleep(nanoseconds: 450_000_000)   // let the plan be readable before steps start
+        try? await Task.sleep(nanoseconds: 120_000_000)   // brief pause so the plan appears cleanly without feeling sluggish
         await runSteps()
     }
 

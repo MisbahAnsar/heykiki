@@ -87,6 +87,7 @@ final class GhostLayerView: AmbientLayerView {
     private let body = CAShapeLayer()
     private let eyes = [CAShapeLayer(), CAShapeLayer()]
     var mood: KikiMood = .idle { didSet { if mood != oldValue { refresh() } } }
+    var reaction: KikiReactionMood? = nil { didSet { if reaction != oldValue { refresh() } } }
     private var drawnSize = CGSize.zero
 
     override init(frame: NSRect) {
@@ -140,7 +141,28 @@ final class GhostLayerView: AmbientLayerView {
         eyes.forEach { $0.add(blink, forKey: "blink") }
 
         switch mood {
-        case .idle: break
+        case .idle:
+            switch reaction {
+            case .happy:
+                body.shadowColor = NSColor(calibratedRed: 0.35, green: 0.90, blue: 0.62, alpha: 1).cgColor
+                body.shadowRadius = 4; body.shadowOffset = .zero; body.shadowOpacity = 0.75
+                figure.add(pulse("transform.translation.y", from: 0, to: -1.5, seconds: 0.55), forKey: "react")
+            case .playful:
+                figure.add(pulse("transform.rotation.z", from: -0.09, to: 0.09, seconds: 0.45), forKey: "react")
+            case .surprised:
+                body.shadowColor = NSColor(calibratedRed: 1.0, green: 0.78, blue: 0.32, alpha: 1).cgColor
+                body.shadowRadius = 4; body.shadowOffset = .zero; body.shadowOpacity = 0.85
+                figure.add(pulse("transform.scale", from: 0.96, to: 1.12, seconds: 0.35), forKey: "react")
+            case .warm:
+                body.shadowColor = NSColor(calibratedRed: 1.0, green: 0.72, blue: 0.45, alpha: 1).cgColor
+                body.shadowRadius = 3.5; body.shadowOffset = .zero; body.shadowOpacity = 0.65
+                body.add(pulse("shadowOpacity", from: 0.25, to: 0.75, seconds: 0.9), forKey: "react")
+            case .focused:
+                body.shadowColor = NSColor(calibratedRed: 0.42, green: 0.74, blue: 1.0, alpha: 1).cgColor
+                body.shadowRadius = 3.5; body.shadowOffset = .zero; body.shadowOpacity = 0.65
+            case .neutral, nil:
+                break
+            }
         case .listening:   // a soft glow
             body.shadowColor = NSColor(calibratedRed: 0.62, green: 0.55, blue: 1, alpha: 1).cgColor
             body.shadowRadius = 4; body.shadowOffset = .zero; body.shadowOpacity = 0.9
@@ -194,12 +216,14 @@ final class ReadyDotLayerView: AmbientLayerView {
 
 struct ClosedGhost: NSViewRepresentable {
     var mood: KikiMood
+    var reaction: KikiReactionMood? = nil
     var reduceMotion: Bool
 
     func makeNSView(context: Context) -> GhostLayerView { GhostLayerView(frame: .zero) }
     func updateNSView(_ view: GhostLayerView, context: Context) {
         view.reduceMotion = reduceMotion
         view.mood = mood
+        view.reaction = reaction
     }
 }
 

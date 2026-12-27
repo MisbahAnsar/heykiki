@@ -42,9 +42,48 @@ final class IslandPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Hosting view that accepts the first click even though the app is never active.
+/// Hosting view that accepts the first click even though the app is never active,
+/// and accepts files dropped straight onto the notch.
 final class FirstMouseHostingView<Content: SwiftUI.View>: NSHostingView<Content> {
+    var onFileDragState: ((Bool) -> Void)?
+    var onFilesDropped: (([URL]) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        registerForDraggedTypes([.fileURL])
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+
+    private static func fileURLs(from info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !Self.fileURLs(from: sender).isEmpty else { return [] }
+        onFileDragState?(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.types?.contains(.fileURL) == true ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        onFileDragState?(false)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        onFileDragState?(false)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = Self.fileURLs(from: sender)
+        onFileDragState?(false)
+        guard !urls.isEmpty else { return false }
+        onFilesDropped?(urls)
+        return true
+    }
 }
 

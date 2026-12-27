@@ -21,6 +21,9 @@ final class IslandController {
     var aiSessionActive: () -> Bool = { false }
     var onAIEscape: (() -> Void)?
     var onKeyCommand: ((MediaCommand) -> Void)?
+    var onFilesDropped: (([URL]) -> Void)?
+    private var lastDragChangeCount: Int = NSPasteboard(name: .drag).changeCount
+    private var activeDragHasFiles = false
 
     init(model: IslandViewModel, prefs: NudgePreferences, actions: IslandActions) {
         self.model = model
@@ -31,6 +34,12 @@ final class IslandController {
         host.autoresizingMask = [.width, .height]
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
+        host.onFileDragState = { [weak self] active in
+            MainActor.assumeIsolated { self?.model.setFileDragActive(active) }
+        }
+        host.onFilesDropped = { [weak self] urls in
+            MainActor.assumeIsolated { self?.onFilesDropped?(urls) }
+        }
         panel.contentView = host
 
         model.onExpandedChange = { [weak self] expanded, wantsKey in self?.expandedChanged(expanded, wantsKey: wantsKey) }
@@ -290,8 +299,24 @@ final class IslandController {
             return
         }
         let p = NSEvent.mouseLocation
-        // Slightly generous hit area so the Island is easy to reach from the very top edge.
-        var hover = islandScreenRect.insetBy(dx: -4, dy: -4)
+        let leftDown = (NSEvent.pressedMouseButtons & 1) != 0
+        var draggingFiles = false
+        if !leftDown {
+            activeDragHasFiles = false
+        } else {
+            let dragZone = islandScreenRect.insetBy(dx: -48, dy: -36)
+            if dragZone.contains(p) {
+                let pb = NSPasteboard(name: .drag)
+                if pb.changeCount != lastDragChangeCount {
+                    lastDragChangeCount = pb.changeCount
+                    activeDragHasFiles = pb.types?.contains(.fileURL) == true
+                }
+                draggingFiles = activeDragHasFiles
+            }
+        }
+        // Slightly generous hit area so the Island is easy to reach from the very top edge;
+        // wider while dragging files so the notch opens to welcome the drop.
+        var hover = draggingFiles ? islandScreenRect.insetBy(dx: -48, dy: -36) : islandScreenRect.insetBy(dx: -4, dy: -4)
         let inside = hover.contains(p)
         // Flinging the mouse against the screen edge counts as reaching a side pill (clicks there still pass through).
         switch model.style {
@@ -300,6 +325,11 @@ final class IslandController {
         default: break
         }
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        if draggingFiles && inside {
+            model.setFileDragActive(true)
+        } else if !draggingFiles && model.isFileDragOver {
+            model.setFileDragActive(false)
+        }
         model.setHovering(hover.contains(p))
     }
 
