@@ -2,6 +2,7 @@ import { Nav } from '@/components/Nav'
 import { ScrollOnArrive } from '@/components/SmartLink'
 import { Hero } from '@/components/Hero'
 import { Features, Statement, WorksWith } from '@/components/Features'
+import { MoreFeatures } from '@/components/MoreFeatures'
 import { Kiki } from '@/components/Kiki'
 import { AsksFirst, How } from '@/components/AsksFirst'
 import { Pricing } from '@/components/Pricing'
@@ -18,6 +19,7 @@ export default function Home() {
         <WorksWith />
         <Statement />
         <Features />
+        <MoreFeatures />
         <Kiki />
         <AsksFirst />
         <How />
