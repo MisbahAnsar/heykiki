@@ -32,6 +32,20 @@ final class AppleScriptRunner: @unchecked Sendable {
         lock.lock(); allowedTargets.insert(t); let all = allowedTargets.subtracting(["\u{0}"]); lock.unlock()
         UserDefaults.standard.set(Array(all), forKey: Self.allowedKey)
     }
+    /// Whether HeyKiki saw Automation of this target allowed before (kept across launches). Used by the Permissions page
+    /// when the target app is closed, because macOS only answers the Automation question while that app runs.
+    static func rememberedAllowed(_ t: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: allowedKey) ?? []).contains(t)
+    }
+
+    /// Records what macOS answered while the target app was running, so a later launch with it closed shows the truth.
+    static func rememberPermission(_ t: String, allowed: Bool) {
+        var all = Set(UserDefaults.standard.stringArray(forKey: allowedKey) ?? [])
+        if allowed { all.insert(t) } else { all.remove(t) }
+        UserDefaults.standard.set(Array(all), forKey: allowedKey)
+        shared.lock.lock(); shared.allowedTargets = all.union(["\u{0}"]); shared.lock.unlock()
+    }
+
     private func markDenied(_ t: String) {
         lock.lock(); allowedTargets.remove(t); let all = allowedTargets.subtracting(["\u{0}"]); lock.unlock()
         UserDefaults.standard.set(Array(all), forKey: Self.allowedKey)

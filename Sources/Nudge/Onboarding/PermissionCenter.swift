@@ -127,11 +127,15 @@ final class PermissionCenter: ObservableObject {
             for (i, t) in targets.enumerated() {
                 if !installed[i] { out[t.0] = .unavailable; continue }
                 if !running[i] {
-                    // macOS can only answer for a running app; keep a previous "Allowed" if we saw one.
-                    out[t.0] = .needsAppRunning
+                    // macOS can only answer for a running app. A grant seen earlier (kept across launches) still counts
+                    // as allowed; otherwise ask the user to open the app. Nothing is launched to check.
+                    out[t.0] = AppleScriptRunner.rememberedAllowed(t.1) ? .granted : .needsAppRunning
                     continue
                 }
-                out[t.0] = AutomationStatus.state(osStatus: Self.determineAutomation(bundleID: t.1, ask: false))
+                let live = AutomationStatus.state(osStatus: Self.determineAutomation(bundleID: t.1, ask: false))
+                if live == .granted { AppleScriptRunner.rememberPermission(t.1, allowed: true) }
+                if live == .denied { AppleScriptRunner.rememberPermission(t.1, allowed: false) }
+                out[t.0] = live
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

@@ -1230,6 +1230,7 @@ findTests()
 handsTests()
 peopleTests()
 calendarAccessTests()
+personalQueryTests()
 fileShelfTests()
 windowsFeaturesTests()
 

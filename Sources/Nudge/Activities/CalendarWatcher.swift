@@ -22,7 +22,9 @@ final class CalendarWatcher {
     var leadMinutes = CalendarLogic.defaultLead {
         didSet { if leadMinutes != oldValue { refresh() } }
     }
-    private let store = EKEventStore()
+    /// Replaced with a fresh store each time watching begins: a store made before Calendar access was granted keeps
+    /// failing its fetches until the app is relaunched.
+    private var store = EKEventStore()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var shown: Set<String> = []
@@ -57,6 +59,7 @@ final class CalendarWatcher {
 
     private func begin() {
         Self.status = .active
+        store = EKEventStore()
         observers.append(NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         })

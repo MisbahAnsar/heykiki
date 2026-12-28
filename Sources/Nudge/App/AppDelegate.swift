@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.activities.post(n)
         }
         pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
+        ai.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
         pro.nextMeeting = { [weak self] in self?.calendar.next }
         pro.startFocus = { [weak self] mins in self?.startTimer(.focus, minutes: mins) }
         pro.stopFocus = { [weak self] in self?.focusTimer.stop() }
@@ -182,7 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.activities.post(Self.downloadNotice(url))
             self?.rules.handle(.download(filename: url.lastPathComponent))
         }
-        calendar.onMeeting = { [weak self] n in self?.activities.post(n) }
+        calendar.onMeeting = { [weak self] n in
+            guard let self else { return }
+            // A meeting heads-up must be seen: clear a finished Kiki card that would otherwise hide it (as reminders do).
+            if self.ai.snapshot.stage.isTerminal { self.ai.dismiss() }
+            self.activities.post(n)
+        }
         clipboard.onClip = { [weak self] n in self?.activities.post(n) }
         clipboard.onText = { [weak self] t in self?.pro.noteCopied(t) }
         bluetooth.onEvent = { [weak self] n in self?.activities.post(n) }

@@ -41,6 +41,8 @@ final class AISessionController: ObservableObject {
     static let chatLogFile = "chat-history.json"
     var onChatLogChange: (() -> Void)?
     var onShelfRequest: ((ShelfRequest) -> String)?
+    /// Meetings on a day, from the Calendar watcher (set by the app). Nil when the app didn't connect it.
+    var meetingsProvider: ((Date) -> [MeetingCandidate])?
     private var reactionEngine = KikiReactionEngine()
     var onReaction: ((KikiReaction) -> Void)?
     /// True when the current request was spoken (not typed): chat answers are then spoken back.

@@ -26,6 +26,13 @@ extension AISessionController {
             await runFixedAnswer(local.line, detail: local.detail)
             return
         }
+        // "What's on my calendar today", "what is my battery level", "what are my reminders", "list my recent notes":
+        // read from this Mac. The model has no tool for these.
+        if !screenAsked, data.pasted == nil, let query = PersonalQuery.parse(data.utterance) {
+            lastPlanSource = "personal"
+            await runFixedAnswer(personalAnswer(query), detail: "This Mac")
+            return
+        }
         let question = data.utterance
         let prompt = String(Redactor.redact(chatPrompt(for: question)).suffix(ConversationHistory.maxPromptChars))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
@@ -489,6 +496,30 @@ extension AISessionController {
                 return (answer, "Nearby")
             }
             return allowFallback ? nil : ("Couldn't look up nearby \(query.topic) right now.", "Nearby")
+        }
+    }
+}
+
+extension AISessionController {
+    /// Answers a question about the person's battery, calendar, reminders or notes from this Mac.
+    func personalAnswer(_ query: PersonalQuery) -> String {
+        let noCalendar = "Calendar access isn't allowed for HeyKiki. Turn it on in Settings, Permissions, or in System Settings, Privacy & Security, Calendars."
+        switch query {
+        case .battery:
+            return PersonalQuery.batteryAnswer(BatteryMonitor.read())
+        case .calendar(let offset):
+            guard CalendarAccess.isGranted else { return noCalendar }
+            let now = Date()
+            let day = Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now
+            return PersonalQuery.calendarAnswer(meetingsProvider?(day) ?? [], dayOffset: offset, now: now)
+        case .nextMeeting:
+            guard CalendarAccess.isGranted else { return noCalendar }
+            return PersonalQuery.nextMeetingAnswer(meetingsProvider?(Date()) ?? [])
+        case .reminders:
+            return PersonalQuery.remindersAnswer(pro?.reminders ?? [])
+        case .notes:
+            let items = SavedNotes.combined(reminders: pro?.reminders ?? [], promises: pro?.promises ?? [])
+            return PersonalQuery.notesAnswer(items)
         }
     }
 }
