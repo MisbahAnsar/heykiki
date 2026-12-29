@@ -1,0 +1,18 @@
+# HeyKiki
+
+> HeyKiki is a native macOS app that lives in the MacBook notch. Hovering opens a black island for music, a focus timer and short notices. Clicking opens a Command Panel. Typed Kiki is on Basic and Pro. Voice in and out is Pro only. Basic never speaks back.
+
+HeyKiki needs an Apple silicon Mac (M1 or later) and macOS 14 Sonoma or later. Intel Macs are not supported. On a Mac or display without a notch it floats as a small island under the menu bar. It is downloaded from heykiki.lol, not the Mac App Store, and is signed and notarized by Apple. Current version 1.0.0, launched 28 December 2026.
+
+Basic is $9/month or $86/year, with no trial and no voice. Pro is $14.99/month or $144/year, with a 7-day free trial and Kiki’s voice. A license key is emailed after checkout.
+
+- [Home](https://www.heykiki.lol/): product overview
+- [Features](https://www.heykiki.lol/features): notch island, Command Panel, music, timers, notices, file shelf, typed Kiki, Pro voice
+- [Pricing](https://www.heykiki.lol/pricing): Basic and Pro monthly and yearly prices
+- [FAQ](https://www.heykiki.lol/faq): Mac requirements, plans, voice, privacy, licenses
+- [Changelog](https://www.heykiki.lol/changelog): 1.0.0 on 28 December 2026
+- [Compare](https://www.heykiki.lol/compare): HeyKiki and other Mac notch apps
+- [Download](https://www.heykiki.lol/downloads/HeyKiki.dmg): Apple silicon .dmg
+- [Privacy](https://www.heykiki.lol/privacy)
+- [Terms](https://www.heykiki.lol/terms)
+- [Refunds](https://www.heykiki.lol/refunds)

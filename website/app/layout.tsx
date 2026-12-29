@@ -3,6 +3,7 @@ import { Inter, Instrument_Serif, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { Analytics } from '@/components/Analytics'
 import { SignInProvider } from '@/components/SignIn'
+import { OG_IMAGE, SITE_URL } from '@/lib/seo'
 
 // Inter (SIL Open Font License) for body and headings. Its tight tracking and tall x-height stay close to the old
 // look; next/font self-hosts the files at build time. Falls back to the system font (SF Pro on a Mac).
@@ -22,35 +23,33 @@ const instrument = Instrument_Serif({
 
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' })
 
-const previewImage = {
-  url: '/og-heykiki.png',
-  type: 'image/png',
-  width: 1200,
-  height: 630,
-  alt: 'meet heykiki — a tiny ghost in your notch that runs your mac’s day.',
-}
+const HOME_TITLE = 'HeyKiki - AI assistant and Dynamic Island for your Mac notch'
+const HOME_DESCRIPTION =
+  'HeyKiki is a macOS app for the MacBook notch on Apple silicon, with music, timers, meetings, a file shelf, typed AI chat, and voice with Kiki on Pro.'
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.heykiki.lol'),
+  metadataBase: new URL(SITE_URL),
+  applicationName: 'HeyKiki',
   title: {
-    default: 'HeyKiki - a tiny ghost in your notch that runs your Mac’s day',
+    default: HOME_TITLE,
     template: '%s · HeyKiki',
   },
-  description:
-    'HeyKiki turns your MacBook notch into a Dynamic Island for music, timers and meetings - plus Kiki, a voice companion on Pro. Basic from $9/month, Pro from $14.99/month.',
+  description: HOME_DESCRIPTION,
+  // No canonical here: a layout canonical is inherited by every page that does not set its own
+  // (login, thanks, account, 404), which would point them at the homepage. Each public page sets its own.
   openGraph: {
-    title: 'HeyKiki - a tiny ghost in your notch',
-    description: 'A Dynamic Island for your Mac. Music, timers, meetings and Kiki, a voice that talks back.',
-    url: 'https://www.heykiki.lol',
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    url: SITE_URL,
     siteName: 'HeyKiki',
     type: 'website',
-    images: [previewImage],
+    images: [OG_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'HeyKiki - a tiny ghost in your notch',
-    description: 'A Dynamic Island for your Mac, with a voice that talks back.',
-    images: [previewImage],
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    images: [OG_IMAGE],
   },
   icons: { icon: '/favicon.svg' },
 }

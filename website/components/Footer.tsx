@@ -26,8 +26,8 @@ export function EndCta() {
 export function Footer() {
   // [label, href, stable analytics name]
   const cols: [string, [string, string, string][]][] = [
-    ['product', [['download', DOWNLOAD_URL, 'download:footer'], ['pricing', '/#pricing', 'nav:footer-pricing'], ['kiki', '/#kiki', 'nav:footer-kiki'], ['faq', '/#faq', 'nav:footer-faq']]],
-    ['heykiki', [['contact', `mailto:${CONTACT_EMAIL}`, 'contact:footer'], ['x / twitter', 'https://x.com/Misbahtwts', 'external:x']]],
+    ['product', [['download', DOWNLOAD_URL, 'download:footer'], ['features', '/features', 'nav:footer-features'], ['pricing', '/pricing', 'nav:footer-pricing'], ['kiki', '/#kiki', 'nav:footer-kiki'], ['faq', '/faq', 'nav:footer-faq']]],
+    ['heykiki', [['changelog', '/changelog', 'nav:footer-changelog'], ['compare', '/compare', 'nav:footer-compare'], ['contact', `mailto:${CONTACT_EMAIL}`, 'contact:footer'], ['x / twitter', 'https://x.com/Misbahtwts', 'external:x']]],
     ['legal', [['privacy', '/privacy', 'legal:privacy'], ['terms', '/terms', 'legal:terms'], ['refunds', '/refunds', 'legal:refunds']]],
   ]
   return (
@@ -35,7 +35,7 @@ export function Footer() {
       <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div>
           <div className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.02em]"><GhostTile className="size-8" />heykiki</div>
-          <p className="mt-3 max-w-[260px] text-[14px] leading-[1.6] text-ink-2">a tiny ghost in your notch that runs your mac’s day.</p>
+          <p className="mt-3 max-w-[260px] text-[14px] leading-[1.6] text-ink-2">a macOS app in your MacBook notch: a Dynamic Island for Mac, an AI assistant, and a voice assistant on Pro.</p>
         </div>
         {cols.map(([title, links]) => (
           <nav key={title} aria-label={title}>

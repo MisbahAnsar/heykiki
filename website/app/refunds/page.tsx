@@ -1,8 +1,13 @@
 import type { Metadata } from 'next'
 import { LegalPage } from '@/components/LegalPage'
 import { CONTACT_EMAIL } from '@/lib/site'
+import { pageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = { title: 'Refunds', description: 'How cancelling and refunds work for HeyKiki Pro.' }
+export const metadata: Metadata = pageMetadata({
+  title: 'Refunds',
+  description: 'How cancelling and refunds work for HeyKiki Pro.',
+  path: '/refunds',
+})
 
 export default function Refunds() {
   return (

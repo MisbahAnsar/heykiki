@@ -2,8 +2,13 @@ import type { Metadata } from 'next'
 import { LegalPage } from '@/components/LegalPage'
 import { DEFAULT_LIMITS } from '@/lib/limits'
 import { BASIC_PRICE, BASIC_YEARLY_PRICE, CONTACT_EMAIL, PRO_PRICE, PRO_YEARLY_PRICE } from '@/lib/site'
+import { pageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = { title: 'Terms', description: 'The terms for using HeyKiki and HeyKiki Pro.' }
+export const metadata: Metadata = pageMetadata({
+  title: 'Terms',
+  description: 'The terms for using HeyKiki and HeyKiki Pro.',
+  path: '/terms',
+})
 
 const n = (v: number) => v.toLocaleString('en-US')
 

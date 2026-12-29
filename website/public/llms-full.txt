@@ -1,0 +1,64 @@
+# HeyKiki
+
+> HeyKiki is a native macOS app (SwiftUI/AppKit) that lives in the MacBook notch. Hovering the notch opens a black island showing music, a focus timer and short notices. Clicking opens a Command Panel. It is a Dynamic Island for Mac and an AI assistant you type to on Basic and Pro. Voice in and out is a Pro feature. Basic never speaks back.
+
+## Requirements
+
+- Apple silicon Mac (M1 or later)
+- macOS 14 Sonoma or later
+- Intel Macs are not supported
+- On a Mac or display without a notch, HeyKiki floats as a small island under the menu bar
+- Downloaded from https://www.heykiki.lol, not the Mac App Store
+- Signed and notarized by Apple
+- Version 1.0.0, launched 28 December 2026
+
+## Notch
+
+- Spotify and Apple Music control with no logins or extensions
+- Focus timers
+- Battery, downloads, calendar meeting heads-up (join button for Meet, Zoom and Teams)
+- Bluetooth/AirPods and audio output notices
+- Clipboard notices (password-manager copies and secret-looking text are skipped)
+- File shelf
+- Optional volume HUD in the notch
+
+## Command Panel
+
+Tabs: Commands, Music, Timer, Saved, Ask.
+
+## Kiki, typed (Basic and Pro)
+
+Questions in the Ask tab, questions about selected text, browser search, pointing out controls on screen (needs Accessibility), listing browser tabs and open apps, adding calendar events (asks first), notes and reminders, remembering people and projects (stays on the Mac), weather, currency, math, window snapping, volume.
+
+## Pro only
+
+Voice in and out (hold Control-Space and talk; Kiki speaks back only on Pro), voice choice, spoken alerts, Mail drafts (never sent by itself), morning brief and daily recap, spoken heads-ups before meetings, running Apple Shortcuts (asks first), rewriting or translating selected text. Higher AI limits than Basic.
+
+## Privacy
+
+No account needed in the Mac app. Speech-to-text runs on the Mac. Music, clipboard and calendar stay on the Mac. Questions Kiki cannot handle locally go to HeyKiki’s server, which uses OpenAI. Kiki’s spoken voice (Pro) uses Cartesia.
+
+## Pricing
+
+- Basic: $9/month or $86/year. No trial. No voice.
+- Pro: $14.99/month or $144/year. 7-day free trial. Voice in and out.
+- License key by email. Refunds: https://www.heykiki.lol/refunds
+
+## Pages
+
+- https://www.heykiki.lol/
+- https://www.heykiki.lol/features
+- https://www.heykiki.lol/pricing
+- https://www.heykiki.lol/faq
+- https://www.heykiki.lol/changelog
+- https://www.heykiki.lol/compare
+- https://www.heykiki.lol/privacy
+- https://www.heykiki.lol/terms
+- https://www.heykiki.lol/refunds
+- https://www.heykiki.lol/downloads/HeyKiki.dmg
+
+## Contact
+
+- Email: misbaansari444@gmail.com
+- X: https://x.com/Misbahtwts
+- GitHub: https://github.com/MisbahAnsar/heykiki

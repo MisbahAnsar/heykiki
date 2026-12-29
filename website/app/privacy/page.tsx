@@ -1,7 +1,12 @@
 import type { Metadata } from 'next'
 import { LegalPage } from '@/components/LegalPage'
+import { pageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = { title: 'Privacy', description: 'What HeyKiki collects, what stays on your Mac, and who else is involved.' }
+export const metadata: Metadata = pageMetadata({
+  title: 'Privacy',
+  description: 'What HeyKiki collects, what stays on your Mac, and who else is involved.',
+  path: '/privacy',
+})
 
 export default function Privacy() {
   return (
