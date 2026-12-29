@@ -277,14 +277,9 @@ final class IslandViewModel: ObservableObject {
         if inside {
             refreshAnswerDismiss()
             if presentation == .compact { withAnimation(expandAnimation) { presentation = .hovered } }
-            // Hover peeks. Click opens the command panel. Auto-expand stays for live activities only.
-            guard hasPlan(), prefs.expandOnHover, !suppressHoverExpandUntilExit, presentation != .expanded, activity != nil else { return }
-            let delay = max(0.05, prefs.hoverDelay)
-            hoverTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                guard !Task.isCancelled, let self, self.isHovering else { return }
-                self.expand(pinned: false, wantsKeyFocus: false)
-            }
+            // Hover peeks. Click opens the command panel.
+            // Timer, music, notices and Kiki stay in the closed notch.
+            guard !suppressHoverExpandUntilExit else { return }
         } else {
             suppressHoverExpandUntilExit = false
             isPressed = false

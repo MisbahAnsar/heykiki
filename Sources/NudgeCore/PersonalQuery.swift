@@ -77,7 +77,9 @@ public enum PersonalQuery: Equatable, Sendable {
         let upcoming = events.filter { !$0.isAllDay && !$0.isCanceled && !$0.isDeclined && $0.end > now }.sorted { $0.start < $1.start }
         guard let m = upcoming.first else { return "You have no more meetings coming up today or tomorrow." }
         if m.start <= now { return "Your next meeting is \(m.title), happening now." }
-        let dayWord = calendar.isDateInToday(m.start) ? "today " : (calendar.isDateInTomorrow(m.start) ? "tomorrow " : "")
+        // Day words are relative to `now`, not the wall clock, so callers (and tests) that pass a fixed `now` stay correct.
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        let dayWord = calendar.isDate(m.start, inSameDayAs: now) ? "today " : (calendar.isDate(m.start, inSameDayAs: tomorrow) ? "tomorrow " : "")
         return "Your next meeting is \(m.title), \(dayWord)at \(time(m.start))."
     }
 
