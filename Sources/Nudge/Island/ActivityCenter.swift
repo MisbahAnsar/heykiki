@@ -7,8 +7,9 @@ import NudgeCore
 final class ActivityCenter: ObservableObject {
     @Published private(set) var current: IslandActivity?
     @Published private(set) var assistantPhase: AssistantPhase = .idle
-    private(set) var media: NowPlaying?
-    private(set) var timer: FocusTimerState?
+    /// Published even when a timer outranks music, so the command panel can follow the live track.
+    @Published private(set) var media: NowPlaying?
+    @Published private(set) var timer: FocusTimerState?
     /// Notices queue up; only the first is eligible to show, and never while an AI session is active.
     private var queue: [(notice: IslandNotice, postedAt: Date)] = []
     private var notice: IslandNotice? { queue.first?.notice }

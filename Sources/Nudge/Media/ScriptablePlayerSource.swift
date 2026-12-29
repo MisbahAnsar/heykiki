@@ -223,8 +223,11 @@ class ScriptablePlayerSource: MediaSource {
                                                     subtitle: "System Settings › Privacy & Security › Automation",
                                                     tone: .warning, duration: 5)))
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                MainActor.assumeIsolated { self?.refresh() }
+            // Track changes and play/pause can land a moment after the verb returns.
+            for delay in [0.2, 0.55] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    MainActor.assumeIsolated { self?.refresh() }
+                }
             }
         }
     }

@@ -35,7 +35,10 @@ final class IslandViewModel: ObservableObject {
     @Published private(set) var expandedAnswerID: String?
     /// Click opened the command panel (hover only peeks).
     @Published var opensPanel = false
-    @Published var panelTab: CommandPanelTab = .ask
+    @Published var panelTab: CommandPanelTab = .commands
+    /// Live now-playing and timer for the command panel, even when the closed notch is showing something else.
+    @Published private(set) var nowPlaying: NowPlaying?
+    @Published private(set) var focusTimer: FocusTimerState?
     @Published var panelThinking = false
     @Published var panelAnswer = ""
     /// "Thinking…", or that she is looking at your screen or something up on the web.
@@ -96,6 +99,12 @@ final class IslandViewModel: ObservableObject {
             .store(in: &cancellables)
         activities.$current
             .sink { [weak self] a in self?.setActivity(a) }
+            .store(in: &cancellables)
+        activities.$media
+            .sink { [weak self] np in self?.nowPlaying = np }
+            .store(in: &cancellables)
+        activities.$timer
+            .sink { [weak self] t in self?.focusTimer = t }
             .store(in: &cancellables)
         // Developer previews (heykiki://dev/ai/preview/answer-*-all) press "Show more" on the open answer.
         NotificationCenter.default.publisher(for: Self.devShowMore)
@@ -335,9 +344,7 @@ final class IslandViewModel: ObservableObject {
             return
         }
         if hasPlan() {
-            if case .timer = activity { panelTab = .timer }
-            else if case .media = activity { panelTab = .music }
-            else { panelTab = .ask }
+            panelTab = .commands
             expand(pinned: true, wantsKeyFocus: true, panel: true)
         } else {
             onNeedsPlan()
@@ -347,7 +354,7 @@ final class IslandViewModel: ObservableObject {
     func toggleFromHotKey() {
         if presentation == .expanded { collapse(); return }
         if hasPlan() {
-            panelTab = .ask
+            panelTab = .commands
             expand(pinned: true, wantsKeyFocus: true, panel: true)
         } else {
             onNeedsPlan()

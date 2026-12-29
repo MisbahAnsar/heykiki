@@ -256,24 +256,33 @@ struct CommandPanelView: View {
 
     private var musicTab: some View {
         Group {
-            if let item = actions.nowPlaying() {
+            if let item = model.nowPlaying ?? actions.nowPlaying() {
                 HStack(spacing: 14) {
                     artwork(item)
+                        .id(item.trackKey)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                         Text(item.artist).font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.55)).lineLimit(1)
-                        HStack(spacing: 18) {
+                        HStack(spacing: 10) {
                             Button { actions.performMedia(.previous) } label: {
                                 Image(systemName: "backward.fill")
                             }
-                            Button { actions.performMedia(.togglePlayPause) } label: {
+                            .buttonStyle(IslandButtonStyle(diameter: 32))
+                            .accessibilityLabel("Previous track")
+                            Button {
+                                actions.performMedia(item.isPlaying ? .pause : .play)
+                            } label: {
                                 Image(systemName: item.isPlaying ? "pause.fill" : "play.fill")
                             }
+                            .buttonStyle(IslandButtonStyle(diameter: 36))
+                            .accessibilityLabel(item.isPlaying ? "Pause" : "Play")
                             Button { actions.performMedia(.next) } label: {
                                 Image(systemName: "forward.fill")
                             }
+                            .buttonStyle(IslandButtonStyle(diameter: 32))
+                            .accessibilityLabel("Next track")
                         }
-                        .font(.system(size: 14)).foregroundStyle(.white).buttonStyle(.plain).padding(.top, 6)
+                        .font(.system(size: 14)).foregroundStyle(.white).padding(.top, 6)
                     }
                     Spacer(minLength: 0)
                 }
@@ -306,32 +315,106 @@ struct CommandPanelView: View {
     }
 
     private var timerTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let t = actions.timer() {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(t.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white.opacity(0.6))
-                        Text(FocusTimerState.clock(t.remaining()))
-                            .font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                    }
-                    Spacer()
-                    Button(t.isRunning ? "Pause" : "Resume", action: actions.toggleTimer)
-                        .buttonStyle(KikiSecondaryButton(compact: true))
-                    Button("Stop", action: actions.stopTimer)
-                        .buttonStyle(KikiSecondaryButton(compact: true))
-                }
+        VStack(spacing: 14) {
+            if let t = model.focusTimer ?? actions.timer() {
+                timerRunningCard(t)
             } else {
-                Text("Start a focus timer").font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.5))
+                timerIdleHeader
             }
-            HStack(spacing: 8) {
-                ForEach(CommandPanelKeys.timerPresets, id: \.self) { m in
-                    Button("\(m) min") { actions.startTimer(m) }
-                        .buttonStyle(KikiSecondaryButton(compact: true))
-                }
-            }
+            timerPresets
             CustomTimerField { actions.startTimer($0) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var timerIdleHeader: some View {
+        VStack(spacing: 6) {
+            Text("TIMER")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .tracking(1.4)
+                .foregroundStyle(Color.white.opacity(0.42))
+            Text("25:00")
+                .font(.system(size: 44, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.92))
+            Text("Choose a length to start")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.4))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+        .padding(.bottom, 2)
+    }
+
+    private var timerPresets: some View {
+        HStack(spacing: 10) {
+            ForEach(CommandPanelKeys.timerPresets, id: \.self) { m in
+                Button { actions.startTimer(m) } label: {
+                    VStack(spacing: 1) {
+                        Text("\(m)")
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        Text("min")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.08))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Start \(m) minute timer")
+            }
+        }
+    }
+
+    private func timerRunningCard(_ t: FocusTimerState) -> some View {
+        VStack(spacing: 10) {
+            Text(t.isRunning ? t.title.uppercased() : "\(t.title.uppercased())  ·  PAUSED")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .tracking(1.3)
+                .foregroundStyle(t.tint)
+            TimelineView(.periodic(from: .now, by: t.isRunning ? 0.25 : 3600)) { ctx in
+                VStack(spacing: 10) {
+                    Text(FocusTimerState.clock(t.remaining(at: ctx.date)))
+                        .font(.system(size: 44, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.12))
+                            Capsule()
+                                .fill(t.tint)
+                                .frame(width: max(6, g.size.width * t.progress(at: ctx.date)))
+                        }
+                    }
+                    .frame(height: 4)
+                    .padding(.horizontal, 28)
+                }
+            }
+            HStack(spacing: 18) {
+                Button(action: actions.toggleTimer) {
+                    Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .buttonStyle(IslandButtonStyle(diameter: 40))
+                .accessibilityLabel(t.isRunning ? "Pause timer" : "Resume timer")
+                Button(action: actions.stopTimer) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(IslandButtonStyle(diameter: 40))
+                .accessibilityLabel("Stop timer")
+            }
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 
     private var savedTab: some View {
@@ -485,19 +568,29 @@ private struct CustomTimerField: View {
     @LocalState private var problem: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                TextField("Minutes", text: $minutes)
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.4))
+                TextField("Custom minutes", text: $minutes)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
-                    .frame(width: 72)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .onSubmit(submit)
                     .onChange(of: minutes) { _, _ in problem = nil }
                 Button("Start", action: submit)
-                    .buttonStyle(KikiSecondaryButton(compact: true))
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(Capsule().fill(Color.white))
             }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8))
             // Never a silent no: say why the timer didn't start.
             if let problem {
                 Text(problem).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.orange)
