@@ -22,8 +22,16 @@ const instrument = Instrument_Serif({
 
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' })
 
+const previewImage = {
+  url: '/og-heykiki.png',
+  type: 'image/png',
+  width: 1200,
+  height: 630,
+  alt: 'meet heykiki — a tiny ghost in your notch that runs your mac’s day.',
+}
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://heykiki.lol'),
+  metadataBase: new URL('https://www.heykiki.lol'),
   title: {
     default: 'HeyKiki - a tiny ghost in your notch that runs your Mac’s day',
     template: '%s · HeyKiki',
@@ -33,15 +41,16 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'HeyKiki - a tiny ghost in your notch',
     description: 'A Dynamic Island for your Mac. Music, timers, meetings and Kiki, a voice that talks back.',
-    url: 'https://heykiki.lol',
+    url: 'https://www.heykiki.lol',
     siteName: 'HeyKiki',
     type: 'website',
-    images: [{ url: '/sky/hero.jpg', width: 2400, height: 1500, alt: 'A bright sky over green hills' }],
+    images: [previewImage],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'HeyKiki - a tiny ghost in your notch',
     description: 'A Dynamic Island for your Mac, with a voice that talks back.',
+    images: [previewImage],
   },
   icons: { icon: '/favicon.svg' },
 }
