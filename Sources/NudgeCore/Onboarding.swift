@@ -45,7 +45,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         case .microphone: return "Only while you hold ⌃Space or after you tap the mic. Nothing is recorded."
         case .accessibility:
             if #available(macOS 27.3, *) {
-                return "Choose the apps Kiki may use. She needs that to read text you select, point at a button, type when you ask, and send media keys. You do not need Override System Protections."
+                return "Allow opens System Settings. Add HeyKiki, tap Choose Apps, and pick the apps Kiki may use. You do not need Override System Protections."
             }
             return "Media keys for web players, reading text you select when you ask Kiki about it, and finding the button you ask her to point at."
         case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."

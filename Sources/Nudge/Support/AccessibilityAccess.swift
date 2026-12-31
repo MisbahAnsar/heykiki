@@ -2,9 +2,9 @@ import AppKit
 import ApplicationServices
 import NudgeCore
 
-/// Accessibility on macOS 27.3 and later is per app. Asking without a target, or asking to post events to every
-/// app, opens “Choose Apps … to Control” and pushes people toward Override System Protections. HeyKiki asks only
-/// for the app a feature is about, and otherwise opens Settings so the user can Choose Apps.
+/// On macOS 27.3 and later, a prompt call lists HeyKiki under Recently Requested, and adding it from that
+/// menu opens “Choose Apps … to Control”. Allow opens System Settings and does not call that prompt.
+/// On the dialog, Choose Apps is enough. Override System Protections is not required.
 @MainActor
 enum AccessibilityAccess {
     static var settingsURL: URL { PermissionKind.accessibility.settingsURL }
@@ -26,16 +26,10 @@ enum AccessibilityAccess {
         canControl(bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
     }
 
-    /// Ask only for `bundleID`. Never asks to control every app.
+    /// Open the settings page. On 27.3 and later this does not call the prompt API, so HeyKiki is not
+    /// added to Recently Requested. The user adds the app and taps Choose Apps.
     static func request(bundleID: String?) {
         if #available(macOS 27.3, *) {
-            if let bundleID, !bundleID.isEmpty {
-                let options: [String: Any] = [
-                    kAXTrustedCheckOptionTargetBundleIdentifier as String: bundleID,
-                    kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true,
-                ]
-                _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
-            }
             openSettings()
             return
         }

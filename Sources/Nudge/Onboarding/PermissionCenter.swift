@@ -179,8 +179,8 @@ final class PermissionCenter: ObservableObject {
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
             }
         case .accessibility:
-            // On macOS 27.3 this opens System & App Protection Override. The user chooses apps; HeyKiki never
-            // asks to override system protections for every app.
+            // Opens System & App Protection Override. Does not call the prompt that lists HeyKiki
+            // under Recently Requested. The user adds the app and taps Choose Apps.
             AccessibilityAccess.request(bundleID: nil)
         case .microphone:
             AVCaptureDevice.requestAccess(for: .audio) { _ in
