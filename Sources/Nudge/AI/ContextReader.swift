@@ -33,12 +33,11 @@ enum ContextReader {
         return nil
     }
 
-    static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
+    static var accessibilityTrusted: Bool { AccessibilityAccess.isTrusted }
 
-    /// Shows the system Accessibility prompt (only when the user asks to explain a selection).
-    static func promptForAccessibility() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+    /// Asks only for the app in front. Never asks to control every app.
+    static func promptForAccessibility(bundleID: String? = nil) {
+        AccessibilityAccess.request(bundleID: bundleID)
     }
 
     enum SelectionResult { case text(String), empty, notTrusted, unsupported }
@@ -73,7 +72,7 @@ enum ContextReader {
 
     /// AXSelectedText of the focused element in `pid` (the app that was in front when HeyKiki was invoked).
     static func selectedText(pid: pid_t) -> SelectionResult {
-        guard AXIsProcessTrusted() else { return .notTrusted }
+        guard AccessibilityAccess.canControl(pid: pid) else { return .notTrusted }
         if devSkipAX { return .unsupported }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1.0)
@@ -95,6 +94,6 @@ enum ContextReader {
     }
 
     static func openAccessibilitySettings() {
-        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(u) }
+        AccessibilityAccess.openSettings()
     }
 }

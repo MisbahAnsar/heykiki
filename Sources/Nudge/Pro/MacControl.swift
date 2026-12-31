@@ -9,7 +9,7 @@ enum MacControlError: Error, CustomStringConvertible {
         case .appNotFound(let n): return "I couldn't find an app called “\(n)”."
         case .volumeFailed: return "I couldn't change the volume on this output."
         case .playerWouldNot(let n, let v): return "I told \(n) to \(v), but it didn't. Allow HeyKiki to control \(n) in System Settings › Privacy & Security › Automation."
-        case .noPermission: return "I need Accessibility permission to type and press keys. Allow HeyKiki in System Settings › Privacy & Security › Accessibility."
+        case .noPermission: return "I need access to that app to type and press keys. Choose it for HeyKiki in System Settings. Override System Protections is not required."
         case .nothingFrontmost: return "I couldn't tell which app to use. Open it first, then ask again."
         case .songNotFound(let q): return "I couldn't start “\(q)”. I've opened the search so you can pick it."
         case .shortcutNotFound(let n): return "I couldn't find a Shortcut called “\(n)”. Open the Shortcuts app to check its name."

@@ -197,8 +197,8 @@ extension AISessionController {
                 guard !text.isEmpty else { throw StepFailure(message: "I don't have anything to type yet. Ask me something first, or tell me what to type (“type hello world”).", recoverable: false) }
                 guard let front = s.front ?? ContextReader.frontApp() else { throw StepFailure(message: "I couldn't tell which app to type into. Click the field first, then ask again.", recoverable: true) }
                 guard TextInjector.paste(text, intoApp: front.pid) else {
-                    MediaKeys.requestPermissionOnce()
-                    throw StepFailure(message: "HeyKiki needs Accessibility access to type for you. Allow it in System Settings › Privacy & Security › Accessibility, then try again.", recoverable: true)
+                    AccessibilityAccess.request(bundleID: front.bundleID)
+                    throw StepFailure(message: "HeyKiki needs access to \(front.name) to type for you. Choose \(front.name) in System Settings, then try again.", recoverable: true)
                 }
                 s.data.result = AIResult(title: "Typed into \(front.name)", body: text)
                 s.data.spoken = "Done."
@@ -250,10 +250,13 @@ extension AISessionController {
                     let ask = ApprovalRequest(kind: .replaceText, stepID: "apply", title: "Replace your text?", subject: appName,
                                               explanation: "This replaces the selected text in \(appName) with the version below. ⌘Z undoes it.", diff: diff, payload: result)
                     guard try await s.awaitApproval(ask) else { throw Aborted() }
-                    guard let front = s.front ?? ContextReader.frontApp(), TextInjector.paste(result, intoApp: front.pid) else {
-                        throw StepFailure(message: "HeyKiki needs Accessibility access to replace text. Allow it in System Settings › Privacy & Security › Accessibility, then try again.", recoverable: true)
+                    let target = s.front ?? ContextReader.frontApp()
+                    guard let target, TextInjector.paste(result, intoApp: target.pid) else {
+                        AccessibilityAccess.request(bundleID: target?.bundleID)
+                        let name = target?.name ?? "that app"
+                        throw StepFailure(message: "HeyKiki needs access to \(name) to replace text. Choose \(name) in System Settings, then try again.", recoverable: true)
                     }
-                    s.data.result = AIResult(title: "Replaced in \(front.name)", body: result)
+                    s.data.result = AIResult(title: "Replaced in \(target.name)", body: result)
                     s.data.spoken = "Done. ⌘Z undoes it."
                     return "Replaced"
                 } else {

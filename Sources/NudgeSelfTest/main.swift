@@ -388,6 +388,9 @@ do {
           && PermissionState.granted.action == .none && PermissionState.needsAppRunning.action == .openSettings, "permissions: button actions")
     check(PermissionKind.allCases.allSatisfy { $0.settingsURL.scheme == "x-apple.systempreferences" && !$0.reason.isEmpty }, "permissions: settings panes + reasons")
     check(PermissionKind.calendar.settingsURL.absoluteString.hasSuffix("Privacy_Calendars"), "permissions: calendar pane")
+    check(PermissionKind.accessibility.reason.contains("Choose"), "permissions: app access asks to choose apps")
+    check(!PermissionKind.accessibility.reason.contains("Override System Protections") || PermissionKind.accessibility.reason.contains("do not need"),
+          "permissions: app access does not ask to override the Mac")
 
     check(BluetoothLogic.symbol(name: "Misbah's AirPods Pro", major: BluetoothLogic.majorAudio, minor: 6) == "airpodspro", "bt: airpods pro symbol")
     check(BluetoothLogic.symbol(name: "WH-1000XM5", major: BluetoothLogic.majorAudio, minor: 6) == "headphones", "bt: headphones by class")

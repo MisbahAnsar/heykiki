@@ -81,7 +81,7 @@ enum PointFinder {
 
     @MainActor
     private static func search(_ ask: PointRequest, app: ContextReader.FrontApp?) async -> Outcome {
-        guard AXIsProcessTrusted() else { return .miss(.notTrusted, nil) }
+        guard AccessibilityAccess.canControl(bundleID: app?.bundleID) else { return .miss(.notTrusted, nil) }
         let mainHeight = NSScreen.screens.first?.frame.maxY ?? 0
         let screenArea = NSScreen.main?.frame ?? NSScreen.screens.first?.frame ?? CGRect(x: 0, y: 0, width: 1512, height: 982)
         guard let target = ask.target else {

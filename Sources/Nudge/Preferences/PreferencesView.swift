@@ -262,7 +262,7 @@ private struct PermissionsTab: View {
                 HStack(spacing: 16) {
                     KikiGhost(size: 48, style: .tile)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Tap Allow and macOS shows its own prompt. Skip any row and continue — you can come back here any time. Status refreshes when you return from System Settings.")
+                        Text("Tap Allow for each row. For app access, choose the apps Kiki may use. You do not need Override System Protections. Skip any row and continue — you can come back here any time.")
                             .kfont(12.5).foregroundStyle(Kiki.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                         KikiPermissionProgress(granted: granted, total: kinds.count)
@@ -341,11 +341,11 @@ private struct MediaTab: View {
                 LabeledContent("Brave JavaScript") { Text(jsStatus).foregroundStyle(.secondary) }
                 LabeledContent("Media keys") {
                     HStack {
-                        Text(MediaKeys.hasPermission ? "Allowed" : "Needs Accessibility").foregroundStyle(.secondary)
+                        Text(MediaKeys.hasPermission ? "Allowed" : "Needs app access").foregroundStyle(.secondary)
                             .fixedSize()
                         if !MediaKeys.hasPermission {
                             Button("Grant…") {
-                                if !MediaKeys.requestPermissionOnce() { MediaKeys.openAccessibilitySettings() }
+                                if !MediaKeys.requestPermissionOnce() { AccessibilityAccess.request(bundleID: PermissionCenter.braveID) }
                             }
                         }
                     }
@@ -355,7 +355,7 @@ private struct MediaTab: View {
                     Label(hint, systemImage: "exclamationmark.triangle.fill")
                         .kfont(10).foregroundStyle(.orange)
                 }
-                Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, HeyKiki clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs HeyKiki in System Settings › Privacy & Security › Accessibility and goes to whatever macOS considers the current player.")
+                Text("Play/pause/skip: with Brave › View › Developer › Allow JavaScript from Apple Events turned on, HeyKiki clicks the web player's own buttons in that tab (and reads its artwork and progress). Otherwise it sends system media keys, which needs Brave chosen for HeyKiki in System Settings. Choose Apps is enough; Override System Protections is not required.")
                     .kfont(10).foregroundStyle(.secondary)
                 Toggle("Look up album artwork", isOn: $prefs.artworkLookup)
                 Text("For Apple Music, and when the Brave tab only shows \u{201C}Track \u{2022} Artist\u{201D}, HeyKiki looks the cover up with Apple's public iTunes Search. Only the song title and artist are sent to Apple, once per song; results are cached on this Mac.")

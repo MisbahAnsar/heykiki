@@ -4,30 +4,23 @@ import ApplicationServices
 /// System media keys (the same events as the F7/F8/F9 keys). macOS routes them to the app that
 /// currently owns "Now Playing" (e.g. Brave playing open.spotify.com).
 ///
-/// Posting synthetic key events requires the Accessibility / "post events" permission. Without it
-/// macOS silently drops the events, so we check first and ask at most once per launch.
+/// Posting synthetic key events requires Accessibility / post-event access. Without it macOS drops the
+/// events. HeyKiki never asks for access to every app from here: that is the Override System Protections dialog.
 @MainActor
 enum MediaKeys {
     // NX_KEYTYPE_* from IOKit/hidsystem/ev_keymap.h
     static let play: Int32 = 16, fast: Int32 = 19, rewind: Int32 = 20
 
-    static var hasPermission: Bool { CGPreflightPostEventAccess() || AXIsProcessTrusted() }
+    static var hasPermission: Bool { CGPreflightPostEventAccess() || AccessibilityAccess.isTrusted }
 
-    private static var askedThisLaunch = false
-
-    /// Shows the system prompt (adds HeyKiki to Settings › Privacy & Security › Accessibility) once per launch.
+    /// True when media keys can be sent. Does not show the all-apps override prompt.
     @discardableResult
     static func requestPermissionOnce() -> Bool {
-        if hasPermission { return true }
-        guard !askedThisLaunch else { return false }
-        askedThisLaunch = true
-        return CGRequestPostEventAccess()
+        hasPermission
     }
 
     static func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        AccessibilityAccess.openSettings()
     }
 
     /// Returns false when the event could not be delivered because permission is missing.

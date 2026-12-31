@@ -107,8 +107,8 @@ extension AISessionController {
                 case .text(let t): ctx.selectedText = t
                 case .notTrusted:
                     if kind == .explainSelection {
-                        ContextReader.promptForAccessibility()
-                        throw StepFailure(message: "HeyKiki needs Accessibility access to read selected text. Allow HeyKiki in System Settings › Privacy & Security › Accessibility, then press Retry - or copy the text and say “explain what I copied”.", recoverable: true)
+                        ContextReader.promptForAccessibility(bundleID: front?.bundleID)
+                        throw StepFailure(message: "HeyKiki needs access to \(app) to read selected text. Choose \(app) in System Settings, then press Retry — or copy the text and say “explain what I copied”.", recoverable: true)
                     }
                 case .empty, .unsupported:
                     if kind == .explainSelection {

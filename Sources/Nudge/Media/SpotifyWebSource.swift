@@ -27,7 +27,7 @@ final class SpotifyWebSource: MediaSource {
     static var lastControlPath: ControlPath = .none
     /// One line telling the user exactly what to enable; nil while controls work.
     static var controlHint: String?
-    static let hintEnableSomething = "Enable Brave › View › Developer › Allow JavaScript from Apple Events, or allow HeyKiki in Settings › Privacy & Security › Accessibility"
+    static let hintEnableSomething = "Enable Brave › View › Developer › Allow JavaScript from Apple Events, or choose Brave for HeyKiki in System Settings"
     static let hintKeysIgnored = "Brave ignored the media key. Enable Brave › View › Developer › Allow JavaScript from Apple Events"
 
     let name = "Spotify Web"
@@ -424,7 +424,6 @@ final class SpotifyWebSource: MediaSource {
         if MediaKeys.send(key) {
             pending = Pending(playing: wantPlaying, fromTrack: fromTrack, deadline: deadline, path: .mediaKeys)
         } else {
-            MediaKeys.requestPermissionOnce()
             // Neither path can reach the tab: revert right away (next poll) and say what to enable.
             pending = nil
             controlFailed(.unavailable)

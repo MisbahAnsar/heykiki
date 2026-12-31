@@ -442,7 +442,7 @@ public enum PointAnswer {
     public static func miss(_ m: Miss) -> String {
         switch m {
         case .notTrusted:
-            return "I need Accessibility access to point at things. Turn on HeyKiki in System Settings › Privacy & Security › Accessibility."
+            return "I need access to that app to point at things. Choose it for HeyKiki in System Settings. Override System Protections is not required."
         case .noApp: return "I couldn't tell which app you're in, so I can't point at anything."
         case .nothingExposed(let app): return "\(app) doesn't show its buttons to other apps, so I can't point at them."
         case .notFound(let target, let role, let app):

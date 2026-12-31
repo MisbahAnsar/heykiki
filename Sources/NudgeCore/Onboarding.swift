@@ -10,7 +10,9 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .microphone: return "Microphone"
-        case .accessibility: return "Accessibility"
+        case .accessibility:
+            if #available(macOS 27.3, *) { return "App access" }
+            return "Accessibility"
         case .automationSpotify: return "Control Spotify"
         case .automationMusic: return "Control Apple Music"
         case .automationBrave: return "Read Spotify in Brave"
@@ -41,7 +43,11 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var reason: String {
         switch self {
         case .microphone: return "Only while you hold ⌃Space or after you tap the mic. Nothing is recorded."
-        case .accessibility: return "Media keys for web players, reading text you select when you ask Kiki about it, and finding the button you ask her to point at."
+        case .accessibility:
+            if #available(macOS 27.3, *) {
+                return "Choose the apps Kiki may use. She needs that to read text you select, point at a button, type when you ask, and send media keys. You do not need Override System Protections."
+            }
+            return "Media keys for web players, reading text you select when you ask Kiki about it, and finding the button you ask her to point at."
         case .automationSpotify: return "Shows what's playing and lets the Island play, pause and skip. No Spotify login."
         case .automationMusic: return "Shows what's playing in the Music app and lets the Island play, pause and skip."
         case .automationBrave: return "Reads the open.spotify.com tab title in Brave, and the page you ask about. No extension, never opens Brave."
@@ -57,7 +63,11 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
     public var withoutIt: String {
         switch self {
         case .microphone: return "Without it you can still type to Kiki; talking to her and hands-free \u{201C}Hey Kiki\u{201D} are off."
-        case .accessibility: return "Without it media keys for web players, \u{201C}explain this selection\u{201D} and pointing at buttons don't work."
+        case .accessibility:
+            if #available(macOS 27.3, *) {
+                return "Without it, Kiki can't read that app's selection, point at its buttons, or type there. Spotify and Apple Music still work."
+            }
+            return "Without it media keys for web players, \u{201C}explain this selection\u{201D} and pointing at buttons don't work."
         case .automationSpotify: return "Without it the Island can't see or control the Spotify app."
         case .automationMusic: return "Without it the Island can't see or control the Music app."
         case .automationBrave: return "Without it Spotify playing in Brave won't show up."
@@ -90,7 +100,11 @@ public enum PermissionKind: String, CaseIterable, Sendable, Identifiable {
         let anchor: String
         switch self {
         case .automationSpotify, .automationMusic, .automationBrave: anchor = "Privacy_Automation"
-        case .accessibility: anchor = "Privacy_Accessibility"
+        case .accessibility:
+            if #available(macOS 27.3, *) {
+                return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!
+            }
+            anchor = "Privacy_Accessibility"
         case .microphone: anchor = "Privacy_Microphone"
         case .speech: anchor = "Privacy_SpeechRecognition"
         case .calendar: anchor = "Privacy_Calendars"

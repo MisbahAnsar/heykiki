@@ -61,7 +61,7 @@ final class PermissionCenter: ObservableObject {
 
     func refresh() {
         var s = states
-        s[.accessibility] = AXIsProcessTrusted() ? .granted : .notDetermined
+        s[.accessibility] = AccessibilityAccess.isTrusted ? .granted : .notDetermined
         s[.microphone] = Self.map(AVCaptureDevice.authorizationStatus(for: .audio))
         s[.speech] = Self.map(SFSpeechRecognizer.authorizationStatus())
         s[.calendar] = CalendarAccess.current
@@ -179,9 +179,9 @@ final class PermissionCenter: ObservableObject {
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }
             }
         case .accessibility:
-            ContextReader.promptForAccessibility()
-            // The prompt only offers "Open System Settings"; take the user straight there too.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSWorkspace.shared.open(kind.settingsURL) }
+            // On macOS 27.3 this opens System & App Protection Override. The user chooses apps; HeyKiki never
+            // asks to override system protections for every app.
+            AccessibilityAccess.request(bundleID: nil)
         case .microphone:
             AVCaptureDevice.requestAccess(for: .audio) { _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.refresh() } }

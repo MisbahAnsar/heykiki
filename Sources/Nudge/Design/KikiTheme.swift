@@ -358,7 +358,9 @@ extension PermissionKind {
     var paneName: String {
         switch self {
         case .automationSpotify, .automationMusic, .automationBrave: return "Automation"
-        case .accessibility: return "Accessibility"
+        case .accessibility:
+            if #available(macOS 27.3, *) { return "System & App Protection Override" }
+            return "Accessibility"
         case .microphone: return "Microphone"
         case .speech: return "Speech Recognition"
         case .calendar: return "Calendars"
@@ -384,7 +386,11 @@ extension PermissionKind {
         case .denied: return "It's switched off for HeyKiki in System Settings › Privacy & Security › \(paneName). Flip it on there."
         case .needsAppRunning: return "Open \(targetAppName ?? "the app") once, then tap Allow here."
         case .unavailable: return "\(targetAppName ?? "This app") isn't installed on this Mac, so nothing is needed."
-        case .notDetermined where self == .accessibility: return "macOS opens Privacy & Security › Accessibility. Switch HeyKiki on there."
+        case .notDetermined where self == .accessibility:
+            if #available(macOS 27.3, *) {
+                return "System Settings opens. Add HeyKiki, tap Choose Apps, and pick the apps Kiki may use. You do not need Override System Protections."
+            }
+            return "macOS opens Privacy & Security › Accessibility. Switch HeyKiki on there."
         case .notDetermined where self == .screenRecording: return "Switch HeyKiki on under Screen Recording. macOS may ask you to reopen it."
         default: return nil
         }

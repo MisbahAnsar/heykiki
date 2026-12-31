@@ -169,7 +169,7 @@ private func pointAnswerTests() {
     check(PointAnswer.found(c("AXCheckBox", title: "Dark Mode"), explain: false, app: nil).contains("“Dark Mode” checkbox"), "answer: kind of control")
     check(PointAnswer.found(c("AXImage"), explain: false, app: nil) == "Here it is: that control. I've circled it.", "answer: unnamed")
     check(PointAnswer.found(c("AXButton", title: String(repeating: "x", count: 90)), explain: false, app: nil).contains("…"), "answer: long names are cut")
-    check(PointAnswer.miss(.notTrusted).contains("Accessibility"), "answer: needs Accessibility")
+    check(PointAnswer.miss(.notTrusted).contains("Choose it for HeyKiki"), "answer: needs the chosen app")
     check(PointAnswer.miss(.nothingExposed(app: "Figma")) == "Figma doesn't show its buttons to other apps, so I can't point at them.", "answer: nothing exposed")
     check(PointAnswer.miss(.notFound(target: "export", role: nil, app: "Safari")) == "I couldn't find “export” in Safari's windows, so I'm not pointing at anything.", "answer: not found")
     check(PointAnswer.miss(.nothingUnderPointer).contains("pointer"), "answer: nothing under the pointer")

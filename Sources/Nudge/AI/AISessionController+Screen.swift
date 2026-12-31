@@ -176,7 +176,7 @@ extension AISessionController {
     func insertAnswer() -> Bool {
         guard let text = shownAnswer, let app = answerApp ?? ContextReader.frontApp() else { return false }
         if TextInjector.paste(Followups.copyable(text), intoApp: app.pid) { return true }
-        MediaKeys.requestPermissionOnce()
+        AccessibilityAccess.request(bundleID: app.bundleID)
         return false
     }
 

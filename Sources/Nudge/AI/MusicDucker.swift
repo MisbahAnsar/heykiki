@@ -100,8 +100,7 @@ final class MusicDucker {
     func pauseOtherApps() {
         guard !pausedWithKey, !pausedViaNotch, !notchIsPlaying(), Date() >= keyHandsOffUntil else { return }
         guard OtherAudio.canPauseWithKey(playing: SpeakerAudio.playing) else { return }
-        if !MediaKeys.hasPermission { MediaKeys.requestPermissionOnce() }
-        guard MediaKeys.send(MediaKeys.play) else { return }
+        guard MediaKeys.hasPermission, MediaKeys.send(MediaKeys.play) else { return }
         pausedWithKey = true
         Log.app.info("Paused other audio with the play/pause key")
         // If macOS gave the key to an idle Spotify or Music instead, it just started playing: stop it again.
