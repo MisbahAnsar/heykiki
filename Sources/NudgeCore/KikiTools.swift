@@ -154,6 +154,7 @@ public enum KikiTool {
                 if v == ActionClauseParser.unmute { return "Unmuted." }
                 return v == nil ? "Muted." : "Volume set to \(v!) percent."
             case .openApp(let n): return "Opened \(n)."
+            case .quitApp(let n): return "Closed \(n)."
             case .playMusic(let q, _):
                 if q.lowercased().contains("upbeat") || q.lowercased().contains("happy") { return "Playing something cheerful." }
                 return "Playing \(q)."

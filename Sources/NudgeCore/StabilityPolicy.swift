@@ -12,15 +12,55 @@ public enum StabilityPolicy {
         public init(id: UInt32, isBuiltIn: Bool, frame: CGRect) { self.id = id; self.isBuiltIn = isBuiltIn; self.frame = frame }
     }
 
-    public enum DisplayPreference: Sendable { case builtIn, primary }
+    public enum DisplayPreference: Equatable, Sendable {
+        case builtIn
+        /// Legacy saved value: the menu-bar display (`screens[0]`).
+        case primary
+        /// The first connected display that is not the Mac's built-in screen.
+        case external
+        /// A specific display, by `CGDirectDisplayID`.
+        case display(UInt32)
+    }
+
+    /// Saved Settings value → placement preference. `primary` is the old "Primary display" choice and now means
+    /// the external monitor, which is what that label failed to do when the Mac itself was the main display.
+    public static func preference(fromSaved raw: String?) -> DisplayPreference {
+        switch raw {
+        case "external", "primary": return .external
+        case let value? where value.hasPrefix("external:"):
+            if let id = UInt32(value.dropFirst("external:".count)) { return .display(id) }
+            return .external
+        default: return .builtIn
+        }
+    }
+
+    /// True when both the Mac's own display and at least one other display are connected, so Settings can offer a choice.
+    public static func canChooseDisplay(_ screens: [Screen]) -> Bool {
+        screens.contains(where: \.isBuiltIn) && screens.contains(where: { !$0.isBuiltIn })
+    }
 
     /// Index of the screen the Island belongs on. `screens[0]` is the primary (menu bar) display, as in
-    /// `NSScreen.screens`. Built-in preferred but closed (clamshell) or absent: the primary display. No screens
-    /// at all (mid-reconfiguration, all displays asleep): nil, and the caller waits for the next change.
+    /// `NSScreen.screens`. Built-in preferred but closed (clamshell) or absent: the primary display. External
+    /// preferred but unplugged: the built-in display. No screens at all (mid-reconfiguration, all displays
+    /// asleep): nil, and the caller waits for the next change.
     public static func targetScreenIndex(_ screens: [Screen], preference: DisplayPreference) -> Int? {
         guard !screens.isEmpty else { return nil }
-        if preference == .builtIn, let i = screens.firstIndex(where: \.isBuiltIn) { return i }
-        return 0
+        switch preference {
+        case .builtIn:
+            if let i = screens.firstIndex(where: \.isBuiltIn) { return i }
+            return 0
+        case .primary:
+            return 0
+        case .external:
+            if let i = screens.firstIndex(where: { !$0.isBuiltIn }) { return i }
+            if let i = screens.firstIndex(where: \.isBuiltIn) { return i }
+            return 0
+        case .display(let id):
+            if let i = screens.firstIndex(where: { $0.id == id }) { return i }
+            if let i = screens.firstIndex(where: { !$0.isBuiltIn }) { return i }
+            if let i = screens.firstIndex(where: \.isBuiltIn) { return i }
+            return 0
+        }
     }
 
     /// Keeps a top-centred window fully on its screen horizontally (a large horizontal offset set on a wide display

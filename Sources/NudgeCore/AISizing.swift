@@ -125,6 +125,6 @@ public enum AIIslandFollow {
         return now == .completed || now == .failed || now == .needsApproval
     }
 
-    /// After the answer card starts opening, wait this long before Kiki's voice so the reply is on screen first.
-    public static let speakAfterOpen: TimeInterval = 0.20
+    /// Voice starts with the answer. The card opens on the same beat, so speech is not held back.
+    public static let speakAfterOpen: TimeInterval = 0
 }

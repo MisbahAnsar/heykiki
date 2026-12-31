@@ -142,10 +142,10 @@ final class IslandController {
         return StabilityPolicy.Screen(id: id, isBuiltIn: id != 0 && CGDisplayIsBuiltin(id) != 0, frame: s.frame)
     }
 
-    /// Built-in display when preferred and open, otherwise the primary (menu bar) display; nil while there is none.
+    /// This Mac, the chosen external monitor, or a fallback when that display is gone; nil while there is none.
     private func targetScreen() -> NSScreen? {
         let screens = NSScreen.screens
-        let pref: StabilityPolicy.DisplayPreference = prefs.display == .builtIn ? .builtIn : .primary
+        let pref = StabilityPolicy.preference(fromSaved: prefs.display.rawValue)
         guard let i = StabilityPolicy.targetScreenIndex(screens.map(Self.describe), preference: pref) else { return nil }
         return screens[i]
     }

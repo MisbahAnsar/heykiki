@@ -79,6 +79,23 @@ private func stabilityPolicyTests() {
     check(StabilityPolicy.targetScreenIndex([external], preference: .builtIn) == 0, "placement: clamshell falls back to the primary")
     check(StabilityPolicy.targetScreenIndex([], preference: .builtIn) == nil, "placement: no screens, wait")
     check(StabilityPolicy.targetScreenIndex([builtIn], preference: .primary) == 0, "placement: laptop alone")
+    check(StabilityPolicy.targetScreenIndex([builtIn, external], preference: .external) == 1, "placement: external monitor when the Mac is main")
+    check(StabilityPolicy.targetScreenIndex([external, builtIn], preference: .external) == 0, "placement: external monitor when it is listed first")
+    check(StabilityPolicy.targetScreenIndex([builtIn], preference: .external) == 0, "placement: external unplugged falls back to the Mac")
+    check(StabilityPolicy.targetScreenIndex([external], preference: .external) == 0, "placement: clamshell keeps the external monitor")
+    let second = StabilityPolicy.Screen(id: 3, isBuiltIn: false, frame: CGRect(x: 4072, y: 0, width: 1920, height: 1080))
+    check(StabilityPolicy.targetScreenIndex([builtIn, external, second], preference: .display(3)) == 2, "placement: named external monitor")
+    check(StabilityPolicy.targetScreenIndex([builtIn, external], preference: .display(3)) == 1, "placement: missing named monitor falls back to the remaining external")
+    check(StabilityPolicy.targetScreenIndex([builtIn], preference: .display(3)) == 0, "placement: missing named monitor falls back to the Mac")
+    check(StabilityPolicy.canChooseDisplay([builtIn, external]), "placement: picker when Mac and monitor are both connected")
+    check(!StabilityPolicy.canChooseDisplay([builtIn]) && !StabilityPolicy.canChooseDisplay([external]),
+          "placement: no picker with only one kind of display")
+    check(StabilityPolicy.preference(fromSaved: "builtIn") == .builtIn, "placement: saved This Mac")
+    check(StabilityPolicy.preference(fromSaved: "external") == .external && StabilityPolicy.preference(fromSaved: "primary") == .external,
+          "placement: saved external, including the old Primary display value")
+    check(StabilityPolicy.preference(fromSaved: "external:2") == .display(2), "placement: saved named monitor")
+    check(StabilityPolicy.preference(fromSaved: nil) == .builtIn && StabilityPolicy.preference(fromSaved: "nope") == .builtIn,
+          "placement: unknown saved display stays on the Mac")
     let w: CGFloat = 760
     check(StabilityPolicy.clampedOriginX(376, width: w, screen: builtIn.frame) == 376, "placement: centred stays")
     check(StabilityPolicy.clampedOriginX(1200, width: w, screen: builtIn.frame) == 1512 - 760, "placement: right overflow clamped")

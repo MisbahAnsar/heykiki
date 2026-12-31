@@ -43,6 +43,8 @@ final class AISessionController: ObservableObject {
     var onShelfRequest: ((ShelfRequest) -> String)?
     /// Meetings on a day, from the Calendar watcher (set by the app). Nil when the app didn't connect it.
     var meetingsProvider: ((Date) -> [MeetingCandidate])?
+    /// Current track, for "what's playing?".
+    var nowPlaying: () -> NowPlaying? = { nil }
     private var reactionEngine = KikiReactionEngine()
     var onReaction: ((KikiReaction) -> Void)?
     /// True when the current request was spoken (not typed): chat answers are then spoken back.
@@ -88,6 +90,8 @@ final class AISessionController: ObservableObject {
         var keepLast = false
         /// This request started or resumed music, so her reply ends the conversation.
         var startedMusic = false
+        /// An app was opened or closed, so the audio route may still be settling.
+        var changedApp = false
         /// The text to transform was selected in the front app (so it can be replaced in place).
         var fromSelection = false
         /// Said before the answer: why Kiki couldn't do the part of the request that needed this Mac.
@@ -141,8 +145,11 @@ final class AISessionController: ObservableObject {
                 followUpListenArmed = true
                 followUpAsks = false
                 HandsFreeCoordinator.shared?.holdMicForReply()
+                pro?.prepareVoice(line)
                 Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+                    if AIIslandFollow.speakAfterOpen > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+                    }
                     guard let self, self.snapshot.stage == .failed else { return }
                     self.pro?.say(line)
                 }
@@ -221,6 +228,7 @@ final class AISessionController: ObservableObject {
         send(.startListening(activeApp: front?.name))
         onNeedsAttention?()
         warmConnections()
+        if let line = QuickAnswer.answer("what time is it") { pro?.prepareVoice(line) }
         if prefs.pauseMusicWhileTalking { ducker.pause() }
     }
 
@@ -228,9 +236,13 @@ final class AISessionController: ObservableObject {
     func warmConnections() {
         HeyKikiChatProvider.warm(endpoint: chatEndpoint)
         pro?.voice.warm()
+        pro?.keepCannedVoiceReady()
     }
 
-    func handsFreeHeard(_ text: String) { if handsFreeActive { send(.partialTranscript(text)) } }
+    func handsFreeHeard(_ text: String) {
+        if handsFreeActive { send(.partialTranscript(text)) }
+        prepareInstantVoice(text)
+    }
     func handsFreeLevel(_ level: Double) { if handsFreeActive { send(.level(level)) } }
 
     func handsFreeFinished(_ text: String) {
@@ -333,7 +345,19 @@ final class AISessionController: ObservableObject {
         warmConnections()
         requestWasSpoken = spoken
         screenAsked = seeScreen && ScreenVision.isEnabled
+        if spoken || prefs.aiSpeakResponses { prepareInstantVoice(t) }
         begin(utterance: t, pasted: pasted)
+    }
+
+    /// Start fetching her voice as soon as the reply is known, including while the user is still talking.
+    private func prepareInstantVoice(_ utterance: String) {
+        if let line = InstantReply.spokenLine(for: utterance) {
+            pro?.prepareVoice(line)
+            return
+        }
+        if let query = PersonalQuery.parse(utterance), query == .battery || query == .charging {
+            pro?.prepareVoice(personalAnswer(query))
+        }
     }
 
     private func voiceFinished(_ text: String) {
@@ -345,6 +369,7 @@ final class AISessionController: ObservableObject {
         send(.finalTranscript(text))
         requestWasSpoken = true
         screenAsked = false
+        prepareInstantVoice(text)
         begin(utterance: text, pasted: nil)
     }
 
@@ -396,6 +421,17 @@ final class AISessionController: ObservableObject {
         resetTask?.cancel()
         send(.reset)
         front = nil
+    }
+
+    /// Stop talking and close the listening card. Hands-free stays on, so "Hey Kiki" can start the next turn.
+    private func hush() {
+        lastPlanSource = "hush"
+        followUpListenArmed = false
+        followUpAsks = false
+        pro?.voice.stop()
+        HandsFreeCoordinator.shared?.endTurn()
+        dismiss()
+        onGaveUp?()
     }
 
     func viewResult() {
@@ -505,20 +541,101 @@ final class AISessionController: ObservableObject {
     private func planAndRun() async {
         let provider = makeProvider()
         data.provider = provider
+        // Local answers do not wait for the model. The card and the voice can start together.
+        if await answerWithoutModel() { return }
         let availability = await provider.availability()
         guard !Task.isCancelled else { return }
+        await planWithModel(provider: provider, availability: availability)
+    }
+
+    /// Answers that do not need the model, so the card and the voice are not held behind it.
+    private func answerWithoutModel() async -> Bool {
+        guard !Task.isCancelled else { return true }
+        // A directed insult: stop talking, say nothing, and stay ready.
+        if KikiBoundaries.isDirectedAbuse(data.utterance) {
+            lastPlanSource = "abuse"
+            pro?.voice.stop()
+            send(.reset)
+            return true
+        }
+        if case .say(let line) = KikiBoundaries.outcome(for: data.utterance) {
+            lastPlanSource = "boundary"
+            await runFixedAnswer(line, detail: "Kiki")
+            return true
+        }
+        // "Shut up": stop talking, close this listen, and wait for "Hey Kiki" again.
+        if BuiltInTalk.isHush(data.utterance) {
+            hush()
+            return true
+        }
         // "What time is it?": straight from the clock, exact and instant (the model would only embellish it).
         if let line = QuickAnswer.answer(data.utterance) {
             lastPlanSource = "quick"
             await runFixedAnswer(line, detail: "Clock")
-            return
+            return true
+        }
+        if let line = LocalCalc.answer(data.utterance) {
+            lastPlanSource = "calc"
+            await runFixedAnswer(line, detail: "Calculator")
+            return true
+        }
+        if let line = KikiIdentity.answer(for: data.utterance) {
+            lastPlanSource = "identity"
+            await runFixedAnswer(line, detail: "About Kiki")
+            return true
+        }
+        if !screenAsked, data.pasted == nil, let query = PersonalQuery.parse(data.utterance) {
+            lastPlanSource = "personal"
+            await runFixedAnswer(personalAnswer(query), detail: "This Mac")
+            return true
+        }
+        if !screenAsked, data.pasted == nil, let query = NowPlayingQuery.parse(data.utterance) {
+            lastPlanSource = "now-playing"
+            let track = nowPlaying()
+            let line = NowPlayingQuery.answer(query, title: track?.title ?? "", artist: track?.artist ?? "", album: track?.album ?? "")
+            await runFixedAnswer(line, detail: "Music")
+            return true
+        }
+        if !screenAsked, data.pasted == nil, let query = DailyInfoQuery.parse(data.utterance) {
+            lastPlanSource = "daily"
+            if let line = await DailyInfoService.shared.answer(query) {
+                await runFixedAnswer(line, detail: "Quick info")
+            } else {
+                let fail = query.isWeather ? "I couldn't check the weather right now." : "I couldn't check that rate right now."
+                await runFixedAnswer(fail, detail: "Quick info")
+            }
+            return true
+        }
+        // Greetings, thanks, jokes and the other day-to-day lines: answered here, never by the model.
+        if let builtIn = BuiltInTalk.reply(for: data.utterance) {
+            switch builtIn {
+            case .hush:
+                hush()
+                return true
+            case .say(let line):
+                lastPlanSource = "builtin"
+                await runFixedAnswer(line, detail: "Kiki")
+                return true
+            case .brief:
+                break
+            }
         }
         // "What tabs do I have open?", "Which apps are open?": read from this Mac, never guessed by the model.
         if !screenAsked, data.pasted == nil, let query = MacQuery.parse(data.utterance) {
             lastPlanSource = "mac"
             await runMacQuery(query)
-            return
+            return true
         }
+        // "Close Grok Bot" and the other one-off Mac commands. These do not need the model.
+        if case .control(let actions)? = ProIntentRouter.route(data.utterance) {
+            lastPlanSource = "pro"
+            await runPro(.control(actions), provider: data.provider, availability: .available)
+            return true
+        }
+        return false
+    }
+
+    private func planWithModel(provider: LLMProvider, availability: ProviderAvailability) async {
         // "How old is she?" with her page open: answered from the words on screen, which are ringed.
         if !screenAsked, data.pasted == nil, AXIsProcessTrusted(), let app = front ?? ContextReader.frontApp(),
            let ask = FindRequest.parse(data.utterance, windowTitle: ScreenTextFinder.windowTitle(pid: app.pid)) {
@@ -700,9 +817,16 @@ final class AISessionController: ObservableObject {
         else if prefs.aiSpeakResponses { toSay = result.body }
         else { toSay = "" }
         if !toSay.isEmpty {
-            // Island opens on complete; wait for that morph so she isn't talking at a closed thinking notch.
+            // Start the voice with the answer. A cached or already-fetched line plays at once.
             HandsFreeCoordinator.shared?.holdMicForReply()
-            try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+            pro?.prepareVoice(toSay)
+            if AIIslandFollow.speakAfterOpen > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))
+            }
+            // Opening or closing an app can move the audio route. Let that settle so the whole line is heard.
+            if data.changedApp {
+                try? await Task.sleep(nanoseconds: 450_000_000)
+            }
             guard !Task.isCancelled, snapshot.stage == .completed else { return }
             speak(toSay, thenListen: !data.startedMusic)
         }
@@ -720,7 +844,13 @@ final class AISessionController: ObservableObject {
     /// After she finishes talking, keep the mic open for a follow-up so you don't have to say “Hey Kiki” again.
     func maybeOfferFollowUp() {
         guard followUpListenArmed else { return }
-        if pro?.voice.isSpeaking == true { return }
+        if pro?.voice.isSpeaking == true {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                self?.maybeOfferFollowUp()
+            }
+            return
+        }
         followUpListenArmed = false
         let asking = followUpAsks
         followUpAsks = false

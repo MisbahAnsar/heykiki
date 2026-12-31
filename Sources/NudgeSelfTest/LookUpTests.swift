@@ -177,7 +177,8 @@ private func lookUpRoutingTests() {
               "check when the next train leaves", "check if the pharmacy is open on Sunday", "do you know when the Oscars are"] {
         let taken = [QuickAnswer.answer(q) != nil ? "quick" : nil, MacQuery.parse(q) != nil ? "mac" : nil, MusicChoice.isVagueChange(q) ? "music" : nil, ResourceAsk.parse(q) != nil ? "options" : nil,
                      PlanStatement.parse(q) != nil ? "offer" : nil, ScreenAsk.need(q) != .none ? "screen" : nil, ProIntentRouter.route(q) != nil ? "command" : nil,
-                     IntentRouter.route(q) != nil ? "action" : nil, KikiIdentity.answer(for: q) != nil ? "identity" : nil, ChatRouting.isSimple(q, hasHistory: false) ? "small talk" : nil].compactMap { $0 }
+                     IntentRouter.route(q) != nil ? "action" : nil, KikiIdentity.answer(for: q) != nil ? "identity" : nil, ChatRouting.isSimple(q, hasHistory: false) ? "small talk" : nil,
+                     BuiltInTalk.reply(for: q) != nil ? "built-in" : nil].compactMap { $0 }
         check(taken.isEmpty, "look-up routing: “\(q)” goes to the server (\(taken.joined(separator: ", ")))")
     }
     // Nor do they wait for the on-device classifier, which takes a second or more.

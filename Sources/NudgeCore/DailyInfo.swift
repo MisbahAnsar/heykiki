@@ -5,6 +5,11 @@ public enum DailyInfoQuery: Equatable, Sendable {
     case weather(city: String?, tomorrow: Bool)
     case currency(amount: Double, from: String, to: String)
 
+    public var isWeather: Bool {
+        if case .weather = self { return true }
+        return false
+    }
+
     private static let currencyAliases: [String: String] = [
         "usd": "USD", "dollar": "USD", "dollars": "USD", "us dollar": "USD", "us dollars": "USD", "buck": "USD", "bucks": "USD",
         "inr": "INR", "rupee": "INR", "rupees": "INR", "rs": "INR",
@@ -71,7 +76,8 @@ public enum DailyInfoQuery: Equatable, Sendable {
         if q == "weather" || q == "what's the weather" || q == "whats the weather" || q == "what is the weather"
             || q == "weather today" || q == "what's the weather today" || q == "what is the weather today"
             || q == "weather tomorrow" || q == "what's the weather tomorrow" || q == "what is the weather tomorrow"
-            || q == "how's the weather" || q == "how is the weather" || q == "what's the temperature" || q == "what is the temperature" {
+            || q == "how's the weather" || q == "how is the weather" || q == "what's the temperature" || q == "what is the temperature"
+            || q == "how hot is it outside" || q == "current temperature" || q == "whats the weather today" {
             return .weather(city: nil, tomorrow: tomorrow)
         }
         let cityPattern = #"^(?:what(?:'s| is) the |how(?:'s| is) the )?(?:weather|temperature|forecast)(?:\s+(?:today|tomorrow|right now))?\s+(?:in|for|at)\s+([a-z][a-z\s\-']{1,40})(?:\s+(?:today|tomorrow))?$"#

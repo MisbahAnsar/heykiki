@@ -1,6 +1,7 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
-import { limitsFor, limitTier, previewVoiceGlobalPerDay, previewVoicePerDay, voiceBurstPerMinute } from './limits.ts'
+import { limitsFor, limitTier, previewVoiceGlobalPerDay, previewVoicePerDay, UNLIMITED_BURST_PER_MINUTE, UNLIMITED_LIMITS, voiceBurstPerMinute } from './limits.ts'
+import { isUnlimitedLicense } from './owner-license.ts'
 import { isIntroLine, speakFormatFor, speakVoiceId } from './speak.ts'
 import { dayKey, ipSubject, limitResponse, nextDay, spend, usageSubject } from './usage/meter.ts'
 import type { Counter, UsageStore } from './usage/store.ts'
@@ -37,7 +38,8 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   if (!ent.ok) return json(ent.status, { error: ent.reason })
 
   const ip = deps.clientIp(req)
-  if (deps.rateLimited('speak', ip, MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
+  const unlimited = isUnlimitedLicense(ent.keyHash)
+  if (!unlimited && deps.rateLimited('speak', ip, MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
 
   const read = await readJson(req, SPEAK_MAX_BODY_BYTES)
   if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
@@ -67,9 +69,9 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
     const spent = await spend(deps.usage, usageSubject(ent, ip, deps.env), {
       bucket: 'voice',
       tier,
-      limits: limitsFor(tier, deps.env),
+      limits: unlimited ? UNLIMITED_LIMITS : limitsFor(tier, deps.env),
       amount: text.length,
-      burst: { name: 'voice', perMinute: voiceBurstPerMinute(deps.env) },
+      burst: { name: 'voice', perMinute: unlimited ? UNLIMITED_BURST_PER_MINUTE : voiceBurstPerMinute(deps.env) },
       now,
     })
     if (!spent.ok) return spent.response

@@ -73,6 +73,13 @@ public enum ActionClauseParser {
         if u.contains("wind down") { return [.mode(.windDown)] }
         if rx("\\b(?:morning brief|daily brief|my brief|brief me)\\b", in: u) != nil { return [.brief(.morning)] }
         if rx("\\b(?:daily recap|day recap|my recap|recap my day)\\b", in: u) != nil { return [.brief(.recap)] }
+        if let m = rx("^(?:please )?(?:close|quit|exit)(?: the| my)? (.+?)(?: app)?$", in: c), let raw = group(m, 1, in: c) {
+            let target = clean(raw)
+            let folded = target.lowercased()
+            if target.isEmpty || ["it", "this", "that", "tab", "window", "this tab", "this window", "the tab", "the window"].contains(folded) { return nil }
+            if folded.contains("tab") || folded.contains("window") { return nil }
+            return [.quitApp(appName(target))]
+        }
         if let m = rx("^(?:please )?(?:open|launch|start|bring up|go to|pull up)(?: up)?(?: (?:the|my))? (.+?)(?: (?:app|website|site|page))?$", in: c), let raw = group(m, 1, in: c) {
             let target = clean(raw)
             if target.isEmpty { return nil }
@@ -95,7 +102,7 @@ public enum ActionClauseParser {
 
     static func appName(_ spoken: String) -> String {
         let aliases = ["vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "chrome": "Google Chrome", "x code": "Xcode", "whats app": "WhatsApp",
-                       "system settings": "System Settings", "settings": "System Settings", "preferences": "System Settings", "terminal": "Terminal", "system preferences": "System Settings", "brave": "Brave Browser", "edge": "Microsoft Edge", "chat gpt": "ChatGPT", "chatgpt": "ChatGPT", "apple music": "Music", "music app": "Music", "app store": "App Store", "facetime": "FaceTime", "textedit": "TextEdit", "photos": "Photos", "finder": "Finder", "grok": "Grok"]
+                       "system settings": "System Settings", "settings": "System Settings", "preferences": "System Settings", "terminal": "Terminal", "system preferences": "System Settings", "brave": "Brave Browser", "edge": "Microsoft Edge", "chat gpt": "ChatGPT", "chatgpt": "ChatGPT", "apple music": "Music", "music app": "Music", "app store": "App Store", "facetime": "FaceTime", "textedit": "TextEdit", "photos": "Photos", "finder": "Finder", "grok": "Grok", "grok bot": "Grok Bot", "grokbot": "Grok Bot"]
         let key = spoken.lowercased()
         return aliases[key] ?? spoken.split(separator: " ").map { $0.capitalizedFirst }.joined(separator: " ")
     }

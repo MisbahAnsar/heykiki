@@ -37,6 +37,14 @@ enum AppLocator {
         return out
     }
 
+    /// The running app the user named, by its menu-bar name ("Grok Bot" for "grokbot").
+    static func running(_ name: String) -> NSRunningApplication? {
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.localizedName != nil }
+        let names = apps.compactMap(\.localizedName)
+        guard let best = AppNameMatcher.best(name, in: names) else { return nil }
+        return apps.first { $0.localizedName == best }
+    }
+
     static func find(_ name: String) -> (name: String, url: URL)? {
         let all = apps()
         guard let best = AppNameMatcher.best(name, in: Array(all.keys)), let url = all[best] else { return nil }
@@ -59,6 +67,22 @@ final class ActionRunner {
     weak var ducker: MusicDucker?
     /// "Spotify" or "Music". Nil app on playMusic uses this.
     var preferredMusicApp: () -> String? = { nil }
+
+    /// Asks the named app to quit. A save dialog can still appear. HeyKiki herself quits only when named.
+    private func quit(_ name: String) -> String {
+        guard let app = AppLocator.running(name) else {
+            if let installed = AppLocator.find(name) { return "\(installed.name) isn't open." }
+            return "I couldn't find an app called “\(name)”."
+        }
+        let label = app.localizedName ?? name
+        let folded = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        let askedForUs = folded == "heykiki" || folded == "kiki"
+        if app.bundleIdentifier == Bundle.main.bundleIdentifier, !askedForUs {
+            return "I couldn't find an app called “\(name)”."
+        }
+        guard app.terminate() else { return "\(label) didn't close." }
+        return "Closed \(label)."
+    }
 
     /// - Parameter target: pass the same one for every step of a request, so "open Notes and type hello" types in Notes.
     /// - Returns: a short past-tense description ("Paused the music.").
@@ -96,6 +120,8 @@ final class ActionRunner {
         case .startTimer(let m):
             startTimer(m)
             return "Started a \(m)-minute timer."
+        case .quitApp(let name):
+            return quit(name)
         case .openApp(let name):
             guard let app = AppLocator.find(name) else {
                 // Not an installed app, but a website people say by name ("open GitHub"): open it in the browser instead.
@@ -145,7 +171,11 @@ final class ActionRunner {
             pro?.setMode(m)
             return m == .normal ? "Back to normal." : "\(m.title) mode on."
         case .brief(let k):
-            pro?.deliver(k, markDone: false)
+            if let pro {
+                let b = await pro.brief(k)
+                pro.say(b.spoken)
+                return b.spoken
+            }
             return "Here's your \(k == .morning ? "brief" : "recap")."
         }
     }

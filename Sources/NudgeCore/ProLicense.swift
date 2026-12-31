@@ -191,10 +191,28 @@ public enum FreeTier {
     public static let monthlyVoiceLimit = 5_000
 }
 
+/// The one licence used to test HeyKiki. Voice and AI are unlimited for this email's key only.
+public enum OwnerLicense {
+    /// First 16 hex characters of SHA-256 of the licence key. The key itself is not stored here.
+    public static let keyID = "ab1626c12fe0202f"
+    public static let email = "zainabansariii444@gmail.com"
+
+    public static func matches(_ key: String) -> Bool {
+        TrialLedger.keyID(for: key) == keyID
+    }
+
+    public static func matches(_ record: LicenseRecord) -> Bool {
+        if matches(record.key) { return true }
+        return record.email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email
+    }
+}
+
 public enum VoiceAllowance {
     /// May this line use Kiki's voice? Free app: 5,000 characters a month. Trial key: 10,000 for the trial. Paid key: no cap here; the server enforces the plan's daily and monthly limits.
     /// (The line that crosses a limit may finish.) There is no other voice to fall back to: over the limit Kiki is quiet.
-    public static func canSpeak(licensed: Bool, inTrial: Bool, trialUsed: Int, freeUsedThisMonth: Int) -> Bool {
+    /// The owner test licence is unlimited.
+    public static func canSpeak(licensed: Bool, inTrial: Bool, trialUsed: Int, freeUsedThisMonth: Int, unlimited: Bool = false) -> Bool {
+        if unlimited { return true }
         if licensed { return !inTrial || trialUsed < TrialPolicy.voiceLimit }
         return freeUsedThisMonth < FreeTier.monthlyVoiceLimit
     }

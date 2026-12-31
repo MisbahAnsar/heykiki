@@ -606,6 +606,13 @@ do {
     check(VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 9_999, freeUsedThisMonth: 0) && !VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 10_000, freeUsedThisMonth: 0), "voice: trial stops at 10,000")
     check(VoiceAllowance.canSpeak(licensed: true, inTrial: false, trialUsed: 5_000_000, freeUsedThisMonth: 0), "voice: paid is unlimited")
     check(VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 4_999) && !VoiceAllowance.canSpeak(licensed: false, inTrial: false, trialUsed: 0, freeUsedThisMonth: 5_000), "voice: free stops at 5,000 a month")
+    check(OwnerLicense.keyID == "ab1626c12fe0202f" && !OwnerLicense.matches("not-the-owner-key"), "voice: owner fingerprint is the test licence only")
+    check(OwnerLicense.email == "zainabansariii444@gmail.com", "voice: owner email is the test licence")
+    check(OwnerLicense.matches(LicenseRecord(key: "not-the-owner-key", instanceID: "i", activatedAt: Date(), lastValidAt: Date(), email: "ZainabAnsariii444@gmail.com")),
+          "voice: owner email is unlimited even if the key text differs")
+    check(!OwnerLicense.matches(LicenseRecord(key: "not-the-owner-key", instanceID: "i", activatedAt: Date(), lastValidAt: Date(), email: "someone@example.com")),
+          "voice: another email is not unlimited")
+    check(VoiceAllowance.canSpeak(licensed: true, inTrial: true, trialUsed: 50_000, freeUsedThisMonth: 0, unlimited: true), "voice: owner licence stays unlimited on trial")
     check(FreeTier.monthlyVoiceLimit == 5_000, "voice: free limit is 5,000")
     var cal2 = Calendar(identifier: .gregorian); cal2.timeZone = TimeZone(identifier: "UTC")!
     let nov = cal2.date(from: DateComponents(timeZone: cal2.timeZone, year: 2026, month: 11, day: 30, hour: 23))!
@@ -925,7 +932,9 @@ do {
     check(morning.spoken.hasPrefix("Good morning, Misbah.") && morning.spoken.contains("Design sync") && morning.spoken.contains("focus block"), "brief: morning mentions first meeting and focus block")
     check(morning.spoken.contains("promised") && morning.spoken.contains("2-day"), "brief: promises and streak")
     let clear = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8)), calendar: cal)
-    check(clear.spoken.contains("clear"), "brief: empty calendar")
+    check(clear.spoken.contains("No meetings today") && clear.spoken.contains("No reminders"), "brief: empty calendar and reminders")
+    let weathered = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8), weather: "It's currently 22°C and clear in Mumbai."), calendar: cal)
+    check(weathered.spoken.contains("22°C") && weathered.spoken.contains("No meetings today"), "brief: weather and no meetings")
     let blind = BriefComposer.morning(BriefInput(now: d(2026, 11, 18, 8), calendarKnown: false), calendar: cal)
     check(!blind.spoken.contains("clear") && blind.spoken.contains("can't see your calendar"), "brief: never claims a clear calendar when Calendar is off")
     check(KikiPersona.intro(name: "Sam").count < 200 && KikiPersona.intro(name: nil).hasPrefix("Hi there!"), "persona: intro is short")
@@ -1233,6 +1242,8 @@ calendarAccessTests()
 personalQueryTests()
 fileShelfTests()
 windowsFeaturesTests()
+builtInTalkTests()
+masterPromptTests()
 
 print("HeyKiki self-test: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

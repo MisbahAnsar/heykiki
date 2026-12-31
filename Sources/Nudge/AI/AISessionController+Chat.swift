@@ -6,13 +6,14 @@ import NudgeCore
 
 extension AISessionController {
     /// An answer HeyKiki already knows (who made Kiki, the time or date): shown and said as it is, no model involved.
-    func runFixedAnswer(_ line: String, detail: String) async {
+    func runFixedAnswer(_ line: String, detail: String, speak: Bool = true) async {
+        if speak, requestWasSpoken || prefs.aiSpeakResponses { pro?.prepareVoice(line) }
         let question = data.utterance
         plan = [PlannedStep(step: TaskStep(id: "about", title: "Answer"), startDetail: detail) { s in
             s.remember(question: question, answer: line)
             s.data.output = line
             s.data.result = AIResult(title: "Kiki", body: line)
-            s.data.spoken = (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
+            s.data.spoken = speak && (s.requestWasSpoken || s.prefs.aiSpeakResponses) ? line : ""
             return "Done"
         }]
         send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
@@ -55,7 +56,7 @@ extension AISessionController {
                 s.lastPlanSource = "device-command"
             } else if route.answerOnDevice, let said = await s.onDeviceReply(instructions: ChatPrompt.instructions, prompt: prompt),
                       !ChatRouting.isNoAnswer(said) {
-                reply = ChatPrompt.clean(said)
+                reply = KikiBoundaries.sanitizedReply(ChatPrompt.clean(said))
                 s.lastPlanSource = "chat-device"
             }
             // Stopped by "Hey Kiki" while waiting: don't go on to ask the server.
@@ -67,7 +68,7 @@ extension AISessionController {
                 try Task.checkCancellation()
                 if let turn {
                     acted = turn.didAct
-                    let cleaned = ChatPrompt.clean(turn.text)
+                    let cleaned = KikiBoundaries.sanitizedReply(ChatPrompt.clean(turn.text))
                     if let said = turn.toolSpoken, !said.isEmpty, turn.toolIsReply || cleaned.isEmpty {
                         // "What's the weather, and what tab am I on?": two answers, from the web and from the Mac.
                         fromWeb = turn.lookedUp && !cleaned.isEmpty
@@ -94,10 +95,10 @@ extension AISessionController {
                     } else {
                         s.lastPlanSource = "chat-apple"
                         if onDevice {
-                            reply = await s.onDeviceReply(instructions: ChatPrompt.instructions, prompt: prompt).map(ChatPrompt.clean)
+                            reply = await s.onDeviceReply(instructions: ChatPrompt.instructions, prompt: prompt).map { KikiBoundaries.sanitizedReply(ChatPrompt.clean($0)) }
                         } else if availability.isAvailable {
                             if !provider.kind.isLocal { _ = try await s.confirmSend(prompt, to: provider, stepID: "answer") }
-                            reply = ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt))
+                            reply = KikiBoundaries.sanitizedReply(ChatPrompt.clean(try await provider.complete(instructions: ChatPrompt.instructions, prompt: prompt)))
                         }
                     }
                 }
@@ -113,6 +114,7 @@ extension AISessionController {
             }
             // She could have looked it up and didn't need to: only true of an answer that is hers.
             let lookUps = fromServer || turn?.lookUps != .on ? turn?.lookUps : nil
+            reply = KikiBoundaries.sanitizedReply(reply)
             if let more = LookUps.remark(question: question, reply: reply, lookUps: lookUps, acted: acted, openedSearch: turn?.openedSearch == true) {
                 reply += " " + more
             }
@@ -507,6 +509,8 @@ extension AISessionController {
         switch query {
         case .battery:
             return PersonalQuery.batteryAnswer(BatteryMonitor.read())
+        case .charging:
+            return PersonalQuery.chargingAnswer(BatteryMonitor.read())
         case .calendar(let offset):
             guard CalendarAccess.isGranted else { return noCalendar }
             let now = Date()

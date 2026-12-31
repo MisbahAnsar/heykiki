@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CryptoKit
 import NudgeCore
 
 /// Kiki's voice. Always Kiki: natural speech from HeyKiki's voice server (which holds the Cartesia key).
@@ -27,11 +28,14 @@ final class KikiVoice: NSObject, ObservableObject {
     private var timingOrigin = Date()
 
     private let endpoint: URL
+    private let http = VoiceHTTP()
     private var player: PCMStreamPlayer?
     private var job: Task<Void, Never>?
+    private var fetch: LineFetch?
     private var gate = VoiceSpeakGate()
     private var cache: [String: Data] = [:]
     private var cacheOrder: [String] = []
+    private let cacheLimit = 120
     /// Remaining sentences of the current reply. A new `speak` clears this; `enqueue` appends.
     private var lineQueue: [String] = []
     var onFinished: (() -> Void)?
@@ -47,21 +51,56 @@ final class KikiVoice: NSObject, ObservableObject {
     var onSpeakStarted: () -> Void = {}
 
     private var lastWarmedAt: TimeInterval = 0
+    private var readyTask: Task<Void, Never>?
 
-    init(endpoint: URL) { self.endpoint = endpoint }
+    init(endpoint: URL) {
+        self.endpoint = endpoint
+        super.init()
+        loadDiskCache()
+    }
 
-    /// Prewarms /api/speak (at most every 20 s) so TTS doesn't hit a cold TLS or serverless start.
+    /// Prewarms /api/speak on the same connection TTS uses, so the next line skips a new TLS handshake.
     func warm() {
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastWarmedAt >= 20, VoiceRequest.isAllowedEndpoint(endpoint) else { return }
         lastWarmedAt = now
-        let url = endpoint
-        Task.detached(priority: .utility) {
-            var req = URLRequest(url: url, timeoutInterval: 5)
-            req.httpMethod = "GET"
-            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-            _ = try? await URLSession.shared.data(for: req)
+        http.warm(endpoint)
+    }
+
+    /// Fetch the canned replies in the background so the next built-in answer can play at once.
+    func keepReady(_ lines: [String]) {
+        guard readyTask == nil else { return }
+        readyTask = Task { [weak self] in
+            guard let self else { return }
+            for line in lines {
+                if Task.isCancelled { break }
+                let text = VoiceRequest.speakable(line)
+                if self.cache[text] != nil { continue }
+                while self.isSpeaking || self.fetch?.playWhenReady == true {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    if Task.isCancelled { break }
+                }
+                if self.cache[text] != nil { continue }
+                self.prepare(text)
+                if let fetch = self.fetch, fetch.text == text { try? await fetch.wait() }
+                // Stay under the voice server's per-minute cap while the cache fills.
+                try? await Task.sleep(nanoseconds: 3_200_000_000)
+            }
+            self.readyTask = nil
         }
+    }
+
+    /// Start fetching `raw` without playing it. A later `speak` of the same line plays from this buffer.
+    func prepare(_ raw: String) {
+        let text = VoiceRequest.speakable(raw)
+        guard !text.isEmpty, cache[text] == nil else { return }
+        if isSpeaking {
+            Task { await self.prefetch(text) }
+            return
+        }
+        if fetch?.text == text { return }
+        startFetch(text, play: false)
+        Log.app.notice("voice event=prepare")
     }
 
     func speak(_ raw: String) {
@@ -87,11 +126,20 @@ final class KikiVoice: NSObject, ObservableObject {
         onSpeakStarted()
         if replacing {
             gate.beginReplace()
-            halt(resumeMusic: false)
+            // Keep a line that was already being fetched for this reply.
+            halt(resumeMusic: false, keepFetch: fetch?.text == text, keepSpeaking: true)
         }
         gate.beginSpeaking()
         isSpeaking = true
         spokenCount += 1
+        if cache[text] != nil {
+            // The line is already here. A leftover fetch of the same words must not start a second playback.
+            dropFetch()
+        } else if fetch?.text != text {
+            startFetch(text, play: true)
+        } else {
+            fetch?.playWhenReady = true
+        }
         job = Task { [weak self] in
             guard let self else { return }
             var lastError: Error?
@@ -120,6 +168,8 @@ final class KikiVoice: NSObject, ObservableObject {
                         self.player?.markEnded()
                         return
                     }
+                    self.fetch?.cancel()
+                    self.fetch = nil
                 }
             }
             guard !Task.isCancelled else { return }
@@ -133,12 +183,23 @@ final class KikiVoice: NSObject, ObservableObject {
         }
     }
 
-    private func halt(resumeMusic: Bool) {
+    private func halt(resumeMusic: Bool, keepFetch: Bool = false, keepSpeaking: Bool = false) {
         let cutOff = gate.stop()
         job?.cancel(); job = nil
+        if !keepFetch {
+            fetch?.cancel()
+            fetch = nil
+        }
         player?.stop(); player = nil
-        if isSpeaking { isSpeaking = false }
+        // Replacing a line must not look like she finished, or the microphone opens in the gap.
+        if isSpeaking && !keepSpeaking { isSpeaking = false }
         if resumeMusic && cutOff { onFinished?() }
+    }
+
+    /// Seconds since the current line started playing. Zero before the first audio buffer.
+    var secondsSincePlay: TimeInterval {
+        guard lastPlayMs > 0 else { return 0 }
+        return Date().timeIntervalSince(timingOrigin) - Double(lastPlayMs) / 1000
     }
 
     /// How loud her voice is right now, 0…1; nil before the audio starts playing (it is still being fetched).
@@ -153,12 +214,64 @@ final class KikiVoice: NSObject, ObservableObject {
         halt(resumeMusic: true)
     }
 
+    /// Stop an in-flight fetch so it cannot start playing after this line was already spoken from the cache.
+    private func dropFetch() {
+        fetch?.playWhenReady = false
+        fetch?.cancel()
+        fetch = nil
+    }
+
+    private func startFetch(_ text: String, play: Bool) {
+        if fetch?.text != text {
+            fetch?.cancel()
+            fetch = LineFetch(text: text)
+        }
+        fetch?.playWhenReady = play || fetch?.playWhenReady == true
+        guard fetch?.task == nil else { return }
+        fetch?.task = Task { [weak self] in
+            guard let self, let fetch = self.fetch, fetch.text == text else { return }
+            do {
+                try await self.pull(fetch)
+                fetch.finish(nil)
+            } catch is CancellationError {
+                fetch.finish(CancellationError())
+            } catch {
+                fetch.finish(error)
+            }
+        }
+    }
+
     private func stream(_ text: String) async throws {
         if let hit = cache[text] {
             lastStatus = "cloud (cached)"
+            dropFetch()
             try playCached(hit)
             return
         }
+        if fetch?.text != text { startFetch(text, play: true) }
+        fetch?.playWhenReady = true
+        try attachPlaybackIfReady()
+        guard let fetch else { throw VoiceError.playback }
+        try await fetch.wait()
+        if let player = fetch.player {
+            if !fetch.pending.isEmpty { player.schedule(fetch.pending); fetch.pending.removeAll() }
+            player.markEnded()
+        } else if fetch.pcm.count >= VoicePCM.minCompleteBytes {
+            try playCached(fetch.pcm)
+        } else {
+            throw fetch.failure ?? VoiceError.server(0)
+        }
+        lastBytes = fetch.pcm.count
+        lastDuration = VoicePCM.duration(fetch.pcm)
+        lastStatus = "cloud first=\(lastFirstByteMs) play=\(lastPlayMs) last=\(lastByteMs)"
+        lastEngine = .cloud
+        let secs = lastDuration
+        Log.app.notice("Kiki speaking (\(String(format: "%.1f", secs), privacy: .public)s)")
+        self.fetch = nil
+    }
+
+    private func pull(_ fetch: LineFetch) async throws {
+        let text = fetch.text
         guard VoiceRequest.isAllowedEndpoint(endpoint) else { throw VoiceError.badEndpoint }
         var req = URLRequest(url: endpoint, timeoutInterval: 20)
         req.httpMethod = "POST"
@@ -179,87 +292,76 @@ final class KikiVoice: NSObject, ObservableObject {
         let sentMs = lastSentMs
         Log.app.notice("voice ms=\(sentMs, privacy: .public) event=sent")
 
-        let loader = ByteChunks()
-        let chunks = loader.start(req)
-        var pcm = Data()
-        var leftover = Data()
-        var header = Data()
-        var pending = Data()
-        var sawFirst = false
-        var strippedWav = false
-        var counted = false
-        var local: PCMStreamPlayer?
-
+        let chunks = http.start(req)
         do {
             for try await chunk in chunks {
                 if Task.isCancelled { throw CancellationError() }
-                if !sawFirst {
-                    sawFirst = true
+                if !fetch.sawFirst {
+                    fetch.sawFirst = true
                     lastFirstByteMs = ms()
                     let firstMs = lastFirstByteMs
                     let n = chunk.count
                     Log.app.notice("voice ms=\(firstMs, privacy: .public) event=first-byte n=\(n, privacy: .public)")
                 }
                 var incoming = chunk
-                if !strippedWav {
-                    header.append(incoming)
-                    guard VoicePCM.consumeWavHeader(buffer: &header, decided: &strippedWav) else { continue }
-                    incoming = header
-                    header = Data()
+                if !fetch.strippedWav {
+                    fetch.header.append(incoming)
+                    guard VoicePCM.consumeWavHeader(buffer: &fetch.header, decided: &fetch.strippedWav) else { continue }
+                    incoming = fetch.header
+                    fetch.header = Data()
                 }
-                let frames = VoicePCM.frames(from: incoming, leftover: &leftover)
+                let frames = VoicePCM.frames(from: incoming, leftover: &fetch.leftover)
                 guard !frames.isEmpty else { continue }
-                pcm.append(frames)
-                pending.append(frames)
-                if local == nil, pcm.count >= VoicePCM.minBytesToStart {
-                    let p = PCMStreamPlayer()
-                    p.onFinished = { [weak self] in self?.playbackFinished() }
-                    try p.start()
-                    p.schedule(pending)
-                    pending.removeAll(keepingCapacity: true)
-                    local = p
-                    player = p
-                    lastEngine = .cloud
-                    lastStatus = "cloud"
-                    lastPlayMs = ms()
-                    let playMs = lastPlayMs
-                    Log.app.notice("voice ms=\(playMs, privacy: .public) event=play")
-                    if !counted { counted = true; onCloudCharacters?(text.count) }
-                } else if local != nil, pending.count >= VoicePCM.minBytesToStart {
-                    local?.schedule(pending)
-                    pending.removeAll(keepingCapacity: true)
-                }
+                fetch.pcm.append(frames)
+                fetch.pending.append(frames)
+                try playFetched(fetch, ms: ms)
             }
         } catch is CancellationError {
             throw CancellationError()
         }
 
-        if !pending.isEmpty { local?.schedule(pending) }
         lastByteMs = ms()
         let lastMs = lastByteMs
-        let lastN = pcm.count
+        let lastN = fetch.pcm.count
         Log.app.notice("voice ms=\(lastMs, privacy: .public) event=last-byte n=\(lastN, privacy: .public)")
-        guard pcm.count >= VoicePCM.minCompleteBytes else { throw VoiceError.server(loader.status == 0 ? 0 : loader.status) }
-        remember(text, pcm)
-        if !counted { counted = true; onCloudCharacters?(text.count) }
-        lastBytes = pcm.count
-        lastDuration = VoicePCM.duration(pcm)
-        lastStatus = "cloud first=\(lastFirstByteMs) play=\(lastPlayMs) last=\(lastByteMs)"
-        lastEngine = .cloud
-        if let local {
-            local.markEnded()
-        } else {
-            try playCached(pcm)
+        guard fetch.pcm.count >= VoicePCM.minCompleteBytes else { throw VoiceError.server(0) }
+        remember(text, fetch.pcm)
+        if !fetch.counted { fetch.counted = true; onCloudCharacters?(text.count) }
+        try playFetched(fetch, ms: ms)
+    }
+
+    private func attachPlaybackIfReady() throws {
+        guard let fetch, fetch.playWhenReady else { return }
+        try playFetched(fetch, ms: { Int(Date().timeIntervalSince(self.timingOrigin) * 1000) })
+    }
+
+    private func playFetched(_ fetch: LineFetch, ms: () -> Int) throws {
+        guard fetch.playWhenReady else { return }
+        if fetch.player == nil, player == nil, fetch.pcm.count >= VoicePCM.minBytesToStart {
+            let p = PCMStreamPlayer()
+            p.onFinished = { [weak self] in self?.playbackFinished() }
+            try p.start()
+            p.schedule(fetch.pcm)
+            fetch.pending.removeAll(keepingCapacity: true)
+            fetch.player = p
+            player = p
+            lastEngine = .cloud
+            lastStatus = "cloud"
+            lastPlayMs = ms()
+            let playMs = lastPlayMs
+            Log.app.notice("voice ms=\(playMs, privacy: .public) event=play")
+            if !fetch.counted { fetch.counted = true; onCloudCharacters?(fetch.text.count) }
+        } else if let player = fetch.player, fetch.pending.count >= VoicePCM.minBytesToStart {
+            player.schedule(fetch.pending)
+            fetch.pending.removeAll(keepingCapacity: true)
         }
-        let secs = lastDuration
-        Log.app.notice("Kiki speaking (\(String(format: "%.1f", secs), privacy: .public)s)")
     }
 
     private func playCached(_ pcm: Data) throws {
         timingOrigin = Date()
         lastSentMs = 0
         lastFirstByteMs = 0
-        lastPlayMs = 0
+        lastPlayMs = 1
         lastByteMs = 0
         lastFinishedMs = 0
         let p = PCMStreamPlayer()
@@ -294,13 +396,17 @@ final class KikiVoice: NSObject, ObservableObject {
     }
 
     private func remember(_ text: String, _ pcm: Data) {
-        if cache[text] == nil { cacheOrder.append(text) }
-        cache[text] = pcm
-        if cacheOrder.count > 12 { cache[cacheOrder.removeFirst()] = nil }
+        rememberMemory(text, pcm)
+        saveDiskCache(text, pcm)
     }
 
     private func prefetch(_ text: String) async {
         guard cache[text] == nil else { return }
+        if !isSpeaking {
+            prepare(text)
+            if let fetch, fetch.text == text { try? await fetch.wait() }
+            return
+        }
         guard VoiceRequest.isAllowedEndpoint(endpoint) else { return }
         var req = URLRequest(url: endpoint, timeoutInterval: 20)
         req.httpMethod = "POST"
@@ -308,9 +414,11 @@ final class KikiVoice: NSObject, ObservableObject {
         req.setValue("pcm", forHTTPHeaderField: "x-heykiki-audio")
         req.httpBody = VoiceRequest.body(text: text)
         for (k, v) in extraHeaders() { req.setValue(v, forHTTPHeaderField: k) }
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
-        var pcm = VoicePCM.stripLeadingWavHeader(data)
+        var pcm = Data()
+        do {
+            for try await chunk in http.start(req) { pcm.append(chunk) }
+        } catch { return }
+        pcm = VoicePCM.stripLeadingWavHeader(pcm)
         if pcm.count % 2 == 1 { pcm.removeLast() }
         guard pcm.count >= VoicePCM.minCompleteBytes else { return }
         remember(text, pcm)
@@ -318,6 +426,69 @@ final class KikiVoice: NSObject, ObservableObject {
         onCloudCharacters?(text.count)
     }
 
+    private var diskFolder: URL? {
+        guard let base = NudgeConfig.defaultFileURL?.deletingLastPathComponent() else { return nil }
+        let d = base.appendingPathComponent("voice-cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    private func cacheKey(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func loadDiskCache() {
+        guard let folder = diskFolder,
+              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return }
+        let pcmFiles = files.filter { $0.pathExtension == "pcm" }
+            .sorted { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da < db
+            }
+        for url in pcmFiles.suffix(cacheLimit) {
+            let key = url.deletingPathExtension().lastPathComponent
+            let textURL = folder.appendingPathComponent(key + ".txt")
+            guard let text = try? String(contentsOf: textURL, encoding: .utf8),
+                  let pcm = try? Data(contentsOf: url),
+                  pcm.count >= VoicePCM.minCompleteBytes else { continue }
+            rememberMemory(text, pcm)
+        }
+    }
+
+    private func rememberMemory(_ text: String, _ pcm: Data) {
+        if cache[text] == nil { cacheOrder.append(text) }
+        cache[text] = pcm
+        if cacheOrder.count > cacheLimit, let old = cacheOrder.first {
+            cacheOrder.removeFirst()
+            cache[old] = nil
+        }
+    }
+
+    private func saveDiskCache(_ text: String, _ pcm: Data) {
+        guard text.count <= 160, let folder = diskFolder else { return }
+        let key = cacheKey(text)
+        try? pcm.write(to: folder.appendingPathComponent(key + ".pcm"), options: [.atomic])
+        try? text.write(to: folder.appendingPathComponent(key + ".txt"), atomically: true, encoding: .utf8)
+        trimDiskCache(folder)
+    }
+
+    private func trimDiskCache(_ folder: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let pcmFiles = files.filter { $0.pathExtension == "pcm" }
+            .sorted { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da < db
+            }
+        guard pcmFiles.count > cacheLimit else { return }
+        for url in pcmFiles.prefix(pcmFiles.count - cacheLimit) {
+            let key = url.deletingPathExtension().lastPathComponent
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(key + ".txt"))
+        }
+    }
 }
 
 private enum VoiceError: Error, CustomStringConvertible {
@@ -431,30 +602,88 @@ private final class PCMStreamPlayer {
     }
 }
 
-// MARK: - Chunked HTTP body (URLSession.bytes is one UInt8 at a time; this yields Data packets)
+/// One in-flight spoken line. `prepare` fills `pcm` without playing; `speak` sets `playWhenReady`.
+@MainActor
+private final class LineFetch {
+    let text: String
+    var pcm = Data()
+    var leftover = Data()
+    var header = Data()
+    var pending = Data()
+    var strippedWav = false
+    var sawFirst = false
+    var counted = false
+    var playWhenReady = false
+    var player: PCMStreamPlayer?
+    var task: Task<Void, Never>?
+    var failure: Error?
+    private var finished = false
+    private var waiters: [CheckedContinuation<Void, Error>] = []
 
-private final class ByteChunks: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private(set) var status = 0
-    /// The body of a 429, which says which limit was hit.
-    private var refusal = Data()
-    private var continuation: AsyncThrowingStream<Data, Error>.Continuation?
-    private var session: URLSession?
-    private var task: URLSessionDataTask?
+    init(text: String) { self.text = text }
+
+    func wait() async throws {
+        if finished {
+            if let failure { throw failure }
+            return
+        }
+        try await withCheckedThrowingContinuation { waiters.append($0) }
+    }
+
+    func finish(_ error: Error?) {
+        guard !finished else { return }
+        finished = true
+        failure = error
+        let pending = waiters
+        waiters.removeAll()
+        for waiter in pending {
+            if let error { waiter.resume(throwing: error) }
+            else { waiter.resume() }
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        player = nil
+        finish(CancellationError())
+    }
+}
+
+// MARK: - Shared voice connection (keeps TLS warm; URLSession.bytes is one UInt8 at a time)
+
+private final class VoiceHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var jobs: [Int: Job] = [:]
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpMaximumConnectionsPerHost = 4
+        config.urlCache = nil
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    func warm(_ url: URL) {
+        var req = URLRequest(url: url, timeoutInterval: 5)
+        req.httpMethod = "GET"
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        session.dataTask(with: req).resume()
+    }
 
     func start(_ request: URLRequest) -> AsyncThrowingStream<Data, Error> {
         AsyncThrowingStream { cont in
-            self.continuation = cont
-            let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 20
-            config.timeoutIntervalForResource = 60
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-            self.session = session
+            let job = Job(continuation: cont)
             let task = session.dataTask(with: request)
-            self.task = task
+            job.task = task
+            lock.lock()
+            jobs[task.taskIdentifier] = job
+            lock.unlock()
             cont.onTermination = { [weak self] _ in
-                self?.task?.cancel()
-                self?.session?.invalidateAndCancel()
+                task.cancel()
+                self?.drop(task.taskIdentifier)
             }
             task.resume()
         }
@@ -462,38 +691,63 @@ private final class ByteChunks: NSObject, URLSessionDataDelegate, @unchecked Sen
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 200 || status == 429 {
+        guard let job = job(for: dataTask.taskIdentifier) else {
+            completionHandler(.cancel)
+            return
+        }
+        job.status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if job.status == 200 || job.status == 429 {
             completionHandler(.allow)
         } else {
-            continuation?.finish(throwing: VoiceError.server(status))
-            continuation = nil
+            job.continuation?.finish(throwing: VoiceError.server(job.status))
+            job.continuation = nil
             completionHandler(.cancel)
         }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        if status == 429 {
-            if refusal.count < 2_048 { refusal.append(data) }
+        guard let job = job(for: dataTask.taskIdentifier) else { return }
+        if job.status == 429 {
+            if job.refusal.count < 2_048 { job.refusal.append(data) }
             return
         }
-        continuation?.yield(data)
+        job.continuation?.yield(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if status == 429 {
-            continuation?.finish(throwing: VoiceError.refused(ServerRefusal.message(status: 429, body: refusal)))
+        guard let job = job(for: task.taskIdentifier) else { return }
+        if job.status == 429 {
+            job.continuation?.finish(throwing: VoiceError.refused(ServerRefusal.message(status: 429, body: job.refusal)))
         } else if let error {
             let ns = error as NSError
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
-                continuation?.finish(throwing: CancellationError())
+                job.continuation?.finish(throwing: CancellationError())
             } else {
-                continuation?.finish(throwing: error)
+                job.continuation?.finish(throwing: error)
             }
         } else {
-            continuation?.finish()
+            job.continuation?.finish()
         }
-        continuation = nil
-        session.finishTasksAndInvalidate()
+        job.continuation = nil
+        drop(task.taskIdentifier)
+    }
+
+    private func job(for id: Int) -> Job? {
+        lock.lock(); defer { lock.unlock() }
+        return jobs[id]
+    }
+
+    private func drop(_ id: Int) {
+        lock.lock(); jobs[id] = nil; lock.unlock()
+    }
+
+    private final class Job {
+        var status = 0
+        var refusal = Data()
+        var continuation: AsyncThrowingStream<Data, Error>.Continuation?
+        var task: URLSessionDataTask?
+        init(continuation: AsyncThrowingStream<Data, Error>.Continuation) {
+            self.continuation = continuation
+        }
     }
 }

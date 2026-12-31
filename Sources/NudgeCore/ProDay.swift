@@ -87,12 +87,19 @@ public struct BriefInput: Sendable {
     public var clipsToday: Int
     /// False when Calendar access isn't allowed: the brief must not claim the calendar is clear.
     public var calendarKnown: Bool
+    /// Upcoming reminder titles for today. Empty means none, unless `remindersKnown` is false.
+    public var reminders: [String]
+    public var remindersKnown: Bool
+    /// A short weather line, when one could be read. Nil leaves weather out.
+    public var weather: String?
 
     public init(now: Date, name: String? = nil, meetings: [MeetingCandidate] = [], focusMinutesToday: Int = 0,
-                focusSessionsToday: Int = 0, streak: Int = 0, openPromises: [String] = [], clipsToday: Int = 0, calendarKnown: Bool = true) {
+                focusSessionsToday: Int = 0, streak: Int = 0, openPromises: [String] = [], clipsToday: Int = 0, calendarKnown: Bool = true,
+                reminders: [String] = [], remindersKnown: Bool = true, weather: String? = nil) {
         self.now = now; self.name = name; self.meetings = meetings; self.focusMinutesToday = focusMinutesToday
         self.focusSessionsToday = focusSessionsToday; self.streak = streak; self.openPromises = openPromises; self.clipsToday = clipsToday
         self.calendarKnown = calendarKnown
+        self.reminders = reminders; self.remindersKnown = remindersKnown; self.weather = weather
     }
 }
 
@@ -120,6 +127,10 @@ public enum BriefComposer {
         let ms = todays(i, calendar: calendar).filter { $0.end > i.now }
         var spoken = [hi]
         var bullets: [String] = []
+        if let weather = i.weather?.trimmingCharacters(in: .whitespacesAndNewlines), !weather.isEmpty {
+            spoken.append(weather.hasSuffix(".") ? weather : weather + ".")
+            bullets.append(weather)
+        }
         if let first = ms.first {
             let count = plural(ms.count, "meeting", "meetings")
             spoken.append("You have \(count) today. First up is \(first.title) at \(time(first.start)).")
@@ -134,8 +145,19 @@ public enum BriefComposer {
             spoken.append("I can't see your calendar yet. Turn it on in HeyKiki settings and I'll plan around your meetings.")
             bullets.append("Calendar is off, so meetings aren't included")
         } else {
-            spoken.append("Your calendar is clear today, so it's a good day for deep work.")
+            spoken.append("No meetings today.")
             bullets.append("No meetings today")
+        }
+        if !i.remindersKnown {
+            spoken.append("I can't see your reminders yet.")
+            bullets.append("Reminders aren't included")
+        } else if i.reminders.isEmpty {
+            spoken.append("No reminders.")
+            bullets.append("No reminders")
+        } else {
+            let list = i.reminders.prefix(3).joined(separator: "; ")
+            spoken.append(i.reminders.count == 1 ? "You have 1 reminder: \(list)." : "You have \(i.reminders.count) reminders: \(list).")
+            bullets.append("Reminders: \(list)")
         }
         if !i.openPromises.isEmpty {
             let p = i.openPromises.prefix(2).joined(separator: "; ")

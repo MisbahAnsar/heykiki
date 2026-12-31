@@ -5,10 +5,22 @@ import NudgeCore
 /// User preferences backed by UserDefaults. Everything has a sensible default; nothing is required.
 @MainActor
 final class NudgePreferences: ObservableObject {
-    enum DisplayChoice: String, CaseIterable, Identifiable {
-        case builtIn, primary
+    /// Where Kiki sits. `builtIn` is this Mac; `external` is the connected monitor; `external:<id>` is one named monitor.
+    struct DisplayChoice: Hashable, Identifiable {
+        var rawValue: String
         var id: String { rawValue }
-        var title: String { self == .builtIn ? "Built-in display (with notch)" : "Primary display" }
+        static let builtIn = DisplayChoice(rawValue: "builtIn")
+        static let external = DisplayChoice(rawValue: "external")
+
+        static func stored(_ raw: String?) -> DisplayChoice {
+            switch StabilityPolicy.preference(fromSaved: raw) {
+            case .builtIn, .primary: return .builtIn
+            case .external: return .external
+            case .display(let id): return DisplayChoice(rawValue: "external:\(id)")
+            }
+        }
+
+        static func external(id: UInt32) -> DisplayChoice { DisplayChoice(rawValue: "external:\(id)") }
     }
 
     enum StyleChoice: String, CaseIterable, Identifiable {
@@ -164,7 +176,7 @@ final class NudgePreferences: ObservableObject {
         hoverDelay = defaults.double(forKey: Keys.hoverDelay)
         showTrackBanner = defaults.bool(forKey: Keys.showTrackBanner)
         showKikiInClosedNotch = defaults.bool(forKey: Keys.showKikiInClosedNotch)
-        display = DisplayChoice(rawValue: defaults.string(forKey: Keys.display) ?? "") ?? .builtIn
+        display = DisplayChoice.stored(defaults.string(forKey: Keys.display))
         style = StyleChoice(rawValue: NotchStyleSetting.resolved(defaults.string(forKey: Keys.style))) ?? .automatic
         floatingGap = defaults.double(forKey: Keys.floatingGap)
         horizontalOffset = defaults.double(forKey: Keys.horizontalOffset)

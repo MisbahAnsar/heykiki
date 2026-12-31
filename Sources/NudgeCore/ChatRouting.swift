@@ -93,7 +93,7 @@ public enum ChatRouting {
         case .control(let actions):
             return !actions.isEmpty && actions.allSatisfy { action in
                 switch action {
-                case .openApp(let name): return u.contains(name.lowercased())
+                case .openApp(let name), .quitApp(let name): return u.contains(name.lowercased()) || u.replacingOccurrences(of: " ", with: "").contains(name.lowercased().replacingOccurrences(of: " ", with: ""))
                 case .openSite(let site, _): return u.contains(site.lowercased())
                 case .volume: return says(#"\b(volume|sound|loud|louder|quiet|quieter|mute|unmute|hear)\b"#)
                 case .media: return says(#"\b(play|pause|stop|resume|skip|next|previous|back|song|track|music)\b"#)

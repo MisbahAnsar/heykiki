@@ -343,6 +343,7 @@ public struct UsageReport: Equatable, Sendable {
 
     public var plan: String
     public var trial: Bool
+    public var unlimited: Bool
     public var rows: [Row]
 
     /// The /api/usage reply. Buckets the plan doesn't have (Basic voice) are left out.
@@ -358,7 +359,7 @@ public struct UsageReport: Equatable, Sendable {
                   let b = buckets[id] as? [String: Any], let day = count(b["day"]), let month = count(b["month"]), day.limit > 0 else { return nil }
             return Row(id: id, title: title, today: day, month: month)
         }
-        return rows.isEmpty ? nil : UsageReport(plan: plan, trial: o["trial"] as? Bool ?? false, rows: rows)
+        return rows.isEmpty ? nil : UsageReport(plan: plan, trial: o["trial"] as? Bool ?? false, unlimited: o["unlimited"] as? Bool ?? false, rows: rows)
     }
 
     public static func endpoint(besideChat chat: URL) -> URL { chat.deletingLastPathComponent().appendingPathComponent("usage") }

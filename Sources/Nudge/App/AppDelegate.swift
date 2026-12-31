@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pro.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
         ai.meetingsProvider = { [weak self] day in self?.calendar.meetings(on: day) ?? [] }
+        ai.nowPlaying = { [weak self] in self?.media.nowPlaying }
         pro.nextMeeting = { [weak self] in self?.calendar.next }
         pro.startFocus = { [weak self] mins in self?.startTimer(.focus, minutes: mins) }
         pro.stopFocus = { [weak self] in self?.focusTimer.stop() }
@@ -325,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.onShelfRequest = { [weak self] req in self?.answerShelfRequest(req) ?? "Your shelf is empty." }
         ai.onReaction = { [weak self] reaction in self?.closedNotch.setReaction(reaction) }
         island.show()
+        pro.keepCannedVoiceReady()
         ai.isIslandExpanded = { [weak self] in self?.island.model.presentation == .expanded }
         ai.onNeedsAttention = { [weak self] in
             guard let self else { return }

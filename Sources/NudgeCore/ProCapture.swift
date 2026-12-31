@@ -473,7 +473,11 @@ public enum ProIntentRouter {
         if LastOutputIntent.isRepeat(utterance) { return .repeatLast }
         if let p = PasteParser.parse(utterance) { return .paste(p) }
         if let m = VoiceMode.match(u) { return .mode(m) }
-        if has(["morning brief", "daily brief", "brief me", "what's my day", "whats my day", "what is my day", "plan my day"]) { return .brief(.morning) }
+        if has(["morning brief", "daily brief", "brief me", "what's my day", "whats my day", "what is my day", "plan my day",
+                "give me morning brief", "give me a morning brief", "give me the morning brief",
+                "morning briefing", "start my day", "tell me about my day", "morning rundown",
+                "what's on my agenda today", "whats on my agenda today"]) { return .brief(.morning) }
+        if case .brief(let kind) = BuiltInTalk.reply(for: utterance, now: now, calendar: calendar) { return .brief(kind) }
         if has(["recap", "end of day", "end-of-day", "how was my day", "wrap up my day"]) { return .brief(.recap) }
         if has(["my streak", "focus streak", "how focused", "how am i doing", "coach me"]) { return .streak }
         if has(["my promises", "what did i promise", "what have i promised", "open promises"]) { return .promises }

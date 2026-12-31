@@ -294,11 +294,12 @@ private func quickAnswerTests() {
     check(Q.kind("What's the date today?") == .date && Q.kind("what is today's date") == .date, "quick answer: date questions")
     check(Q.kind("What day is it?") == .day && Q.kind("what day is today") == .day, "quick answer: day questions")
     check(Q.kind("what's the date and time") == .timeAndDate, "quick answer: both")
-    for t in ["what time is it in Tokyo", "what time is the meeting", "set a timer", "time to go home", "what day is Christmas this year",
+    for t in ["what time is the meeting", "set a timer", "time to go home", "what day is Christmas this year",
               "remind me at the time of lunch", "", "summarize this folder"] {
         if Q.kind(t) != nil { check(false, "quick answer: '\(t)' goes to the model"); return }
     }
     check(true, "quick answer: anything more goes to the usual path")
+    check(Q.answer("what time is it in Tokyo")?.contains("Tokyo") == true, "quick answer: time in Tokyo stays local")
     let now = Date(timeIntervalSince1970: 1_796_434_440)   // Sat 5 Dec 2026 01:34 UTC
     let us = Locale(identifier: "en_US"), utc = TimeZone(identifier: "UTC")!
     let time = Q.answer("what time is it", now: now, locale: us, timeZone: utc) ?? ""

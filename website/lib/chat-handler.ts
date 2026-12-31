@@ -1,7 +1,8 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
 import { isPaidPlan } from './plan.ts'
-import { burstPerMinute, globalChatCaps, globalSearchCaps, limitsFor, limitTier, SCREEN_VISION_ENABLED } from './limits.ts'
+import { burstPerMinute, globalChatCaps, globalSearchCaps, limitsFor, limitTier, SCREEN_VISION_ENABLED, UNLIMITED_BURST_PER_MINUTE, UNLIMITED_LIMITS } from './limits.ts'
+import { isUnlimitedLicense } from './owner-license.ts'
 import { periodCounters, spend, takeLookUp, usageSubject } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 import { redactSecrets } from './redact.ts'
@@ -115,7 +116,8 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const store = deps.requireShared ? deps.usage.strict : deps.usage
   if (!store) return json(503, { error: 'chat is paused' })
   const subject = usageSubject(ent, deps.clientIp(req), deps.env)
-  const limits = limitsFor(tier, deps.env)
+  const unlimited = isUnlimitedLicense(ent.keyHash)
+  const limits = unlimited ? UNLIMITED_LIMITS : limitsFor(tier, deps.env)
   // Per-licence metering, global ceiling, and optional web-lookup reservation run in one parallel round-trip
   // so every chat saves a full DB round-trip before calling OpenAI. If any check fails, the others are refunded.
   const everyone = globalChatCaps(deps.env)
@@ -126,7 +128,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
       tier,
       limits,
       amount: 1,
-      burst: { name: 'chat', perMinute: burstPerMinute(deps.env) },
+      burst: { name: 'chat', perMinute: unlimited ? UNLIMITED_BURST_PER_MINUTE : burstPerMinute(deps.env) },
       now,
     }).catch(() => null),
     store.consume('global', ceiling).catch(() => null),

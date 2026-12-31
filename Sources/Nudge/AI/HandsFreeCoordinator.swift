@@ -210,6 +210,15 @@ final class HandsFreeCoordinator {
 
     private var lineHasWakePhrase: Bool { app.map { WakeWord.match($0.pro.lastSpoken) != nil } ?? false }
 
+    /// "Shut up": drop the follow-up and the current command. Wake-word listening comes back on the next check.
+    func endTurn() {
+        dropFollowUp()
+        followUpTimer?.invalidate()
+        followUpTimer = nil
+        if listener.isCapturing { listener.cancelCapture() }
+        evaluateSoon()
+    }
+
     /// Call after Kiki finishes a reply. As soon as the echo of her voice is gone, the mic listens for 3 seconds without
     /// “Hey Kiki”. An answer that came quicker than that counts too.
     func listenForFollowUp(timeout: TimeInterval = HandsFreePolicy.followUpWindow) {
@@ -221,19 +230,9 @@ final class HandsFreeCoordinator {
         }
     }
 
-    /// Sustained user speech above Kiki's speaker echo interrupts her and opens direct capture.
+    /// She finishes the line on screen before the microphone listens again.
     private func handleBargeInLevel(_ level: Double) {
-        guard let app, app.prefs.handsFree, app.pro.isUnlocked,
-              app.pro.voice.isSpeaking, !listener.isCapturing, listener.isLive, !lineHasWakePhrase else {
-            return
-        }
-        let nowMs = Int64(ProcessInfo.processInfo.systemUptime * 1000)
-        let speaker = app.pro.voice.outputLevel() ?? 0
-        if bargeIn.feed(micLevel: level, speakerLevel: speaker, nowMs: nowMs) {
-            bargeIn.reset()
-            app.pro.voice.stop()
-            _ = listenNow(holding: false)
-        }
+        _ = level
     }
 
     /// The shortcut or the mic button, while the microphone is open anyway.
@@ -255,7 +254,12 @@ final class HandsFreeCoordinator {
 
     private func startFollowUpIfNeeded() {
         guard followUpPending, let app, app.prefs.handsFree else { dropFollowUp(); return }
-        guard Date() >= followUpFrom, app.pro.voice.isSpeaking != true else { return }
+        guard Date() >= followUpFrom else { return }
+        if app.pro.voice.isSpeaking {
+            followUpTimer?.invalidate()
+            followUpTimer = oneShot(after: 0.15) { $0.startFollowUpIfNeeded() }
+            return
+        }
         guard HandsFreePolicy.allowsFollowUp(inputs(app.ai.snapshot)) else { dropFollowUp(); return }
         guard listener.start() else { dropFollowUp(); return }
         followUpPending = false

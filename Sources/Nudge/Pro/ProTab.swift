@@ -178,7 +178,10 @@ struct ProTab: View {
                     Text("Without Pro, only Kiki's introduction is spoken.")
                         .kfont(11.5, .medium).foregroundStyle(Kiki.ink3)
                 }
-                if let t = pro.trialInfo(), t.inTrial {
+                if pro.licenseIsUnlimited {
+                    Text("This licence is unlimited for voice and AI.")
+                        .kfont(11.5, .medium).foregroundStyle(Kiki.ink3)
+                } else if let t = pro.trialInfo(), t.inTrial {
                     let left = max(0, TrialPolicy.voiceLimit - t.used)
                     Text(left > 0 ? "Free trial: \(left.formatted()) of \(TrialPolicy.voiceLimit.formatted()) natural-voice characters left · ends \(t.endsAt.formatted(date: .abbreviated, time: .omitted))"
                                   : "Free trial: natural-voice characters used up (she is quiet until \(t.endsAt.formatted(date: .abbreviated, time: .omitted)))")
@@ -248,7 +251,9 @@ private struct UsageCard: View {
             HStack {
                 Text("Usage").kfont(13, .semibold, design: .rounded).foregroundStyle(Kiki.ink)
                 Spacer()
-                if let report, report.trial {
+                if let report, report.unlimited {
+                    Text("Unlimited").kfont(11, .medium).foregroundStyle(Kiki.ink3)
+                } else if let report, report.trial {
                     Text("Free trial limits").kfont(11, .medium).foregroundStyle(Kiki.ink3)
                 }
             }
@@ -293,7 +298,7 @@ private struct UsageCard: View {
                 }
             }
             .kframe(height: 5)
-            Text("\(count.used.formatted()) of \(count.limit.formatted()) \(period)")
+            Text(count.limit >= 1_000_000_000 ? "\(count.used.formatted()) \(period) · unlimited" : "\(count.used.formatted()) of \(count.limit.formatted()) \(period)")
                 .kfont(11).foregroundStyle(Kiki.ink3).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

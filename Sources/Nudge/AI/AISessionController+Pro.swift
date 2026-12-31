@@ -146,8 +146,10 @@ extension AISessionController {
                 if !missing.isEmpty { results.append("I couldn't find \(missing.joined(separator: " or ")).") }
                 if opened.isEmpty && results.count == missing.count && !missing.isEmpty { throw StepFailure(message: results.joined(separator: " "), recoverable: false) }
                 s.data.startedMusic = actions.contains(where: \.startsMusic)
+                s.data.changedApp = actions.contains { if case .openApp = $0 { return true }; if case .quitApp = $0 { return true }; return false }
                 s.data.result = AIResult(title: "Done", body: results.joined(separator: " "))
-                s.data.spoken = results.count == 1 ? results[0] : (opened.count > 1 && results.count == 1 + missing.count ? results.joined(separator: " ") : "Done.")
+                let spoken = results.joined(separator: " ")
+                s.data.spoken = spoken.isEmpty ? "Done." : spoken
                 return "Done"
             }]
         case .timer(let minutes):
@@ -267,7 +269,7 @@ extension AISessionController {
             return out
         case .brief(let kind):
             return [one("brief", kind == .morning ? "Look at your day" : "Look back at your day", "Calendar, focus log, promises") { s in
-                let b = pro.brief(kind)
+                let b = await pro.brief(kind)
                 s.data.result = AIResult(title: b.title, body: b.body)
                 s.data.spoken = b.spoken
                 return "Done"

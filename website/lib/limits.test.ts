@@ -13,6 +13,7 @@ import { ipSubject, sha256, usageSubject } from './usage/meter.ts'
 import { CHAT_MAX_IMAGE_CHARS, CHAT_THINKING_TOKENS, ASSIST_SYSTEM_PROMPT } from './chat.ts'
 import type { Entitlement } from './entitlement.ts'
 import { CHAT_TOOL_CATALOG } from './chat-tools.ts'
+import { OWNER_LICENSE_EMAIL, OWNER_LICENSE_HASH, isUnlimitedLicense } from './owner-license.ts'
 
 const KEY = 'lk_made_up_key_for_tests'
 const IMAGE = `data:image/jpeg;base64,${'A'.repeat(1000)}`
@@ -367,4 +368,27 @@ test('the Mac app carries the same numbers, day and month', () => {
     if (tier === 'basic') continue
     assert.deepEqual([app(`${tier}VoicePerDay`), app(`${tier}VoicePerMonth`)], [limits.voice.day, limits.voice.month], `${tier} voice`)
   }
+})
+
+test('only the owner licence hash or email is unlimited', () => {
+  assert.equal(isUnlimitedLicense(OWNER_LICENSE_HASH), true)
+  assert.equal(isUnlimitedLicense('not-the-owner', OWNER_LICENSE_EMAIL), true)
+  assert.equal(isUnlimitedLicense('not-the-owner', 'someone@example.com'), false)
+  assert.equal(isUnlimitedLicense(undefined), false)
+})
+
+test('owner licence stays unlimited past the trial caps', async () => {
+  const w = world('trial')
+  const owner = { ok: true as const, plan: 'pro' as const, trial: true, instance: 'i-owner', keyHash: OWNER_LICENSE_HASH }
+  w.chat.entitlementFor = async () => owner
+  w.speak.entitlementFor = async () => owner
+  await speak(w, DEFAULT_LIMITS.trial.voice.day + 600)
+  await send(w, DEFAULT_LIMITS.trial.chat.day + 1, { prompt: 'Hi' })
+  const res = await handleUsage(new Request('http://localhost/api/usage', { headers: { 'x-heykiki-license': KEY } }), { ...w.speak, env: {} })
+  assert.equal(res.status, 200)
+  const body = await res.json() as { trial: boolean; unlimited: boolean; buckets: { voice: { day: { limit: number } }; chat: { day: { limit: number } } } }
+  assert.equal(body.unlimited, true)
+  assert.equal(body.trial, false)
+  assert.equal(body.buckets.voice.day.limit, 1_000_000_000)
+  assert.equal(body.buckets.chat.day.limit, 1_000_000_000)
 })

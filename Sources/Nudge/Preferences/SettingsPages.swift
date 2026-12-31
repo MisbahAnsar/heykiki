@@ -111,12 +111,66 @@ enum KeySpeech {
 
 struct NotchTab: View {
     @ObservedObject var prefs: NudgePreferences
+    /// Bumped when displays connect or disconnect so the "Show Kiki on" choices stay current.
+    @LocalState private var displayTick = 0
 
-    /// Width of the display the Island uses (same choice as IslandController: built-in = the notched one, else primary).
+    private struct DisplayOption: Identifiable, Hashable {
+        var id: String
+        var title: String
+    }
+
+    private static func describe(_ s: NSScreen) -> StabilityPolicy.Screen {
+        let id = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+        return StabilityPolicy.Screen(id: id, isBuiltIn: id != 0 && CGDisplayIsBuiltin(id) != 0, frame: s.frame)
+    }
+
+    /// Width of the display the Island uses (same choice as IslandController).
     static func screenWidth(for display: NudgePreferences.DisplayChoice) -> CGFloat {
-        let screen = display == .builtIn ? (NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first)
-                                         : NSScreen.screens.first
-        return screen?.frame.width ?? 1512
+        let screens = NSScreen.screens
+        let pref = StabilityPolicy.preference(fromSaved: display.rawValue)
+        guard let i = StabilityPolicy.targetScreenIndex(screens.map(Self.describe), preference: pref) else { return 1512 }
+        return screens[i].frame.width
+    }
+
+    private var displayOptions: [DisplayOption] {
+        _ = displayTick
+        let screens = NSScreen.screens
+        let described = screens.map(Self.describe)
+        guard StabilityPolicy.canChooseDisplay(described) else { return [] }
+        var options = [DisplayOption(id: NudgePreferences.DisplayChoice.builtIn.rawValue, title: "This Mac")]
+        let externals = zip(screens, described).filter { !$0.1.isBuiltIn }
+        if externals.count == 1, let only = externals.first {
+            let name = only.0.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+            options.append(DisplayOption(id: NudgePreferences.DisplayChoice.external.rawValue,
+                                         title: name.isEmpty ? "External monitor" : name))
+        } else {
+            for (screen, info) in externals {
+                let name = screen.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+                options.append(DisplayOption(id: NudgePreferences.DisplayChoice.external(id: info.id).rawValue,
+                                             title: name.isEmpty ? "External monitor" : name))
+            }
+        }
+        return options
+    }
+
+    private var displaySelection: Binding<String> {
+        Binding(
+            get: {
+                let options = displayOptions
+                let saved = prefs.display.rawValue
+                if options.contains(where: { $0.id == saved }) { return saved }
+                if saved != NudgePreferences.DisplayChoice.builtIn.rawValue,
+                   let external = options.first(where: { $0.id != NudgePreferences.DisplayChoice.builtIn.rawValue }) {
+                    return external.id
+                }
+                return NudgePreferences.DisplayChoice.builtIn.rawValue
+            },
+            set: { tag in
+                let next = NudgePreferences.DisplayChoice.stored(tag)
+                guard next != prefs.display else { return }
+                prefs.display = next
+            }
+        )
     }
 
     var body: some View {
@@ -125,8 +179,11 @@ struct NotchTab: View {
                 Picker("Style", selection: $prefs.style) {
                     ForEach(NudgePreferences.StyleChoice.allCases) { Text($0.title).tag($0) }
                 }
-                Picker("Display", selection: $prefs.display) {
-                    ForEach(NudgePreferences.DisplayChoice.allCases) { Text($0.title).tag($0) }
+                if !displayOptions.isEmpty {
+                    Picker("Show Kiki on", selection: displaySelection) {
+                        ForEach(displayOptions) { Text($0.title).tag($0.id) }
+                    }
+                    .help("Pick this Mac or the connected monitor. The choice stays until you change it.")
                 }
                 if prefs.style == .dock {
                     PlacementSlider(title: "Gap above the Dock",
@@ -165,6 +222,9 @@ struct NotchTab: View {
                 Text("Hover the notch to open the Island, or press \u{2303}\u{2325}N. When open: Space play/pause, \u{2190} \u{2192} skip, Esc close.")
                     .kfont(10).foregroundStyle(Kiki.ink2)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            displayTick += 1
         }
     }
 }

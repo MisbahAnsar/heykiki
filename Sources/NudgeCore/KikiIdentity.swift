@@ -9,8 +9,12 @@ public enum KikiIdentity {
 
     /// What Kiki says, or nil when the question isn't about Kiki herself.
     public static func answer(for question: String) -> String? {
-        let u = question.lowercased()
+        var u = question.lowercased()
             .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: #"^(hey|hi|hello|ok|okay)[, ]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^(kiki|hey kiki)[, ]*"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " .?!,\"“”"))
+        u = u.replacingOccurrences(of: #"^(please |can you |could you |tell me )+"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: " .?!,\"“”"))
         guard !u.isEmpty, u.count <= 120 else { return nil }
         let about = u.contains("you") || u.contains("kiki") || u.contains("heykiki") || u.contains("hey kiki")
@@ -33,9 +37,9 @@ public enum KikiIdentity {
             return "I was made by \(creator), an independent developer. I'm part of HeyKiki, and I live in your Mac's notch."
         }
 
-        let whoAreYou = ["who are you", "what are you", "tell me about yourself", "introduce yourself", "what is kiki", "who is kiki", "what's kiki", "who's kiki",
+        let whoAreYou = ["who are you", "who you are", "what are you", "tell me about yourself", "introduce yourself", "what is kiki", "who is kiki", "what's kiki", "who's kiki",
                          "what is heykiki", "what's heykiki", "what can you do", "what do you do"]
-        if whoAreYou.contains(u) || (u.hasPrefix("who are you") && u.count < 30) {
+        if whoAreYou.contains(u) || (u.hasPrefix("who are you") && u.count < 40) {
             if u.contains("what can you do") || u.contains("what do you do") {
                 return "I live in your notch and do things when you ask: pause and play music, open apps and websites, set timers and reminders, rewrite your text, and run rules like “when my battery hits thirty percent, tell me”. \(creator) built me."
             }

@@ -1,6 +1,7 @@
 import { json } from './http.ts'
 import type { Entitlement } from './entitlement.ts'
-import { limitsFor, limitTier } from './limits.ts'
+import { limitsFor, limitTier, UNLIMITED_LIMITS } from './limits.ts'
+import { isUnlimitedLicense } from './owner-license.ts'
 import { usageSubject, usageSummary } from './usage/meter.ts'
 import type { UsageStore } from './usage/store.ts'
 
@@ -22,6 +23,7 @@ export async function handleUsage(req: Request, deps: UsageDeps): Promise<Respon
   if (!ent.ok) return json(ent.status, { error: ent.reason })
   const tier = limitTier(ent.plan, ent.trial === true)
   if (!tier) return json(402, { error: 'plan required' })
-  const buckets = await usageSummary(deps.usage, usageSubject(ent, ip, deps.env), limitsFor(tier, deps.env), deps.now?.() ?? new Date())
-  return json(200, { plan: ent.plan, trial: tier === 'trial', buckets })
+  const unlimited = isUnlimitedLicense(ent.keyHash)
+  const buckets = await usageSummary(deps.usage, usageSubject(ent, ip, deps.env), unlimited ? UNLIMITED_LIMITS : limitsFor(tier, deps.env), deps.now?.() ?? new Date())
+  return json(200, { plan: ent.plan, trial: unlimited ? false : tier === 'trial', unlimited, buckets })
 }

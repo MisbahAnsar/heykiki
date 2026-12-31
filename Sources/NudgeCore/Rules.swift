@@ -64,6 +64,8 @@ public enum RuleAction: Codable, Equatable, Sendable {
     case volume(Int?)
     case startTimer(Int)
     case openApp(String)
+    /// Asks the app to quit. It does not force-quit, so a save dialog can still appear.
+    case quitApp(String)
     case openURL(String)
     case runShortcut(String)
     case mode(VoiceMode)
@@ -85,7 +87,7 @@ public enum RuleAction: Codable, Equatable, Sendable {
     public var requiresPro: Bool {
         switch self {
         case .runShortcut, .mode, .brief, .speak, .typeText, .pressKey: return true
-        case .notify, .media, .volume, .startTimer, .playMusic, .openApp, .openURL, .openSite, .webSearch, .newTab: return false
+        case .notify, .media, .volume, .startTimer, .playMusic, .openApp, .quitApp, .openURL, .openSite, .webSearch, .newTab: return false
         }
     }
 
@@ -101,7 +103,7 @@ public enum RuleAction: Codable, Equatable, Sendable {
 
     /// Anything that can launch something outside HeyKiki: shown prominently when a rule is saved.
     public var leavesHeyKiki: Bool {
-        switch self { case .openApp, .openURL, .runShortcut, .typeText, .pressKey, .playMusic, .openSite, .webSearch, .newTab: return true; default: return false }
+        switch self { case .openApp, .quitApp, .openURL, .runShortcut, .typeText, .pressKey, .playMusic, .openSite, .webSearch, .newTab: return true; default: return false }
     }
 }
 
@@ -232,6 +234,7 @@ public enum RuleDescriber {
             return v == nil ? "mute your Mac" : (v == ActionClauseParser.unmute ? "unmute your Mac" : "set the volume to \(v!)%")
         case .startTimer(let m): return "start a \(m)-minute focus timer"
         case .openApp(let n): return "open \(n)"
+        case .quitApp(let n): return "close \(n)"
         case .openURL(let u): return "open \(u.replacingOccurrences(of: "https://", with: ""))"
         case .runShortcut(let n): return "run your “\(n)” shortcut"
         case .mode(let m): return m == .normal ? "go back to normal mode" : "start \(m.title.lowercased()) mode"
@@ -285,7 +288,7 @@ public enum RuleValidator {
             case .newTab(let s, _): if let s, SiteDirectory.resolve(s, guess: true) == nil { return "I don't know that website." }
             case .typeText, .pressKey: return "Rules can't type or press keys for you. Ask me directly instead."
             case .playMusic(let q, _): if q.trimmingCharacters(in: .whitespaces).isEmpty || q.count > 120 { return "Which song?" }
-            case .openApp(let n), .runShortcut(let n): if n.trimmingCharacters(in: .whitespaces).isEmpty || n.count > 80 { return "That name isn't valid." }
+            case .openApp(let n), .quitApp(let n), .runShortcut(let n): if n.trimmingCharacters(in: .whitespaces).isEmpty || n.count > 80 { return "That name isn't valid." }
             default: break
             }
         }

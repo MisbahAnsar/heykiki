@@ -69,6 +69,16 @@ export function limitTier(plan: PlanTier, trial: boolean): LimitTier | null {
 }
 
 /** e.g. LIMIT_PRO_CHAT_DAY, LIMIT_BASIC_CHAT_MONTH, LIMIT_TRIAL_VOICE_DAY. */
+/** Caps high enough that the owner test licence is not stopped by a day or month counter. */
+export const UNLIMITED_LIMITS: TierLimits = {
+  chat: { day: 1_000_000_000, month: 1_000_000_000 },
+  search: { day: 1_000_000_000, month: 1_000_000_000 },
+  vision: { day: 0, month: 0 },
+  voice: { day: 1_000_000_000, month: 1_000_000_000 },
+}
+
+export const UNLIMITED_BURST_PER_MINUTE = 10_000
+
 export function limitsFor(tier: LimitTier, env: Env = {}): TierLimits {
   const d = DEFAULT_LIMITS[tier]
   const caps = (bucket: Bucket): Caps => ({

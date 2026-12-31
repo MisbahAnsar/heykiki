@@ -10,6 +10,8 @@ func personalQueryTests() {
     check(PersonalQuery.parse("when is my next meeting") == .nextMeeting, "personal: next meeting")
     check(PersonalQuery.parse("what is my battery level") == .battery, "personal: battery level")
     check(PersonalQuery.parse("how's my battery") == .battery, "personal: how's my battery")
+    check(PersonalQuery.parse("what's the battery percentage of my laptop") == .battery, "personal: laptop battery")
+    check(PersonalQuery.parse("what's the percentage of my MacBook") == .battery, "personal: MacBook percentage")
     check(PersonalQuery.parse("what are my reminders") == .reminders, "personal: reminders")
     check(PersonalQuery.parse("show me my reminders") == .reminders, "personal: show reminders")
     check(PersonalQuery.parse("list my recent notes") == .notes, "personal: recent notes")

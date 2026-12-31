@@ -108,9 +108,29 @@ final class ProController: ObservableObject {
         guard prefs.proVoice, sample || allows(.voiceOut) else { return }
         let t = trialInfo()
         let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
-                                              freeUsedThisMonth: freeVoice.usedThisMonth())
+                                              freeUsedThisMonth: freeVoice.usedThisMonth(), unlimited: licenseIsUnlimited)
         guard allowed else { announceVoiceLimit(licensed: isUnlocked); return }
         voice.speak(text)
+    }
+
+    /// Fetch this line now so it can play as soon as the answer is on screen.
+    func prepareVoice(_ text: String) {
+        guard prefs.proVoice, allows(.voiceOut) else { return }
+        let t = trialInfo()
+        let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
+                                              freeUsedThisMonth: freeVoice.usedThisMonth(), unlimited: licenseIsUnlimited)
+        guard allowed else { return }
+        voice.prepare(text)
+    }
+
+    /// Keep the day-to-day replies in the voice cache so they can start with the answer.
+    func keepCannedVoiceReady() {
+        guard prefs.proVoice, allows(.voiceOut) else { return }
+        let t = trialInfo()
+        let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
+                                              freeUsedThisMonth: freeVoice.usedThisMonth(), unlimited: licenseIsUnlimited)
+        guard allowed else { return }
+        voice.keepReady(BuiltInTalk.spokenLines + KikiBoundaries.spokenLines)
     }
 
     /// Queue another sentence of the same reply. Does not cut off the line that is already playing.
@@ -118,7 +138,7 @@ final class ProController: ObservableObject {
         guard prefs.proVoice, allows(.voiceOut) else { return }
         let t = trialInfo()
         let allowed = VoiceAllowance.canSpeak(licensed: isUnlocked, inTrial: t?.inTrial ?? false, trialUsed: t?.used ?? 0,
-                                              freeUsedThisMonth: freeVoice.usedThisMonth())
+                                              freeUsedThisMonth: freeVoice.usedThisMonth(), unlimited: licenseIsUnlimited)
         guard allowed else { return }
         lastSpoken = lastSpoken.isEmpty ? text : lastSpoken + " " + text
         voice.enqueue(text)
@@ -149,9 +169,16 @@ final class ProController: ObservableObject {
                            subtitle: "I can't reach my voice. Check your connection.", tone: .warning, duration: 6, isTransient: false))
     }
 
+    /// This Mac's activated key is the owner test licence: voice and AI have no cap.
+    var licenseIsUnlimited: Bool {
+        guard let r = licenseRecord() else { return false }
+        return OwnerLicense.matches(r)
+    }
+
     /// Trial state for the activated key: whether Dodo's 7-day trial is probably still running, how much natural voice is used.
     func trialInfo(now: Date = Date()) -> (inTrial: Bool, used: Int, endsAt: Date)? {
         guard isUnlocked, let r = licenseRecord() else { return nil }
+        if OwnerLicense.matches(r) { return nil }
         let e = trialLedger.entries[r.keyID] ?? TrialLedger.Entry(firstSeen: r.activatedAt, used: 0)
         let start = min(e.firstSeen, r.activatedAt)
         return (TrialPolicy.isTrial(firstSeen: start, now: now), e.used, TrialPolicy.endsAt(firstSeen: start))
@@ -229,14 +256,22 @@ final class ProController: ObservableObject {
     // MARK: Briefs
 
     func briefInput(now: Date = Date()) -> BriefInput {
-        BriefInput(now: now, name: userName, meetings: meetingsProvider(now),
+        let openReminders = reminders.filter { !$0.fired && $0.due > now.addingTimeInterval(-ScheduledReminder.lateLimit) }
+            .sorted { $0.due < $1.due }
+            .prefix(3)
+            .map(\.title)
+        return BriefInput(now: now, name: userName, meetings: meetingsProvider(now),
                    focusMinutesToday: focus.minutes(on: now), focusSessionsToday: focus.sessions(on: now).count,
                    streak: focus.streak(now: now), openPromises: PromiseBook.open(promises).prefix(3).map(\.text),
-                   clipsToday: clips.today(now: now), calendarKnown: CalendarWatcher.status == .active)
+                   clipsToday: clips.today(now: now), calendarKnown: CalendarWatcher.status == .active,
+                   reminders: Array(openReminders), remindersKnown: true)
     }
 
-    func brief(_ kind: BriefKind) -> Brief {
-        let input = briefInput()
+    func brief(_ kind: BriefKind) async -> Brief {
+        var input = briefInput()
+        if kind == .morning {
+            input.weather = await DailyInfoService.shared.answer(.weather(city: nil, tomorrow: false))
+        }
         let b = kind == .morning ? BriefComposer.morning(input) : BriefComposer.recap(input)
         lastBrief = b
         return b
@@ -244,12 +279,15 @@ final class ProController: ObservableObject {
 
     /// Composes, shows and speaks a brief. `markDone` records it so the auto brief doesn't repeat today.
     func deliver(_ kind: BriefKind, markDone: Bool) {
-        let b = brief(kind)
-        let key = KikiMemory.dayKey(Date())
-        if markDone { if kind == .morning { memory.lastMorningBrief = key } else { memory.lastRecap = key }; save() }
-        post?(IslandNotice(id: "brief", symbol: kind == .morning ? "sunrise.fill" : "moon.stars.fill", title: b.title,
-                           subtitle: b.bullets.first ?? "", tone: .positive, duration: 9, isTransient: false))
-        say(b.spoken)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let b = await self.brief(kind)
+            let key = KikiMemory.dayKey(Date())
+            if markDone { if kind == .morning { self.memory.lastMorningBrief = key } else { self.memory.lastRecap = key }; self.save() }
+            self.post?(IslandNotice(id: "brief", symbol: kind == .morning ? "sunrise.fill" : "moon.stars.fill", title: b.title,
+                               subtitle: b.bullets.first ?? "", tone: .positive, duration: 9, isTransient: false))
+            self.say(b.spoken)
+        }
     }
 
     /// At launch and after waking: once a day, a morning brief (5am–noon) or recap (6pm onwards).
@@ -272,8 +310,11 @@ final class ProController: ObservableObject {
                            tone: .positive, duration: 5, isTransient: false))
         if let mins = m.focusMinutes { startFocus(mins) }
         if m == .windDown {
-            let b = brief(.recap)
-            say(b.spoken)   // the recap is the last thing Kiki says before going quiet
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let b = await self.brief(.recap)
+                self.say(b.spoken)   // the recap is the last thing Kiki says before going quiet
+            }
         } else {
             say(m.confirmation)
         }

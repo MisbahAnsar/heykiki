@@ -30,7 +30,7 @@ private func followTests() {
     }
     check(!AIIslandFollow.reopens(from: .listening, to: .completed) && !AIIslandFollow.reopens(from: nil, to: .completed)
           && !AIIslandFollow.reopens(from: .completed, to: .completed), "follow: only after work")
-    check(AIIslandFollow.speakAfterOpen > 0.15 && AIIslandFollow.speakAfterOpen < 0.5, "follow: voice waits until the card is opening")
+    check(AIIslandFollow.speakAfterOpen == 0, "follow: voice starts with the answer")
 }
 
 /// Screens the Island must handle: 13", 14" and 16" notch MacBooks (default and "larger text"), notch-less Macs and
