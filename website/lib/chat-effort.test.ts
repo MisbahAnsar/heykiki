@@ -5,8 +5,8 @@ import { CHAT_REASONING_EFFORT, askKind, effortFor, mayNeedWeb, newQuestion, rea
 const kind = (q: string, tools = true) => askKind(q, { tools })
 
 test('one setting holds the levels: medium by default, low for chit-chat, high for several steps and tools', () => {
-  assert.equal(CHAT_REASONING_EFFORT, 'none,low,medium')
-  assert.deepEqual(reasoningEfforts({}), { quick: 'none', normal: 'low', hard: 'medium' })
+  assert.equal(CHAT_REASONING_EFFORT, 'none,none,low')
+  assert.deepEqual(reasoningEfforts({}), { quick: 'none', normal: 'none', hard: 'low' })
   assert.deepEqual(reasoningEfforts({ CHAT_REASONING_EFFORT: ' None, low ,MEDIUM ' }), { quick: 'none', normal: 'low', hard: 'medium' })
   assert.deepEqual(reasoningEfforts({ CHAT_REASONING_EFFORT: 'none' }), { quick: 'none', normal: 'none', hard: 'none' })
   for (const junk of ['', 'meduim', 'low,medium', 'low,medium,max', 'low,medium,high,high', ',,']) {
@@ -15,9 +15,9 @@ test('one setting holds the levels: medium by default, low for chit-chat, high f
 })
 
 test('an app that stops waiting after 8 seconds never gets the hard level', () => {
-  assert.equal(effortFor('hard', {}, true), 'medium')
-  assert.equal(effortFor('hard', {}, false), 'low')
-  assert.equal(effortFor('normal', {}, false), 'low')
+  assert.equal(effortFor('hard', {}, true), 'low')
+  assert.equal(effortFor('hard', {}, false), 'none')
+  assert.equal(effortFor('normal', {}, false), 'none')
   assert.equal(effortFor('quick', {}, false), 'none')
 })
 
@@ -68,8 +68,9 @@ test('a question she can look up herself is a normal one, unless there is more t
   assert.equal(web('thanks!'), 'quick')
 })
 
-test('the web is for questions, not for chit-chat or what is on their own Mac', () => {
-  for (const q of ["what's the weather", 'who won the match last night', 'is the museum open on Sunday', 'why is the sky blue', "what's the latest iPhone", 'search for weather today',
-    "what's the news on the website I have open"]) assert.equal(mayNeedWeb(q), true, q)
-  for (const q of ['hi', 'thanks!', 'yes', 'what tab am I on', 'what am I looking at', "what's on my screen", 'what song is this', 'which app is open', 'what was i watching']) assert.equal(mayNeedWeb(q), false, q)
+test('the web is for live facts, not for chit-chat, known facts, or what is on their own Mac', () => {
+  for (const q of ["what's the weather", 'who won the match last night', 'is the museum open on Sunday', "what's the latest iPhone", 'search for weather today',
+    "what's the news today"]) assert.equal(mayNeedWeb(q), true, q)
+  for (const q of ['hi', 'thanks!', 'yes', 'why is the sky blue', 'what tab am I on', 'what am I looking at', "what's on my screen", 'what song is this', 'which app is open', 'what was i watching',
+    "what's the news on the website I have open"]) assert.equal(mayNeedWeb(q), false, q)
 })

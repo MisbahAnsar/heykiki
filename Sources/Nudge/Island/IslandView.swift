@@ -22,6 +22,8 @@ struct IslandActions {
     var openURL: (URL) -> Void = { _ in }
     var ai = AIControls()
     var commandPanel = CommandPanelActions()
+    /// The user picked a screen on the monitor card.
+    var chooseDisplay: (_ monitor: Bool) -> Void = { _ in }
 }
 
 /// Root of the transparent panel. Only the Island itself is drawn; everything else is clear.
@@ -181,6 +183,7 @@ private struct IslandSurface: View {
     }
 
     private var accessibilityLabel: String {
+        if model.displayAsk != nil { return "Monitor connected. Where should Kiki show up?" }
         if model.usesLiveView && model.activity == nil { return "Kiki is running" }
         switch model.activity {
         case .media(let m)?: return "HeyKiki. \(m.isPlaying ? "Playing" : "Paused"): \(m.title)\(m.artist.isEmpty ? "" : " by \(m.artist)")"
@@ -231,6 +234,10 @@ private struct IslandContent: View {
                                  reduceMotion: model.reduceMotion, vertical: side, showGhost: !side || model.showsKiki)
             } else if scene.contentKind == .commandPanel {
                 CommandPanelView(model: model, actions: actions.commandPanel, topInset: attached ? layout.notchInset : (side ? 12 : 0))
+            } else if scene.contentKind == .displayAsk, let ask = model.displayAsk {
+                DisplayAskView(ask: ask, topInset: attached ? layout.notchInset : (side ? 12 : 8), stacked: side,
+                               chooseMonitor: { actions.chooseDisplay(true) },
+                               keepMac: { actions.chooseDisplay(false) })
             } else if side, scene.presentation == .expanded || scene.contentKind == .notice {
                 SideExpandedContent(model: model, actions: actions)
             } else {

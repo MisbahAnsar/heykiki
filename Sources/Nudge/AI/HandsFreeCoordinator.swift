@@ -95,7 +95,11 @@ final class HandsFreeCoordinator {
     private func start() {
         guard let app else { return }
         let ai = app.ai!
-        listener.onWake = { [weak ai] in ai?.handsFreeBegan() }
+        listener.onWake = { [weak self, weak ai] in
+            ai?.handsFreeBegan()
+            // Only "Hey Kiki" gets the beep. A follow-up, the shortcut, and the mic button already started the listen.
+            if self?.listener.captureStart == .wakePhrase { self?.playWakeBeep() }
+        }
         listener.onPartial = { [weak ai] t in ai?.handsFreeHeard(t) }
         listener.onLevel = { [weak ai] l in ai?.handsFreeLevel(l) }
         listener.onBargeInLevel = { [weak self] l in self?.handleBargeInLevel(l) }
@@ -209,6 +213,22 @@ final class HandsFreeCoordinator {
     }
 
     private var lineHasWakePhrase: Bool { app.map { WakeWord.match($0.pro.lastSpoken) != nil } ?? false }
+
+    /// A short beep so you can hear that "Hey Kiki" was heard and she is listening.
+    private var wakeBeep: NSSound?
+    private func playWakeBeep() {
+        if wakeBeep == nil {
+            if let url = Bundle.main.url(forResource: "wake-listen", withExtension: "wav") {
+                wakeBeep = NSSound(contentsOf: url, byReference: true)
+            } else {
+                wakeBeep = NSSound(named: "Tink")
+            }
+        }
+        listener.ignoreOwnBeep(for: 0.22)
+        wakeBeep?.stop()
+        wakeBeep?.volume = 0.45
+        wakeBeep?.play()
+    }
 
     /// "Shut up": drop the follow-up and the current command. Wake-word listening comes back on the next check.
     func endTurn() {

@@ -450,15 +450,15 @@ test('it thinks longer about harder requests, and the levels are one setting', a
   }
   const chat = (q: string) => `Today is Wednesday.\n\nEarlier in this chat:\nUser: open Safari and then play jazz\nKiki: Done.\n\nUser: ${q}`
   assert.equal(await ask(chat('thanks!')), 'none')
-  assert.equal(await ask(chat('why is the sky blue?')), 'low')
-  assert.equal(await ask(chat('could you put something calm on')), 'low')
-  assert.equal(await ask(chat('could you put on something calm')), 'medium')
-  assert.equal(await ask(chat('compare rust and go')), 'medium')
+  assert.equal(await ask(chat('why is the sky blue?')), 'none')
+  assert.equal(await ask(chat('could you put something calm on')), 'none')
+  assert.equal(await ask(chat('could you put on something calm')), 'low')
+  assert.equal(await ask(chat('compare rust and go')), 'low')
   // Selected text: no tools, so no tool to think about.
-  assert.equal(await ask('show me what this means', { context: { selection: 'idempotent' } }), 'low')
+  assert.equal(await ask('show me what this means', { context: { selection: 'idempotent' } }), 'none')
   // Released apps give up after 8 seconds: never the slowest level.
-  assert.equal(await ask(chat('compare rust and go'), { waits: undefined }), 'low')
-  assert.equal(await ask(chat('compare rust and go'), { waits: 8 }), 'low')
+  assert.equal(await ask(chat('compare rust and go'), { waits: undefined }), 'none')
+  assert.equal(await ask(chat('compare rust and go'), { waits: 8 }), 'none')
   assert.equal(await ask(chat('compare rust and go'), {}, { CHAT_REASONING_EFFORT: 'low' }), 'low')
   assert.equal(await ask(chat('thanks!'), {}, { CHAT_REASONING_EFFORT: 'none,low,medium' }), 'none')
 })
@@ -483,7 +483,7 @@ test('the wait for the first word and the whole reply are logged, with no words 
   const at = (name: string) => lines.find((l) => l.event === name)?.ms as number
   assert.deepEqual(lines.map((l) => l.event), ['upstream_headers', 'first_word', 'usage'])
   assert.ok(at('first_word') >= 50 && at('upstream_headers') < 50 && at('usage') >= at('first_word'), JSON.stringify(lines))
-  assert.deepEqual([lines[1].kind, lines[1].effort], ['normal', 'low'])
+  assert.deepEqual([lines[1].kind, lines[1].effort], ['normal', 'none'])
   assert.equal(lines[2].reasoning_tokens, 128)
   assert.doesNotMatch(JSON.stringify(lines), /sky|scatter|blue/)
 })

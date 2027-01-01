@@ -91,6 +91,8 @@ public enum IslandContentKind: Equatable, Sendable {
     case idleLive
     /// Click-opened command panel (Commands, Music, Timer, Saved, Ask).
     case commandPanel
+    /// A monitor was just connected: ask where Kiki should show up.
+    case displayAsk
 }
 
 public struct IslandLayout: Equatable, Sendable {
@@ -164,6 +166,8 @@ public enum IslandGeometry {
             return make(max(nw + 210, 420), nh + 116, r: 32, ear: bigEar)
         case (.expanded, .commandPanel):
             return make(max(nw + 400, 600), nh + 310, r: 26, ear: bigEar)
+        case (.expanded, .displayAsk), (_, .displayAsk):
+            return make(max(nw + 220, 440), nh + 118, r: 28, ear: bigEar)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai { return make(max(nw + 190, ai.width), nh + AISizing.chrome + ai.contentHeight, r: 30, ear: bigEar) }
             return c == .aiSession ? make(max(nw + 270, 470), nh + 176, r: 32, ear: bigEar) : make(max(nw + 290, 490), nh + 258, r: 32, ear: bigEar)
@@ -197,6 +201,7 @@ public enum IslandGeometry {
         case (.expanded, .media): return make(400, 150, r: 34)
         case (.expanded, .assistant): return make(420, 132, r: 34)
         case (.expanded, .commandPanel): return make(620, 340, r: 28)
+        case (.expanded, .displayAsk), (_, .displayAsk): return make(440, 148, r: 30)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai { return make(ai.width, AISizing.chrome + 20 + ai.contentHeight, r: 30) }
             return c == .aiSession ? make(470, 196, r: 32) : make(490, 278, r: 32)
@@ -234,6 +239,7 @@ public enum IslandGeometry {
         case (.expanded, .media): return make(228, 160, r: 26)
         case (.expanded, .assistant): return make(260, 150, r: 26)
         case (.expanded, .commandPanel): return make(sideCardWidth, 340, r: 26)
+        case (.expanded, .displayAsk), (_, .displayAsk): return make(sideCardWidth, 210, r: 26)
         case (.expanded, .aiSession), (.expanded, .aiApproval):
             if let ai {
                 // Narrower than the horizontal card, so the body wraps onto more lines.

@@ -164,7 +164,7 @@ test('she can look things up: the request offers a web search, and says how ofte
   assert.ok(asked.instructions.includes(WEB_RULE))
   assert.match(asked.instructions, /in or near Navi Mumbai, India, which can be wrong/)
   // One step, so it doesn't need the longest thinking that opening a search in the browser gets.
-  assert.equal(asked.reasoning.effort, 'low')
+  assert.equal(asked.reasoning.effort, 'none')
 })
 
 test('an app that cannot show sources is not given looked-up answers', async () => {
@@ -176,7 +176,7 @@ test('an app that cannot show sources is not given looked-up answers', async () 
     assert.ok(!('max_tool_calls' in w.sent[0]) && !('include' in w.sent[0]))
     assert.equal(w.sent[0].instructions, systemPrompt([...CHAT_TOOL_CATALOG]))
     assert.equal(out.headers.get(LOOKUPS_HEADER), null)
-    assert.equal(w.sent[0].reasoning.effort, 'medium')
+    assert.equal(w.sent[0].reasoning.effort, 'low')
     assert.equal((await lookUpsUsed(w)).day.used, 0)
   }
 })
@@ -227,7 +227,7 @@ test('a model or setting that cannot search still answers, and the look-up goes 
   assert.equal(out.app.text, 'Opening a search.')
   assert.deepEqual(w.sent.map(searches), [true, false])
   assert.equal(w.sent[1].instructions, systemPrompt([...CHAT_TOOL_CATALOG]))
-  assert.equal(w.sent[1].reasoning.effort, 'medium')
+  assert.equal(w.sent[1].reasoning.effort, 'low')
   assert.equal(out.res.headers.get(LOOKUPS_HEADER), null)
   const refused = lines.find((l) => l.event === 'search_refused')
   assert.deepEqual([refused?.status, refused?.code, refused?.param], [400, 'unsupported_tool', 'tools'])
@@ -300,7 +300,7 @@ test('an answer that needed no search costs no look-up, and the host is told to 
   const w = world({ events: () => plain() })
   await quietly(async () => {
     for (let i = 0; i < 40; i++) {
-      const res = await handleChat(request('why is the sky blue?'), w.deps)
+      const res = await handleChat(request("what's the weather today?"), w.deps)
       assert.equal(res.headers.get(LOOKUPS_HEADER), 'on')
       await res.text()
       w.advance(10_000)

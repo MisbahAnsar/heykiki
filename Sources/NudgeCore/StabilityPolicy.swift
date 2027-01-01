@@ -39,6 +39,19 @@ public enum StabilityPolicy {
         screens.contains(where: \.isBuiltIn) && screens.contains(where: { !$0.isBuiltIn })
     }
 
+    /// A monitor that was not connected a moment ago, and only when this Mac is also connected so there is a real choice.
+    /// Launch with a monitor already plugged in is not a new monitor: `known` starts as the screens already there.
+    public static func newMonitor(known: Set<UInt32>, screens: [Screen]) -> Screen? {
+        guard screens.contains(where: \.isBuiltIn) else { return nil }
+        return screens.first { !$0.isBuiltIn && !known.contains($0.id) }
+    }
+
+    /// The name on the notch button: the monitor's own name, or "Monitor" when macOS gives none.
+    public static func monitorTitle(_ name: String) -> String {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Monitor" : clean
+    }
+
     /// Index of the screen the Island belongs on. `screens[0]` is the primary (menu bar) display, as in
     /// `NSScreen.screens`. Built-in preferred but closed (clamshell) or absent: the primary display. External
     /// preferred but unplugged: the built-in display. No screens at all (mid-reconfiguration, all displays

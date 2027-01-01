@@ -13,7 +13,7 @@
 
 /** The one place to tweak it: none, low, medium or high, three times, or one word for every request ("none" is how it was
  *  before). An environment variable of the same name wins, so it can be changed without a deploy of new code. */
-export const CHAT_REASONING_EFFORT = 'none,low,medium'
+export const CHAT_REASONING_EFFORT = 'none,none,low'
 
 // The model also takes xhigh and max, but they think for half a minute and more, longer than the app waits.
 const LEVELS = ['none', 'low', 'medium', 'high'] as const
@@ -125,8 +125,9 @@ export function askKind(question: string, opts: { tools: boolean; web?: boolean 
   return opts.tools && (parts.some(command) || command(plain) || WANTS.test(q) || ABOUT_MAC.test(q) || (!opts.web && LIVE.test(q))) ? 'hard' : 'normal'
 }
 
-/** Whether the web could have the answer: not for chit-chat, nor for what is on their own Mac. The model decides if it needs it. */
+/** Whether the web could have the answer: live facts, not chit-chat, not what is on their own Mac, and not a fact the model already knows. */
 export function mayNeedWeb(question: string): boolean {
   const { q, chitChat } = read(question)
-  return !chitChat && (LIVE.test(q) || !ABOUT_MAC.test(q))
+  if (chitChat || ABOUT_MAC.test(q)) return false
+  return LIVE.test(q) || /\b(today|tonight|right now|currently|latest|this week|yesterday|open now|open on|opening hours)\b/.test(q)
 }

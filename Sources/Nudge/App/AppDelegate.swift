@@ -158,6 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.onChange = { [weak self] snap in
             self?.activities.setSession(snap)
             self?.updateEscHotKey()
+            if snap.stage.isTerminal || snap.stage == .idle { self?.island?.offerPendingMonitor() }
+            else { self?.island?.deferDisplayAsk() }
             guard let self, self.island.model.opensPanel else { return }
             self.island.model.panelStatus = snap.doing?.line ?? "Thinking\u{2026}"
             self.island.model.panelSymbol = snap.doing?.symbol
@@ -308,7 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openFile: { path in NSWorkspace.shared.open(URL(fileURLWithPath: path)) },
                 revealFile: { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) },
                 removeFile: { [weak self] path in self?.removeShelfFile(path) },
-                clearShelf: { [weak self] in self?.clearFileShelf() }))
+                clearShelf: { [weak self] in self?.clearFileShelf() }),
+            chooseDisplay: { [weak self] monitor in self?.island.answerDisplayAsk(monitor: monitor) })
         island = IslandController(model: model, prefs: prefs, actions: actions)
         // The panel reads the history when it draws: redraw it when a chat is added or the history is cleared.
         ai.onChatLogChange = { [weak model] in model?.objectWillChange.send() }

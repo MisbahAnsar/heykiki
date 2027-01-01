@@ -416,4 +416,11 @@ private func wakeWordReadingTests() {
     _ = m.sound(0.6, for: 0.1, at: 10)
     check(m.text("Hey", others: ["Hey Kiki"], at: 11).isEmpty, "wake: other readings wait for the final text")
     check(m.text("Hey", others: ["Hey Kiki"], isFinal: true, at: 11.2) == [.wake], "wake: and count then")
+    check(m.captureStart == .wakePhrase, "wake: the listen started from Hey Kiki")
+    var follow = WakeMachine()
+    _ = follow.begin(.followUp, patience: 3, since: 20, at: 20)
+    check(follow.captureStart == .followUp, "wake: a follow-up is not the wake phrase")
+    var direct = WakeMachine()
+    _ = direct.begin(.direct, patience: 3, since: 30, at: 30)
+    check(direct.captureStart == .direct, "wake: the shortcut is not the wake phrase")
 }

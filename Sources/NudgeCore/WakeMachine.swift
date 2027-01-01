@@ -108,8 +108,8 @@ public struct WakeMachine: Sendable {
     /// Whether a command is over: its text has settled and the room has gone quiet, or the text has settled for twice as
     /// long and the sound is only background noise.
     public static func isOver(_ text: String, settled: TimeInterval, quiet: TimeInterval) -> Bool {
-        let wait = text.last.map { ".?!".contains($0) } ?? false ? 1.0 : 1.5
-        return settled > wait && (quiet > 0.6 || settled > wait * 2)
+        let wait = text.last.map { ".?!".contains($0) } ?? false ? 0.75 : 1.15
+        return settled > wait && (quiet > 0.45 || settled > wait * 2)
     }
 
     /// Whether to stop waiting for someone who hasn't said anything. Not while they are just starting to speak.
@@ -162,6 +162,8 @@ public struct WakeMachine: Sendable {
     public init() {}
 
     public var isCapturing: Bool { capture != nil }
+    /// What started the current listen, or nil while she is only waiting for "Hey Kiki".
+    public var captureStart: Start? { capture?.start }
     /// The request is being dictated to her with the shortcut or the mic button.
     public var isDictating: Bool { capture?.start == .direct }
     public var hasRequest: Bool { request != nil }

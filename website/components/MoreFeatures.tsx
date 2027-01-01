@@ -6,6 +6,7 @@ const island: { icon: AppIconName | 'airpods-drawn'; title: string; text: string
   { icon: 'finder', title: 'file shelf', text: 'drop files on the notch to keep them on the files tab. open them, show them in finder, or drag them back out into any app.' },
   { icon: 'airpods-drawn', title: 'bluetooth & audio output', text: 'a notice when airpods or another bluetooth device connects or disconnects, with its battery when macOS reports it, and when sound moves to airpods, headphones or speakers.' },
   { icon: 'settings', title: 'volume in the notch', text: 'turn on the volume hud to see volume and mute in the notch. it’s off until you switch it on.' },
+  { icon: 'macbook', title: 'a monitor just connected', text: 'if kiki is already running and you plug in a monitor, the notch asks where she should show up. she stays where she is until you pick the monitor or this mac.' },
 ]
 
 /** What typed chat can do on Basic and Pro. Pro-only abilities stay in the pro section below. */
@@ -22,6 +23,8 @@ const typed: { icon: AppIconName | 'play-drawn'; title: string; text: string }[]
   { icon: 'calculator', title: 'weather, currency & nearby places', text: '“weather in mumbai tomorrow”, “100 usd to inr” or “coffee shops near me”, answered without using an AI chat.' },
   { icon: 'macbook', title: 'snap windows', text: '“snap left”, “right half”, “maximize” or “center” moves the window in front. needs accessibility.' },
   { icon: 'play-drawn', title: 'play on youtube', text: '“play lofi beats on youtube” opens the top video for you.' },
+  { icon: 'finder', title: 'this mac, without waiting', text: '“open my downloads”, “find my resume”, “lock my mac”, “take a screenshot”, “turn on dark mode”, or “show kiki on the monitor”. these run on your mac. a screenshot needs screen recording, and locking needs accessibility.' },
+  { icon: 'spotlight', title: 'earlier chats', text: '“what did i just ask?”, “what did you just say?” or “what did we talk about?”. kiki answers from chats kept on this mac. “clear the chat history” removes them.' },
   { icon: 'shortcuts', title: 'more than one at once', text: '“snap left and 100 usd to inr” runs both. this works when every part is a local shortcut, like snapping, weather, currency, nearby places, playing on youtube or the file shelf.' },
   { icon: 'privacy', title: 'when kiki asks first', text: 'adding a calendar event asks you first. snapping a window, changing the volume and saving a note or reminder happen right away.' },
 ]

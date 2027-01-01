@@ -39,6 +39,8 @@ final class WakeListener {
     private(set) var isLive = false
     /// Between the wake phrase (or the shortcut) and the end of the command.
     var isCapturing: Bool { machine.isCapturing }
+    /// What started the current listen. Nil while she is only waiting for "Hey Kiki".
+    var captureStart: WakeMachine.Start? { machine.captureStart }
     private(set) var lastHeard = ""
     /// For the developer state: how often the microphone was opened, changed over without a gap, and reopened in place.
     private(set) var starts = 0, changeovers = 0, reopens = 0
@@ -65,6 +67,8 @@ final class WakeListener {
     private static let silentAfter: TimeInterval = 5
     /// A follow-up asked for while the microphone was still opening.
     private var waitingFollowUp: TimeInterval?
+    /// The wake beep is playing. Its sound is not treated as the user speaking.
+    private var ignoreLevelsUntil: TimeInterval = 0
 
     /// The microphone she listens with, and the one that is to take its place.
     private var mic: MicStream?
@@ -278,6 +282,8 @@ final class WakeListener {
         // (Echo cancellation may go fully quiet by itself.)
         blankFor = blank && !m.cancelsEcho ? blankFor + seconds : 0
         if blankFor > Self.silentAfter { giveUp(.microphoneSilent) }
+        // The listening beep comes back through the microphone. It is not the user still talking.
+        if now < ignoreLevelsUntil { return }
         perform(machine.sound(level, for: seconds, at: now))
         if isCapturing, Date().timeIntervalSince(lastLevelSent) > 1.0 / 15.0 {
             lastLevelSent = Date()
@@ -368,6 +374,11 @@ final class WakeListener {
         Log.app.error("Dictation stopped: \(String(describing: trouble), privacy: .public)")
         cancelCapture()
         onTrouble(trouble.message)
+    }
+
+    /// The wake beep is about to play. For this long, microphone level is not read as speech.
+    func ignoreOwnBeep(for seconds: TimeInterval) {
+        ignoreLevelsUntil = Self.now + seconds
     }
 
     /// Forget the command being spoken. The microphone stays open.

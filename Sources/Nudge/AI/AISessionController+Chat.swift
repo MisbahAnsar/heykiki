@@ -37,6 +37,7 @@ extension AISessionController {
         let question = data.utterance
         let prompt = String(Redactor.redact(chatPrompt(for: question)).suffix(ConversationHistory.maxPromptChars))
         let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
+        streamSpeech.reset(speak: false)
         plan = [PlannedStep(step: TaskStep(id: "answer", title: "Think it over"), startDetail: "Thinking…") { s in
             let refusal = RefusalBox()
             let turnTimedOut = FlagBox()
@@ -144,7 +145,6 @@ extension AISessionController {
             return "Done"
         }]
         send(.plan(summary: "Answer your question", steps: plan.map(\.step), provider: "Kiki"))
-        try? await Task.sleep(nanoseconds: 300_000_000)
         await runSteps()
     }
 
@@ -156,6 +156,8 @@ extension AISessionController {
         guard (await cloud.availability()).isAvailable else { return nil }
         let box = ToolRunBox()
         let streamPreview = StreamPreviewBox()
+        let speakAloud = requestWasSpoken || prefs.aiSpeakResponses
+        streamSpeech.reset(speak: speakAloud)
         // Without Apple's on-device model there is nothing to fall back to, so a slow first word is worth waiting for.
         let wait = ChatRequest.firstTokenTimeout(onDeviceFallback: onDevice)
         let started = Date()
@@ -166,8 +168,13 @@ extension AISessionController {
                 if let preview = await streamPreview.append(chunk) {
                     await self.showStreamingPreview(preview)
                 }
-            case .tool(let call): await box.add(await self.applyToolCalls([call]))
-            case .lookingUp: await self.showLookingUp()
+                await self.speakStreamedSentence(chunk)
+            case .tool(let call):
+                await self.stopStreamedSpeechForTool()
+                await box.add(await self.applyToolCalls([call]))
+            case .lookingUp:
+                await self.stopStreamedSpeechForTool()
+                await self.showLookingUp()
             default: break
             }
         }) {
@@ -180,6 +187,7 @@ extension AISessionController {
             Log.app.notice("cloud chat: no answer after \(waited, format: .fixed(precision: 1), privacy: .public) s, using the on-device fallback")
             return nil
         }
+        if turn.toolCalls.isEmpty { await speakStreamedSentence("", flush: true) }
         Log.app.notice("cloud chat\(turn.lookedUp ? ", looked up" : "", privacy: .public): first word after \(turn.firstWord ?? waited, format: .fixed(precision: 1), privacy: .public) s, all of it after \(waited, format: .fixed(precision: 1), privacy: .public) s")
         if turn.text.isEmpty && turn.toolCalls.isEmpty {
             Log.app.info("cloud chat empty; using on-device fallback")
@@ -210,7 +218,39 @@ extension AISessionController {
         send(.stepProgress(step.id, detail: AISnapshot.lookingUpDetail))
     }
 
-    /// Shows streamed reply tokens in the notch as they arrive so the user sees words right away instead of "Thinking…".
+    /// The last words, and anything added after the stream (a look-up note), after the sentences already spoken.
+    func speakStreamedRemainder(_ full: String) async {
+        await speakStreamedSentence("", flush: true)
+        let said = streamSpeech.said
+        let spoken = ChatPrompt.spoken(full)
+        guard spoken.hasPrefix(said), spoken.count > said.count else { return }
+        let rest = String(spoken.dropFirst(said.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rest.isEmpty else { return }
+        await MainActor.run { self.pro?.sayNext(rest) }
+    }
+
+    /// Say a finished sentence while the rest of the reply is still coming in.
+    private func speakStreamedSentence(_ chunk: String, flush: Bool = false) async {
+        let next = streamSpeech.take(chunk, flush: flush)
+        guard !next.lines.isEmpty else { return }
+        await MainActor.run {
+            HandsFreeCoordinator.shared?.holdMicForReply()
+            for (i, line) in next.lines.enumerated() {
+                if next.first && i == 0 { self.pro?.say(line) }
+                else { self.pro?.sayNext(line) }
+            }
+        }
+    }
+
+    /// A tool or a web look-up means the spoken line is not the streamed words. Stop if speech already started.
+    private func stopStreamedSpeechForTool() async {
+        let started = streamSpeech.didStart
+        streamSpeech.block()
+        guard started else { return }
+        await MainActor.run { self.pro?.voice.stop() }
+    }
+
+    /// Shows streamed reply tokens in the notch as they arrive so they appear right away instead of "Thinking…".
     @MainActor
     private func showStreamingPreview(_ text: String) {
         guard let step = snapshot.currentStep, step.status == .running else { return }
@@ -419,6 +459,61 @@ final class RefusalBox: @unchecked Sendable {
     var message: String? {
         lock.lock(); defer { lock.unlock() }
         return text
+    }
+}
+
+/// Speaks each finished sentence as soon as it arrives, so the voice does not wait for the whole reply.
+final class StreamSpeech: @unchecked Sendable {
+    private let lock = NSLock()
+    private var speak = false
+    private var blocked = false
+    private var buffer = ""
+    private(set) var started = false
+    private(set) var spoken = ""
+
+    func reset(speak: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        self.speak = speak
+        blocked = false
+        buffer = ""
+        started = false
+        spoken = ""
+    }
+
+    func block() {
+        lock.lock(); defer { lock.unlock() }
+        blocked = true
+        buffer = ""
+    }
+
+    /// Next sentences ready to say, and whether this is the first of the reply.
+    func take(_ chunk: String, flush: Bool) -> (lines: [String], first: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        guard speak, !blocked else { return ([], false) }
+        buffer += chunk
+        let lines = SentenceSplitter.pull(from: &buffer, flush: flush).map { ChatPrompt.spoken($0) }.filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return ([], false) }
+        let first = !started
+        started = true
+        spoken = spoken.isEmpty ? lines.joined(separator: " ") : spoken + " " + lines.joined(separator: " ")
+        return (lines, first)
+    }
+
+    var didStart: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return started
+    }
+
+    /// The streamed sentences are the start of the line she is about to finish saying.
+    func canFinish(_ spoken: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard started, !blocked, !spoken.isEmpty else { return false }
+        return spoken == self.spoken || spoken.hasPrefix(self.spoken)
+    }
+
+    var said: String {
+        lock.lock(); defer { lock.unlock() }
+        return spoken
     }
 }
 

@@ -23,7 +23,7 @@ export default function FeaturesPage() {
       >
         <section>
           <h2>the notch island</h2>
-          <p>hover the notch and it opens into an island with your music, timers and the little things your mac wants to tell you. on a Mac or display without a notch it floats as a small island under the menu bar. the island shows after you paste a basic or pro license key.</p>
+          <p>hover the notch and it opens into an island with your music, timers and the little things your mac wants to tell you. on a Mac or display without a notch it floats as a small island under the menu bar. the island shows after you paste a basic or pro license key. if kiki is already running and you connect a monitor, the notch asks whether she should show up on that monitor or stay on this mac. she moves only if you choose the monitor.</p>
         </section>
         <section>
           <h2>command panel</h2>
@@ -54,11 +54,11 @@ export default function FeaturesPage() {
         </section>
         <section>
           <h2>typed kiki (basic and pro)</h2>
-          <p>click the notch, open the ask tab and type. kiki can answer questions, work on selected text, search the web in your browser, point out controls on screen (needs accessibility), list browser tabs and open apps, add calendar events after you allow it, save notes and reminders, remember people and projects on your mac, and handle weather, currency, math, window snapping and volume.</p>
+          <p>click the notch, open the ask tab and type. kiki can answer questions, work on selected text, search the web in your browser, point out controls on screen (needs accessibility), list browser tabs and open apps, add calendar events after you allow it, save notes and reminders, remember people and projects on your mac, and handle weather, currency, math, window snapping and volume. she can also open downloads, documents or the desktop, find a file, lock the mac, take a screenshot, switch dark mode, move herself to a monitor, and answer from earlier chats kept on this mac. a screenshot needs screen recording. locking the mac needs accessibility.</p>
         </section>
         <section>
           <h2>pro voice and spoken features</h2>
-          <p>with pro, hold ⌃space and talk. kiki speaks back only on pro. basic never speaks back. pro also adds voice choice, spoken alerts, mail drafts that are never sent by themselves, a morning brief and daily recap, spoken heads-ups before meetings, apple shortcuts (asks first), and rewriting or translating selected text. pro has higher AI limits than basic.</p>
+          <p>with pro, hold ⌃space and talk. in hands-free mode, saying “hey kiki” plays a short beep so you know she is listening. kiki speaks back only on pro. basic never speaks back. pro also adds voice choice, spoken alerts, mail drafts that are never sent by themselves, a morning brief and daily recap, spoken heads-ups before meetings, apple shortcuts (asks first), and rewriting or translating selected text. spoken replies start with the first finished sentence, so you hear her sooner. pro has higher AI limits than basic.</p>
         </section>
         <section>
           <h2>privacy and permissions</h2>

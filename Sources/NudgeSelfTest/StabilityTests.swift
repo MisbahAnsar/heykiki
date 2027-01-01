@@ -88,6 +88,13 @@ private func stabilityPolicyTests() {
     check(StabilityPolicy.targetScreenIndex([builtIn, external], preference: .display(3)) == 1, "placement: missing named monitor falls back to the remaining external")
     check(StabilityPolicy.targetScreenIndex([builtIn], preference: .display(3)) == 0, "placement: missing named monitor falls back to the Mac")
     check(StabilityPolicy.canChooseDisplay([builtIn, external]), "placement: picker when Mac and monitor are both connected")
+    check(StabilityPolicy.newMonitor(known: [1], screens: [builtIn, external])?.id == 2, "placement: a newly connected monitor is offered")
+    check(StabilityPolicy.newMonitor(known: [1, 2], screens: [builtIn, external]) == nil, "placement: a monitor already there is not offered again")
+    check(StabilityPolicy.newMonitor(known: [], screens: [builtIn, external])?.id == 2, "placement: a monitor that appears after launch is offered")
+    check(StabilityPolicy.newMonitor(known: [2], screens: [external]) == nil, "placement: clamshell with only the monitor asks nothing")
+    check(StabilityPolicy.newMonitor(known: [1, 2], screens: [builtIn, external, second])?.id == 3, "placement: a second new monitor is offered")
+    check(StabilityPolicy.monitorTitle("  Studio Display ") == "Studio Display" && StabilityPolicy.monitorTitle(" ") == "Monitor",
+          "placement: monitor button uses the display name")
     check(!StabilityPolicy.canChooseDisplay([builtIn]) && !StabilityPolicy.canChooseDisplay([external]),
           "placement: no picker with only one kind of display")
     check(StabilityPolicy.preference(fromSaved: "builtIn") == .builtIn, "placement: saved This Mac")

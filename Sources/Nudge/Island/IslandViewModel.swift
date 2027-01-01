@@ -55,6 +55,8 @@ final class IslandViewModel: ObservableObject {
     @Published var panelSources: [WebSource] = []
     /// "See screen" is on for the next question.
     @Published var panelSeeScreen = false
+    /// A monitor that just connected. The Island stays open until the user picks a screen.
+    @Published private(set) var displayAsk: DisplayAsk?
     /// Paths currently kept on the notch file shelf.
     @Published var shelfFiles: [String] = []
     /// Brief feedback after dropping files ("Kept 2 files", "Already here").
@@ -122,6 +124,7 @@ final class IslandViewModel: ObservableObject {
     // MARK: Derived layout
 
     var contentKind: IslandContentKind {
+        if displayAsk != nil { return .displayAsk }
         if opensPanel, presentation == .expanded {
             if case .notice = activity { return .notice }
             if case .assistant(let a) = activity, let session = a.session, session.stage == .needsApproval {
@@ -144,6 +147,7 @@ final class IslandViewModel: ObservableObject {
     /// The ghost-and-signal layout is on screen.
     /// The side pill always shows the ghost-and-signal column when closed (without the ghost when Kiki is off).
     var usesLiveView: Bool {
+        if displayAsk != nil { return false }
         if style.isSide { return presentation != .expanded && contentKind != .notice && contentKind != .mediaBump && contentKind != .looking }
         return ClosedNotch.usesLiveView(showKiki: showsKiki, presentation: presentation, content: contentKind)
     }
@@ -335,6 +339,7 @@ final class IslandViewModel: ObservableObject {
     }
 
     func click() {
+        if displayAsk != nil { return }
         if presentation == .expanded {
             // Clicking the open Island never closes it. Click outside (or Esc) does.
             if !isPinned {
@@ -361,9 +366,29 @@ final class IslandViewModel: ObservableObject {
         }
     }
 
+    /// Opens the notch on the monitor question. Stays until a choice, a timeout, or the monitor is unplugged.
+    func showDisplayAsk(_ ask: DisplayAsk) {
+        hoverTask?.cancel()
+        guard planActive else { return }
+        isPinned = true
+        withAnimation(expandAnimation) {
+            displayAsk = ask
+            presentation = .expanded
+            opensPanel = false
+            showBump = false
+        }
+        onExpandedChange?(true, false)
+    }
+
+    func clearDisplayAsk() {
+        guard displayAsk != nil else { return }
+        displayAsk = nil
+        collapse()
+    }
+
     func expand(pinned: Bool, wantsKeyFocus: Bool, panel: Bool = false) {
         hoverTask?.cancel()
-        guard planActive, !sessionBusy else { return }
+        guard planActive, !sessionBusy, displayAsk == nil else { return }
         isPinned = isPinned || pinned
         let already = presentation == .expanded
         withAnimation(expandAnimation) {
@@ -383,6 +408,8 @@ final class IslandViewModel: ObservableObject {
 
     func collapse() {
         hoverTask?.cancel()
+        // The monitor question stays until it is answered.
+        guard displayAsk == nil else { return }
         isPinned = false
         panelSeeScreen = false
         guard presentation != .compact && !(presentation == .hovered && isHovering) else { return }

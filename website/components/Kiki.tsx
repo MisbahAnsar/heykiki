@@ -27,7 +27,7 @@ export function Kiki() {
           <h2 id="kiki-title" className="mt-5 text-[clamp(34px,4.6vw,54px)] font-medium leading-[1.02] tracking-[-0.045em]">
             kiki talks back. <span className="font-serif text-[1.08em] italic tracking-[-0.02em] text-ink-2">like a friend who keeps your day.</span>
           </h2>
-          <p className="mt-3 max-w-[560px] text-[16.5px] leading-[1.6] text-ink-2">with pro, hold ⌃space and just say it. kiki does things on your mac, remembers your rules and speaks up only when it should.</p>
+          <p className="mt-3 max-w-[560px] text-[16.5px] leading-[1.6] text-ink-2">with pro, hold ⌃space and just say it. in hands-free mode, a short beep after “hey kiki” means she is listening. kiki does things on your mac, remembers your rules and speaks up only when it should.</p>
           <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
             {items.map((it) => (
               <li key={it.title} className="flex gap-3.5">

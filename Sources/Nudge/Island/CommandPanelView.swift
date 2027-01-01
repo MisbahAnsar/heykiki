@@ -315,14 +315,17 @@ struct CommandPanelView: View {
     }
 
     private var timerTab: some View {
-        VStack(spacing: 14) {
-            if let t = model.focusTimer ?? actions.timer() {
+        let running = model.focusTimer ?? actions.timer()
+        // A running timer adds the clock, the bar and pause/stop. The idle spacing pushed the custom Start row
+        // out through the bottom of the notch, so this stack stays tight enough to keep that row inside.
+        return VStack(spacing: running == nil ? 14 : 10) {
+            if let t = running {
                 timerRunningCard(t)
             } else {
                 timerIdleHeader
             }
-            timerPresets
-            CustomTimerField { actions.startTimer($0) }
+            timerPresets(compact: running != nil)
+            CustomTimerField(compact: running != nil) { actions.startTimer($0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -345,20 +348,20 @@ struct CommandPanelView: View {
         .padding(.bottom, 2)
     }
 
-    private var timerPresets: some View {
+    private func timerPresets(compact: Bool) -> some View {
         HStack(spacing: 10) {
             ForEach(CommandPanelKeys.timerPresets, id: \.self) { m in
                 Button { actions.startTimer(m) } label: {
                     VStack(spacing: 1) {
                         Text("\(m)")
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .font(.system(size: compact ? 15 : 17, weight: .semibold, design: .rounded))
                         Text("min")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(height: compact ? 42 : 52)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Color.white.opacity(0.08))
@@ -375,15 +378,15 @@ struct CommandPanelView: View {
     }
 
     private func timerRunningCard(_ t: FocusTimerState) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Text(t.isRunning ? t.title.uppercased() : "\(t.title.uppercased())  ·  PAUSED")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .tracking(1.3)
                 .foregroundStyle(t.tint)
             TimelineView(.periodic(from: .now, by: t.isRunning ? 0.25 : 3600)) { ctx in
-                VStack(spacing: 10) {
+                VStack(spacing: 6) {
                     Text(FocusTimerState.clock(t.remaining(at: ctx.date)))
-                        .font(.system(size: 44, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
@@ -397,24 +400,22 @@ struct CommandPanelView: View {
                     .padding(.horizontal, 28)
                 }
             }
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 Button(action: actions.toggleTimer) {
                     Image(systemName: t.isRunning ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                 }
-                .buttonStyle(IslandButtonStyle(diameter: 40))
+                .buttonStyle(IslandButtonStyle(diameter: 32))
                 .accessibilityLabel(t.isRunning ? "Pause timer" : "Resume timer")
                 Button(action: actions.stopTimer) {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                 }
-                .buttonStyle(IslandButtonStyle(diameter: 40))
+                .buttonStyle(IslandButtonStyle(diameter: 32))
                 .accessibilityLabel("Stop timer")
             }
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
     }
 
     private var savedTab: some View {
@@ -563,6 +564,7 @@ private struct CommandRow: View {
 }
 
 private struct CustomTimerField: View {
+    var compact = false
     var start: (Int) -> Void
     @LocalState private var minutes = "20"
     @LocalState private var problem: String?
@@ -584,11 +586,11 @@ private struct CustomTimerField: View {
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.black)
                     .padding(.horizontal, 14)
-                    .frame(height: 28)
+                    .frame(height: 26)
                     .background(Capsule().fill(Color.white))
             }
             .padding(.horizontal, 12)
-            .frame(height: 44)
+            .frame(height: compact ? 38 : 44)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8))
             // Never a silent no: say why the timer didn't start.

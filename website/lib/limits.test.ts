@@ -205,7 +205,7 @@ test('screen vision paused: a picture is never sent on, and the request is count
   assert.equal(url, 'https://api.openai.com/v1/responses')
   assert.equal(auth, 'Bearer openai-test-key')
   assert.equal(body.model, 'gpt-6-luna')
-  assert.equal(body.max_output_tokens, 500 + CHAT_THINKING_TOKENS)
+  assert.equal(body.max_output_tokens, 500)
   assert.equal(body.tools, undefined)
   assert.equal(body.instructions, ASSIST_SYSTEM_PROMPT)
   // Words only: no picture anywhere in what left the server.
@@ -242,7 +242,7 @@ test('a plain request from the app: words, tools and the token cap', async () =>
   await send(w, 1, { prompt: 'open example.com', tools: [tool] })
   const [{ body }] = w.sent
   assert.equal(body.input[0].content, 'open example.com')
-  assert.equal(body.max_output_tokens, 400 + CHAT_THINKING_TOKENS)
+  assert.equal(body.max_output_tokens, 400)
   assert.deepEqual(body.tools.map((t: { name: string }) => t.name), ['open_url'])
   assert.deepEqual(body.tools[0].parameters, CHAT_TOOL_CATALOG.find((t) => t.function.name === 'open_url')?.function.parameters)
 })

@@ -46,6 +46,8 @@ export function homeGraph() {
           'File shelf',
           'Typed Kiki chat on Basic and Pro',
           'Voice in and out with Kiki on Pro',
+          'Asks before moving Kiki to a newly connected monitor',
+          'Local answers for earlier chats, folders, screenshots and appearance',
         ],
         offers: [
           { '@type': 'Offer', name: 'Basic monthly', price: BASIC_PRICE, priceCurrency: 'USD' },

@@ -15,6 +15,13 @@ final class IslandController {
     private let sticky = StickySpace()
     /// Last display set seen (logged when it changes: connect/disconnect, clamshell, resolution).
     private var lastScreens = ""
+    /// Displays that were already connected. A monitor that appears later is offered on the notch.
+    private var knownDisplayIDs = Set<UInt32>()
+    private var pendingMonitorID: UInt32?
+    /// Screen Kiki was on when a monitor appeared. She stays there until the notch question is answered.
+    private var holdScreenID: UInt32?
+    private var placedScreenID: UInt32 = 0
+    private var displayAskTimeout: DispatchWorkItem?
     private var settleWork: DispatchWorkItem?
     var isPinnedInOwnSpace: Bool { sticky.active }
     private var previousApp: NSRunningApplication?
@@ -57,6 +64,7 @@ final class IslandController {
         model.$planActive.removeDuplicates()
             .sink { [weak self] on in self?.setPlanVisible(on) }.store(in: &cancellables)
         lastScreens = StabilityPolicy.signature(NSScreen.screens.map(Self.describe))
+        knownDisplayIDs = Set(NSScreen.screens.map { Self.describe($0).id })
         reposition()
         panel.orderFrontRegardless()
         sticky.attach(panel)   // stays put during Space swipes / full-screen transitions
@@ -128,6 +136,7 @@ final class IslandController {
 
     func teardown() {
         settleWork?.cancel(); settleWork = nil
+        displayAskTimeout?.cancel(); displayAskTimeout = nil
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
         cancellables.removeAll()
@@ -145,6 +154,9 @@ final class IslandController {
     /// This Mac, the chosen external monitor, or a fallback when that display is gone; nil while there is none.
     private func targetScreen() -> NSScreen? {
         let screens = NSScreen.screens
+        if let hold = holdScreenID, let screen = screens.first(where: { Self.describe($0).id == hold }) {
+            return screen
+        }
         let pref = StabilityPolicy.preference(fromSaved: prefs.display.rawValue)
         guard let i = StabilityPolicy.targetScreenIndex(screens.map(Self.describe), preference: pref) else { return nil }
         return screens[i]
@@ -153,11 +165,13 @@ final class IslandController {
     /// Display set or sleep state changed: place the Island now, then once more after macOS settles (safe-area
     /// insets and `visibleFrame` arrive late after a connect or lid change), and make sure it is still on screen.
     private func screensChanged() {
-        let sig = StabilityPolicy.signature(NSScreen.screens.map(Self.describe))
+        let screens = NSScreen.screens.map(Self.describe)
+        let sig = StabilityPolicy.signature(screens)
         if sig != lastScreens {
             if !lastScreens.isEmpty { ErrorLog.info("Displays changed: \(sig.isEmpty ? "none" : sig)", category: "window") }
             lastScreens = sig
         }
+        noteDisplayChange(screens)
         reposition()
         settleWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
@@ -171,8 +185,82 @@ final class IslandController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
     }
 
+    /// A monitor plugged in while Kiki is running: ask on the notch. Unplugging it takes the question away.
+    private func noteDisplayChange(_ screens: [StabilityPolicy.Screen]) {
+        let ids = Set(screens.map(\.id))
+        if let ask = model.displayAsk, !ids.contains(ask.monitorID) {
+            pendingMonitorID = nil
+            holdScreenID = nil
+            displayAskTimeout?.cancel()
+            model.clearDisplayAsk()
+        }
+        if pendingMonitorID.map({ !ids.contains($0) }) == true {
+            pendingMonitorID = nil
+            if model.displayAsk == nil { holdScreenID = nil }
+        }
+        if knownDisplayIDs.isEmpty {
+            knownDisplayIDs = ids
+            return
+        }
+        if let added = StabilityPolicy.newMonitor(known: knownDisplayIDs, screens: screens) {
+            pendingMonitorID = added.id
+            if holdScreenID == nil { holdScreenID = placedScreenID == 0 ? nil : placedScreenID }
+        }
+        knownDisplayIDs = ids
+        offerPendingMonitor()
+    }
+
+    /// A voice session started while the monitor question was up: put the question back until she is free.
+    func deferDisplayAsk() {
+        guard let ask = model.displayAsk else { return }
+        displayAskTimeout?.cancel()
+        displayAskTimeout = nil
+        pendingMonitorID = ask.monitorID
+        model.clearDisplayAsk()
+    }
+
+    /// Ask once Kiki is free. A voice session keeps the question waiting.
+    func offerPendingMonitor() {
+        guard let id = pendingMonitorID, model.displayAsk == nil, model.planActive, !aiSessionActive() else { return }
+        guard let screen = NSScreen.screens.first(where: { Self.describe($0).id == id }) else {
+            pendingMonitorID = nil
+            holdScreenID = nil
+            return
+        }
+        pendingMonitorID = nil
+        model.showDisplayAsk(DisplayAsk(monitorID: id, monitorTitle: screen.localizedName))
+        displayAskTimeout?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.answerDisplayAsk(monitor: false, keepPlace: true) }
+        }
+        displayAskTimeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
+    }
+
+    /// `monitor` true moves Kiki to the new display. False puts her on this Mac.
+    /// A timeout calls `keepPlace`, which leaves her on the screen she was already using.
+    func answerDisplayAsk(monitor: Bool, keepPlace: Bool = false) {
+        displayAskTimeout?.cancel()
+        displayAskTimeout = nil
+        guard let ask = model.displayAsk else { return }
+        let held = holdScreenID
+        holdScreenID = nil
+        if monitor {
+            prefs.display = NSScreen.screens.filter({ !Self.describe($0).isBuiltIn }).count > 1
+                ? .external(id: ask.monitorID) : .external
+        } else if keepPlace, let held {
+            let builtIn = NSScreen.screens.contains { Self.describe($0).id == held && Self.describe($0).isBuiltIn }
+            prefs.display = builtIn ? .builtIn : .external(id: held)
+        } else {
+            prefs.display = .builtIn
+        }
+        model.clearDisplayAsk()
+        reposition()
+    }
+
     func reposition() {
         guard let screen = targetScreen() else { return }
+        placedScreenID = Self.describe(screen).id
         let frame = screen.frame
         let menuBar = max(frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
         let notch = NotchInfo.detect(screenWidth: frame.width, safeAreaTop: screen.safeAreaInsets.top,

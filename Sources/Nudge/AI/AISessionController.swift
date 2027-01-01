@@ -63,6 +63,8 @@ final class AISessionController: ObservableObject {
     /// Conversational replies. Production is heykiki.lol; developer mode may point at localhost.
     var chatEndpoint: URL = ChatRequest.defaultEndpoint
     var chatHeaders: () -> [String: String] = { [:] }
+    /// First finished sentence of a cloud reply, spoken while the rest is still arriving.
+    let streamSpeech = StreamSpeech()
 
     struct PlannedStep {
         let step: TaskStep
@@ -584,6 +586,17 @@ final class AISessionController: ObservableObject {
             await runFixedAnswer(line, detail: "About Kiki")
             return true
         }
+        if !screenAsked, data.pasted == nil, let recalled = ChatRecall.answer(data.utterance, chats: chatLog.entries) {
+            lastPlanSource = "recall"
+            if ChatRecall.isClear(data.utterance) { clearChatHistory() }
+            await runFixedAnswer(recalled, detail: "Earlier chats")
+            return true
+        }
+        if !screenAsked, data.pasted == nil, let desk = MacDesk.parse(data.utterance) {
+            lastPlanSource = "desk"
+            await runFixedAnswer(await MacDeskActions.run(desk, prefs: prefs), detail: "This Mac")
+            return true
+        }
         if !screenAsked, data.pasted == nil, let query = PersonalQuery.parse(data.utterance) {
             lastPlanSource = "personal"
             await runFixedAnswer(personalAnswer(query), detail: "This Mac")
@@ -819,6 +832,14 @@ final class AISessionController: ObservableObject {
         if !toSay.isEmpty {
             // Start the voice with the answer. A cached or already-fetched line plays at once.
             HandsFreeCoordinator.shared?.holdMicForReply()
+            if streamSpeech.canFinish(ChatPrompt.spoken(toSay)) {
+                await speakStreamedRemainder(toSay)
+                followUpAsks = HandsFreePolicy.asksQuestion(toSay)
+                followUpListenArmed = !data.startedMusic || followUpAsks
+                maybeOfferFollowUp()
+                return
+            }
+            if streamSpeech.didStart { pro?.voice.stop() }
             pro?.prepareVoice(toSay)
             if AIIslandFollow.speakAfterOpen > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(AIIslandFollow.speakAfterOpen * 1_000_000_000))

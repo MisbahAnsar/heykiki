@@ -193,6 +193,14 @@ public struct MailRequest: Equatable, Sendable {
                 .flatMap { $0.components(separatedBy: " and ") }
                 .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”.")) }
                 .map { $0.replacingOccurrences(of: #"^(my |the )"#, with: "", options: [.regularExpression, .caseInsensitive]) }
+                .flatMap { name -> [String] in
+                    // "to my boss to take leave": the words after the second "to" are the topic, not the person.
+                    guard let cut = name.range(of: #"\s+to\s+"#, options: [.regularExpression, .caseInsensitive]) else { return [name] }
+                    let person = String(name[..<cut.lowerBound]).trimmingCharacters(in: .whitespaces)
+                    let topic = String(name[cut.upperBound...]).trimmingCharacters(in: .whitespaces)
+                    if subject == nil, !topic.isEmpty { subject = topic }
+                    return person.isEmpty ? [] : [person]
+                }
                 .filter { !$0.isEmpty && $0.count <= 80 }
         }
         let namesMail = has(lower, #"\b(in|with|using) (apple )?mail\b|\bmail app\b"#)

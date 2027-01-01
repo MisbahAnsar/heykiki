@@ -33,7 +33,11 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   if (!apiKey || !voiceId) return json(503, { error: 'voice is not configured' })
 
   const entStarted = Date.now()
-  const ent = await deps.entitlementFor(req)
+  // Licence and the sentence arrive together, the same way chat already reads the request.
+  const [ent, read] = await Promise.all([
+    deps.entitlementFor(req),
+    readJson(req, SPEAK_MAX_BODY_BYTES),
+  ])
   const entMs = Date.now() - entStarted
   if (!ent.ok) return json(ent.status, { error: ent.reason })
 
@@ -41,7 +45,6 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   const unlimited = isUnlimitedLicense(ent.keyHash)
   if (!unlimited && deps.rateLimited('speak', ip, MAX_PER_WINDOW, WINDOW_MS)) return json(429, { error: 'slow down' })
 
-  const read = await readJson(req, SPEAK_MAX_BODY_BYTES)
   if (!read.ok) return read.status === 413 ? json(413, { error: 'request is too large' }) : json(400, { error: 'bad request' })
   const body = (read.body ?? {}) as { text?: unknown; voice_id?: unknown }
   const raw = typeof body.text === 'string' ? body.text.trim() : ''

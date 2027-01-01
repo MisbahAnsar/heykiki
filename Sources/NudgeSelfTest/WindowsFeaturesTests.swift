@@ -92,4 +92,32 @@ func windowsFeaturesTests() {
     let booCooldown = reactions.resolve(heard: "boo", answer: "Haha", now: now.addingTimeInterval(30))
     check(booCooldown.secretID == nil, "reactions: secret respects cooldown")
     check(reactions.resolve(heard: "thanks Kiki!", answer: "You're welcome", now: now).mood == .happy, "reactions: happy on thanks")
+
+    // Earlier chats, answered on this Mac
+    let chats = [
+        ChatLog.Entry(question: "why is the sky blue", answer: "Because air scatters blue light.", at: Date()),
+        ChatLog.Entry(question: "weather in Mumbai", answer: "It is warm in Mumbai.", at: Date()),
+    ]
+    check(ChatRecall.answer("what did I just ask", chats: chats) == "You asked: weather in Mumbai", "recall: last question")
+    check(ChatRecall.answer("what did you just say", chats: chats) == "I said: It is warm in Mumbai.", "recall: last answer")
+    check(ChatRecall.answer("what did we talk about", chats: chats)?.contains("why is the sky blue") == true, "recall: recap")
+    check(ChatRecall.answer("what did we say about Mumbai", chats: chats)?.contains("Mumbai") == true, "recall: topic")
+    check(ChatRecall.answer("what is the weather", chats: chats) == nil, "recall: ordinary question stays ordinary")
+    check(ChatRecall.isClear("clear the chat history"), "recall: clear")
+    check(ChatRecall.answer("say that again", chats: chats) == nil, "recall: repeat stays with the last reply")
+    check(ChatRecall.answer("Hey Kiki, what did I just ask?", chats: chats) == "You asked: weather in Mumbai", "recall: wake phrase is ignored")
+
+    // Mac desk commands from the Windows list
+    check(MacDesk.parse("open my downloads") == .openFolder("Downloads"), "desk: downloads")
+    check(MacDesk.parse("Hey Kiki, open documents") == .openFolder("Documents"), "desk: documents")
+    check(MacDesk.parse("lock my mac") == .lock, "desk: lock")
+    check(MacDesk.parse("take a screenshot") == .screenshot, "desk: screenshot")
+    check(MacDesk.parse("turn on dark mode") == .appearance(dark: true), "desk: dark mode")
+    check(MacDesk.parse("turn off dark mode") == .appearance(dark: false), "desk: light mode")
+    check(MacDesk.parse("show kiki on the monitor") == .showKiki(onMonitor: true), "desk: show on monitor")
+    check(MacDesk.parse("show kiki on this mac") == .showKiki(onMonitor: false), "desk: show on this Mac")
+    check(MacDesk.parse("what is the weather") == nil, "desk: unrelated stays nil")
+    check(MacDesk.parse("find my resume") == .findFile("resume"), "desk: find file")
+    check(MacDesk.parse("find coffee shops near me") == nil, "desk: nearby stays nearby")
+    check(DisplayAsk(monitorID: 2, monitorTitle: " Studio ").monitorTitle == "Studio", "desk: monitor card title")
 }

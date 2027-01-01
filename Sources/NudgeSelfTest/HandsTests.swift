@@ -73,6 +73,9 @@ private func mailParseTests() {
     check(MailRequest.parse("draft an email in Mail saying hello")?.kind == .new(to: []), "mail: Mail named, no one yet")
     check(MailRequest.parse("draft an email to sam@example.com saying hi, don't send it")?.send == false, "mail: don't send")
     check(MailRequest.parse("draft an email to my boss and send it")?.send == true, "mail: and send it")
+    let leave = MailRequest.parse("draft an email to my boss to take leave tomorrow")
+    check(leave?.kind == .new(to: ["boss"]) && leave?.subject?.localizedCaseInsensitiveContains("leave") == true,
+          "mail: purpose after the name is the topic (got \(String(describing: leave)))")
     for s in ["draft a reply saying I'm free after 3", "write an email saying I'm late", "what's in my email", "how many unread emails do I have",
               "summarize this email", "check my voicemail", "open mail", "text mom that I'll be late", "what is the email address for support",
               "send a message saying hi", "make this email more polite"] {

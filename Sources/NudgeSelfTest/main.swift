@@ -26,7 +26,7 @@ check(!nn.hasNotch && nn.height == 25, "no notch on external display")
 let compact = IslandGeometry.layout(presentation: .compact, content: .idle, notch: n, style: .attached, floatingTopOffset: 0)
 check(compact.bodyWidth == 185 && compact.size.height == 32, "compact idle hugs the notch")
 for p in [IslandPresentation.compact, .hovered, .expanded] {
-    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice, .commandPanel] {
+    for c in [IslandContentKind.idle, .media, .mediaBump, .assistant, .aiSession, .aiApproval, .timer, .notice, .commandPanel, .displayAsk] {
         for s in IslandStyle.allCases {
             let l = IslandGeometry.layout(presentation: p, content: c, notch: n, style: s, floatingTopOffset: 39)
             let ws = IslandGeometry.windowSize(for: s)
